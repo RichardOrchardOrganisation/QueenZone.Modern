@@ -120,6 +120,16 @@ jobs:
         id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # actions/setup-dotnet cannot run on this self-hosted Windows runner:
+      # the service account (NETWORK SERVICE) cannot write to Program Files
+      # (see the web-browser-tests comment in ci.yml). sqlpackage 170.6.60
+      # requires Microsoft.NETCore.App 10.0.15, but Glory11 only has up to
+      # 10.0.12 (#2560). Install the current 10.0 GA SDK into a user-writable
+      # directory so later sqlpackage bumps keep working when a newer 10.0
+      # runtime ships.
+      - name: Install .NET 10 SDK (user-local)
+        run: ./scripts/Install-DotnetSdkUserLocal.ps1 -Channel 10.0 -Quality GA
+
       - name: Restore local dotnet tools (sqlpackage)
         run: dotnet tool restore
 
