@@ -45,6 +45,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Same Glory11 runtime gap as nightly-legacy-checks.yml (#2560): this
+      # job also runs sqlpackage via Sync-LegacyDbToSqlExpress.ps1 and cannot
+      # use actions/setup-dotnet on the self-hosted Windows runner.
+      - name: Install .NET 10 SDK (user-local)
+        run: ./scripts/Install-DotnetSdkUserLocal.ps1 -Channel 10.0 -Quality GA
+
       - name: Restore local dotnet tools (sqlpackage)
         run: dotnet tool restore
 
