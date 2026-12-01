@@ -109,6 +109,27 @@ PY
   done <<< "${stale}"
 }
 
+# #2565: delayed Apple Intelligence FollowUp banners from Settings can steal
+# Maestro masthead taps. simctl privacy does not cover notification permissions.
+suppress_preferences_notifications() {
+  local applesimutils_cmd="${IOS_CI_APPLESIMUTILS:-}"
+  if [[ ! -x "${applesimutils_cmd}" ]]; then
+    applesimutils_cmd="$(command -v applesimutils || true)"
+  fi
+  if [[ ! -x "${applesimutils_cmd}" ]]; then
+    applesimutils_cmd="${HOME}/.maestro/deps/applesimutils"
+  fi
+  if [[ ! -x "${applesimutils_cmd}" ]]; then
+    echo "Preferences notification suppression skipped: applesimutils unavailable."
+    return 0
+  fi
+
+  echo "Disabling com.apple.Preferences notification banners for ${udid} (best-effort)."
+  "${applesimutils_cmd}" --byId "${udid}" --bundle com.apple.Preferences --setPermissions "notifications=NO" || true
+  # setPermissions restarts SpringBoard; wait again without failing creation.
+  "${xcrun_cmd}" simctl bootstatus "${udid}" -b || true
+}
+
 sweep_stale_job_simulators
 
 pick="$(
@@ -245,3 +266,4 @@ echo "IOS_SIM_RUNTIME=${runtime}" >> "${GITHUB_ENV}"
 echo "Booting ${udid} (${name}; ${device_type} / ${runtime})"
 "${xcrun_cmd}" simctl boot "${udid}" || true
 "${xcrun_cmd}" simctl bootstatus "${udid}" -b
+suppress_preferences_notifications || true

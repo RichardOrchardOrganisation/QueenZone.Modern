@@ -197,7 +197,12 @@ describe('Maestro device flows (#1281)', () => {
       openAuth,
       /accept-ios-open-link\.yaml[\s\S]*platform: iOS[\s\S]*notVisible:[\s\S]*id: home-messages[\s\S]*openLink: \$\{SMOKE_AUTH_URL\}[\s\S]*accept-ios-open-link\.yaml[\s\S]*visible:[\s\S]*id: home-messages/,
     );
-    assert.match(authenticated, /id: home-profile[\s\S]*id: profile-signed-in/);
+    assert.match(
+      authenticated,
+      /id: home-profile\s*# [^\n]*#2565[^\n]*\n- runFlow:\s+when:\s+platform: iOS\s+notVisible:\s+id: profile-signed-in\s+commands:\s+- launchApp:\s+stopApp: false\s+- runFlow: common\/home-top\.yaml\s+- tapOn:\s+id: home-profile\s+- extendedWaitUntil:\s+visible:\s+id: profile-signed-in\s+timeout: 20000/,
+    );
+    assert.equal(authenticated.match(/id: home-profile/g)?.length, 2);
+    assert.doesNotMatch(authenticated, /clearState: true|optional: true/);
     assert.match(authenticated, /id: profile-messages/);
     assert.match(readMaestro('flows/12-masthead-unread.yaml'), /open-smoke-auth\.yaml/);
     assert.match(readMaestro('flows/10-forum-attach.yaml'), /accept-ios-open-link\.yaml/);
