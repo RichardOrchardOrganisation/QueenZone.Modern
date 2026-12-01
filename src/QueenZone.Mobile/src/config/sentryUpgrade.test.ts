@@ -20,7 +20,7 @@ const sentryInit = readFileSync(path.join(mobileRoot, 'src/config/sentry.ts'), '
 
 describe('Sentry 8 on Expo SDK 58 (#1782 PR 2)', () => {
   it('pins @sentry/react-native to the SDK 58 bundled ~8.28 line', () => {
-    assert.equal(packageJson.dependencies?.['@sentry/react-native'], '~8.28.0');
+    assert.equal(packageJson.dependencies?.['@sentry/react-native'], '~8.28.1');
   });
 
   it('includes @sentry/react-native in Expo version validation', () => {
