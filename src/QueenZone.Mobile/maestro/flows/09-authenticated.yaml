@@ -7,6 +7,18 @@ appId: org.queenzone.mobile
 - runFlow: common/home-top.yaml
 - tapOn:
     id: home-profile
+# #2565: Settings / Apple Intelligence FollowUp banners can steal the masthead tap.
+- runFlow:
+    when:
+      platform: iOS
+      notVisible:
+        id: profile-signed-in
+    commands:
+      - launchApp:
+          stopApp: false
+      - runFlow: common/home-top.yaml
+      - tapOn:
+          id: home-profile
 - extendedWaitUntil:
     visible:
       id: profile-signed-in

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -108,6 +108,70 @@ esac
   );
   chmodSync(bin, 0o755);
   return bin;
+}
+
+test('notification suppression follows the required initial bootstatus', () => {
+  assert.match(source, /"\$\{xcrun_cmd\}" simctl bootstatus "\$\{udid\}" -b\nsuppress_preferences_notifications \|\| true/);
+});
+
+for (const scenario of ['override', 'path', 'maestro', 'missing', 'permission-failure', 'second-boot-failure', 'first-boot-failure']) {
+  test(`create notification suppression: ${scenario}`, () => {
+    const tmp = mkdtempSync(path.join(tmpdir(), 'qz-sim-'));
+    try {
+      const binDir = path.join(tmp, 'bin');
+      mkdirSync(binDir);
+      // Isolate discovery from any AppleSimulatorUtils installed on the host.
+      for (const command of ['bash', 'python3', 'cat']) {
+        const resolved = spawnSync('bash', ['-c', `command -v ${command}`], { encoding: 'utf8' });
+        assert.equal(resolved.status, 0, resolved.stderr);
+        symlinkSync(resolved.stdout.trim(), path.join(binDir, command));
+      }
+      const envFile = path.join(tmp, 'github-env');
+      writeFileSync(envFile, '');
+      const env = {
+        ...process.env,
+        PATH: binDir,
+        HOME: tmp,
+        GITHUB_ENV: envFile,
+        IOS_CI_XCRUN: fakeXcrun(tmp, { bootstatusFails: scenario === 'first-boot-failure' }),
+        FAKE_STATE: tmp,
+      };
+      delete env.IOS_CI_APPLESIMUTILS;
+      if (scenario !== 'missing') {
+        const appleBin = scenario === 'path' ? path.join(binDir, 'applesimutils')
+          : scenario === 'maestro' ? path.join(tmp, '.maestro/deps/applesimutils')
+            : path.join(tmp, 'fake-applesimutils');
+        mkdirSync(path.dirname(appleBin), { recursive: true });
+        writeFileSync(appleBin, `#!/usr/bin/env bash
+set -euo pipefail
+cat "$FAKE_STATE/xcrun-args" > "$FAKE_STATE/before-suppression"
+printf '%s\\n' "$@" > "$FAKE_STATE/applesimutils-args"
+${scenario === 'second-boot-failure' ? 'printf "#!/bin/sh\\nexit 1\\n" > "$IOS_CI_XCRUN"' : ''}
+exit ${scenario === 'permission-failure' ? 1 : 0}
+`);
+        chmodSync(appleBin, 0o755);
+        if (scenario !== 'path' && scenario !== 'maestro') env.IOS_CI_APPLESIMUTILS = appleBin;
+      }
+      const result = spawnSync('bash', [script, 'create'], { encoding: 'utf8', env });
+      assert.equal(result.status, scenario === 'first-boot-failure' ? 1 : 0, result.stderr + result.stdout);
+      assert.match(readFileSync(envFile, 'utf8'), /IOS_SIM_UDID=AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE/);
+      if (scenario === 'missing' || scenario === 'first-boot-failure') {
+        assert.throws(() => readFileSync(path.join(tmp, 'applesimutils-args')), { code: 'ENOENT' });
+        if (scenario === 'missing') assert.match(result.stdout, /suppression skipped/);
+      } else {
+        assert.deepEqual(readFileSync(path.join(tmp, 'applesimutils-args'), 'utf8').trim().split('\n'), [
+          '--byId', 'AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE',
+          '--bundle', 'com.apple.Preferences', '--setPermissions', 'notifications=NO',
+        ]);
+        assert.match(readFileSync(path.join(tmp, 'before-suppression'), 'utf8'), /simctl bootstatus AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE -b\n$/);
+        if (scenario !== 'second-boot-failure') {
+          assert.equal(readFileSync(path.join(tmp, 'xcrun-args'), 'utf8').match(/simctl bootstatus/g)?.length, 2);
+        }
+      }
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
 }
 
 test('create sweeps only abandoned QueenZone-CI-iOS simulators', () => {
