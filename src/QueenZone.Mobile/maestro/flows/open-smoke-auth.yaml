@@ -35,15 +35,16 @@ appId: org.queenzone.mobile
     commands:
       - openLink: ${SMOKE_AUTH_URL}
       - runFlow: accept-ios-open-link.yaml
-# Leftover first-URL confirm can appear after the retry tap (#1703). Keep
-# dismissing it while requiring home-messages — do not sit on a wait that
-# ignores the sheet. Android keeps the existing 20s wait.
+# Leftover first-URL confirm can land ~15–20s after the retry sheet is dismissed
+# (#1703, #2569): lsd scheme-approval -10814, then accepted retry prompt without
+# URL delivery. Keep polling leftover ^Open$ while requiring home-messages.
+# Android keeps the existing 20s wait.
 - runFlow:
     when:
       platform: iOS
     commands:
       - retry:
-          maxRetries: 2
+          maxRetries: 5
           commands:
             - runFlow:
                 when:
