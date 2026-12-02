@@ -25,6 +25,8 @@
 # mobile_api_contracts=true is independent of mobile=true. It runs the
 # consumer-contract suite (Testing host + real mobile client parsers)
 # without forcing native compile jobs. Empty stdin fails closed as true.
+# All code=true changes also run contracts: services, data and dependency
+# changes can affect the wire contract without touching an API route file.
 #
 # migrations=true when any path is under the EF migration / model set
 # used by ci.yml's ef-migrations job.
@@ -47,7 +49,7 @@ migration_re='^(src/QueenZone\.Data/Migrations/|src/QueenZone\.Data/QueenZoneDbC
 design_tokens_re='^(design/tokens/|design/design_handoff_[^/]+/tokens/|src/QueenZone\.Web/wwwroot/design-system/tokens/|scripts/Sync-DesignTokens\.ps1$)'
 # Keep this list explicit so an unclassified contract path is a classifier
 # bug, not a silent skip. Fail closed: empty input sets the flag true.
-mobile_api_contracts_re='^(src/QueenZone\.Web/Api/|tests/QueenZone\.Testing/|tests/QueenZone\.TestHost/|src/QueenZone\.Web/Infrastructure/QueenZoneWebServiceCollectionExtensions\.cs|docs/architecture/json-api-v1\.md|docs/decisions/0010-versioned-json-api-conventions\.md|src/QueenZone\.Mobile/src/api/|src/QueenZone\.Mobile/src/config/|src/QueenZone\.Mobile/src/session/|src/QueenZone\.Mobile/src/screens/photos/photoGalleryMeta\.ts|src/QueenZone\.Mobile/apiEnvironments\.cjs|src/QueenZone\.Mobile/contracts/|src/QueenZone\.Mobile/scripts/run-api-contracts|scripts/run-mobile-api-contracts\.sh|scripts/classify-pipeline-changes\.sh|\.github/workflows/ci\.yml|tests/QueenZone\.Web\.Tests/MobileApiContract)'
+mobile_api_contracts_re='^(src/QueenZone\.Mobile/package(-lock)?\.json$|config/supported-mobile-clients\.json|scripts/(supported-mobile-clients|run-supported-mobile-contracts)|src/QueenZone\.(Web|Data|Application|Storage|Search\.Shared)/|src/QueenZone\.Web/Api/|tests/QueenZone\.Testing/|tests/QueenZone\.TestHost/|src/QueenZone\.Web/Infrastructure/QueenZoneWebServiceCollectionExtensions\.cs|docs/architecture/json-api-v1\.md|docs/decisions/0010-versioned-json-api-conventions\.md|src/QueenZone\.Mobile/src/api/|src/QueenZone\.Mobile/src/config/|src/QueenZone\.Mobile/src/session/|src/QueenZone\.Mobile/src/screens/photos/photoGalleryMeta\.ts|src/QueenZone\.Mobile/apiEnvironments\.cjs|src/QueenZone\.Mobile/contracts/|src/QueenZone\.Mobile/scripts/run-api-contracts|scripts/run-mobile-api-contracts\.sh|scripts/classify-pipeline-changes\.sh|\.github/workflows/ci\.yml|tests/QueenZone\.Web\.Tests/MobileApiContract)'
 
 classify() {
   local code=false
@@ -126,6 +128,9 @@ classify() {
     echo "Design token copy changed — will run the design token sync check." >&2
   fi
 
+  # Backend behaviour can change outside API files (services, dependencies, data).
+  if [[ "${code}" = true ]]; then mobile_api_contracts=true; fi
+
   echo "code=${code}"
   echo "migrations=${migrations}"
   echo "mobile=${mobile}"
@@ -166,7 +171,7 @@ if [[ "${1:-}" = "--self-test" ]]; then
     || fail=1
 
   assert_classify web-cs \
-    "code=true${nl}migrations=false${nl}mobile=false${nl}mobile_native=false${nl}mobile_api_contracts=false${nl}design_tokens=false" \
+    "code=true${nl}migrations=false${nl}mobile=false${nl}mobile_native=false${nl}mobile_api_contracts=true${nl}design_tokens=false" \
     "src/QueenZone.Web/Program.cs" \
     || fail=1
 
@@ -192,7 +197,7 @@ if [[ "${1:-}" = "--self-test" ]]; then
     || fail=1
 
   assert_classify mobile-native-package \
-    "code=false${nl}migrations=false${nl}mobile=true${nl}mobile_native=true${nl}mobile_api_contracts=false${nl}design_tokens=false" \
+    "code=false${nl}migrations=false${nl}mobile=true${nl}mobile_native=true${nl}mobile_api_contracts=true${nl}design_tokens=false" \
     "src/QueenZone.Mobile/package.json" \
     "src/QueenZone.Mobile/package-lock.json" \
     || fail=1
@@ -221,7 +226,7 @@ if [[ "${1:-}" = "--self-test" ]]; then
     || fail=1
 
   assert_classify mixed-web-and-mobile \
-    "code=true${nl}migrations=false${nl}mobile=true${nl}mobile_native=false${nl}mobile_api_contracts=false${nl}design_tokens=false" \
+    "code=true${nl}migrations=false${nl}mobile=true${nl}mobile_native=false${nl}mobile_api_contracts=true${nl}design_tokens=false" \
     "src/QueenZone.Mobile/App.tsx" \
     "src/QueenZone.Web/Program.cs" \
     || fail=1
@@ -243,7 +248,7 @@ if [[ "${1:-}" = "--self-test" ]]; then
     || fail=1
 
   assert_classify choose-ios-runner-script \
-    "code=true${nl}migrations=false${nl}mobile=false${nl}mobile_native=true${nl}mobile_api_contracts=false${nl}design_tokens=false" \
+    "code=true${nl}migrations=false${nl}mobile=false${nl}mobile_native=true${nl}mobile_api_contracts=true${nl}design_tokens=false" \
     "scripts/choose-ios-runner.sh" \
     || fail=1
 
@@ -253,7 +258,7 @@ if [[ "${1:-}" = "--self-test" ]]; then
     || fail=1
 
   assert_classify deploy-range-script \
-    "code=true${nl}migrations=false${nl}mobile=false${nl}mobile_native=false${nl}mobile_api_contracts=false${nl}design_tokens=false" \
+    "code=true${nl}migrations=false${nl}mobile=false${nl}mobile_native=false${nl}mobile_api_contracts=true${nl}design_tokens=false" \
     "scripts/Resolve-DeployChangeRange.sh" \
     || fail=1
 
@@ -264,33 +269,33 @@ if [[ "${1:-}" = "--self-test" ]]; then
     || fail=1
 
   assert_classify mobile-coverage-gate \
-    "code=true${nl}migrations=false${nl}mobile=true${nl}mobile_native=false${nl}mobile_api_contracts=false${nl}design_tokens=false" \
+    "code=true${nl}migrations=false${nl}mobile=true${nl}mobile_native=false${nl}mobile_api_contracts=true${nl}design_tokens=false" \
     "scripts/Test-TypeScriptCoverageGate.mjs" \
     || fail=1
 
   assert_classify mobile-crap-report \
-    "code=true${nl}migrations=false${nl}mobile=true${nl}mobile_native=false${nl}mobile_api_contracts=false${nl}design_tokens=false" \
+    "code=true${nl}migrations=false${nl}mobile=true${nl}mobile_native=false${nl}mobile_api_contracts=true${nl}design_tokens=false" \
     "scripts/Get-MobileCrapReport.mjs" \
     || fail=1
 
   assert_classify mobile-crap-baseline \
-    "code=true${nl}migrations=false${nl}mobile=true${nl}mobile_native=false${nl}mobile_api_contracts=false${nl}design_tokens=false" \
+    "code=true${nl}migrations=false${nl}mobile=true${nl}mobile_native=false${nl}mobile_api_contracts=true${nl}design_tokens=false" \
     "config/crap-baseline.mobile.json" \
     || fail=1
 
   assert_classify dotnet-crap-baseline \
-    "code=true${nl}migrations=false${nl}mobile=false${nl}mobile_native=false${nl}mobile_api_contracts=false${nl}design_tokens=false" \
+    "code=true${nl}migrations=false${nl}mobile=false${nl}mobile_native=false${nl}mobile_api_contracts=true${nl}design_tokens=false" \
     "config/crap-baseline.dotnet.json" \
     || fail=1
 
   assert_classify mobile-coverage-floors \
-    "code=true${nl}migrations=false${nl}mobile=true${nl}mobile_native=false${nl}mobile_api_contracts=false${nl}design_tokens=false" \
+    "code=true${nl}migrations=false${nl}mobile=true${nl}mobile_native=false${nl}mobile_api_contracts=true${nl}design_tokens=false" \
     "scripts/mobile-coverage-floors.json" \
     || fail=1
 
   # Holds the .NET floors (code) and names the mobile floors file (mobile).
   assert_classify development-standards-config \
-    "code=true${nl}migrations=false${nl}mobile=true${nl}mobile_native=false${nl}mobile_api_contracts=false${nl}design_tokens=false" \
+    "code=true${nl}migrations=false${nl}mobile=true${nl}mobile_native=false${nl}mobile_api_contracts=true${nl}design_tokens=false" \
     "development-standards.json" \
     || fail=1
 
@@ -300,7 +305,7 @@ if [[ "${1:-}" = "--self-test" ]]; then
     || fail=1
 
   assert_classify migrations \
-    "code=true${nl}migrations=true${nl}mobile=false${nl}mobile_native=false${nl}mobile_api_contracts=false${nl}design_tokens=false" \
+    "code=true${nl}migrations=true${nl}mobile=false${nl}mobile_native=false${nl}mobile_api_contracts=true${nl}design_tokens=false" \
     "src/QueenZone.Data/Migrations/20260821_Example.cs" \
     || fail=1
 
@@ -320,7 +325,7 @@ if [[ "${1:-}" = "--self-test" ]]; then
     || fail=1
 
   assert_classify design-tokens-shipped-copy \
-    "code=true${nl}migrations=false${nl}mobile=false${nl}mobile_native=false${nl}mobile_api_contracts=false${nl}design_tokens=true" \
+    "code=true${nl}migrations=false${nl}mobile=false${nl}mobile_native=false${nl}mobile_api_contracts=true${nl}design_tokens=true" \
     "src/QueenZone.Web/wwwroot/design-system/tokens/colors.css" \
     || fail=1
 

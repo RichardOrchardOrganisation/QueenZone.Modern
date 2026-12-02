@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "clients": [
+    {
+      "id": "android-2026-11-02",
+      "commit": "4d81b60292cd27d0941f26bed9d377924eaff245",
+      "evidence": "https://github.com/RichardOrchardOrganisation/QueenZone.Modern/actions/runs/41448415024"
+    },
+    {
+      "id": "testflight-2026-11-05",
+      "commit": "e243abcbd44c938204a71b45241583f30aa7137c",
+      "evidence": "https://github.com/RichardOrchardOrganisation/QueenZone.Modern/actions/runs/41938395979"
+    }
+  ]
+}

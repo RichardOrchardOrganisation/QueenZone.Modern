@@ -47,9 +47,9 @@ assert_flags() {
 
 expected_docs=$'code=false\nmigrations=false\nmobile=false\nmobile_native=false\nmobile_api_contracts=false\ndesign_tokens=false'
 expected_mobile=$'code=false\nmigrations=false\nmobile=true\nmobile_native=false\nmobile_api_contracts=false\ndesign_tokens=false'
-expected_web=$'code=true\nmigrations=false\nmobile=false\nmobile_native=false\nmobile_api_contracts=false\ndesign_tokens=false'
-expected_migration=$'code=true\nmigrations=true\nmobile=false\nmobile_native=false\nmobile_api_contracts=false\ndesign_tokens=false'
-expected_combined=$'code=true\nmigrations=true\nmobile=true\nmobile_native=false\nmobile_api_contracts=false\ndesign_tokens=false'
+expected_web=$'code=true\nmigrations=false\nmobile=false\nmobile_native=false\nmobile_api_contracts=true\ndesign_tokens=false'
+expected_migration=$'code=true\nmigrations=true\nmobile=false\nmobile_native=false\nmobile_api_contracts=true\ndesign_tokens=false'
+expected_combined=$'code=true\nmigrations=true\nmobile=true\nmobile_native=false\nmobile_api_contracts=true\ndesign_tokens=false'
 
 git switch -qc docs-candidate main
 printf 'docs\n' > docs/example.md

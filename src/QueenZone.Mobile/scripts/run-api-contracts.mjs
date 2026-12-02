@@ -5,10 +5,11 @@
  */
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const mobileRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const contractsDir = path.join(mobileRoot, 'contracts');
+const clientRoot = process.env.QUEENZONE_CONTRACT_CLIENT_ROOT ?? mobileRoot;
+const contractsDir = path.join(clientRoot, 'contracts');
 const registerHooks = path.join(contractsDir, 'register-hooks.mjs');
 const suite = path.join(contractsDir, 'consumer.test.ts');
 
@@ -18,12 +19,12 @@ const result = spawnSync(
     '--experimental-strip-types',
     '--disable-warning=MODULE_TYPELESS_PACKAGE_JSON',
     '--import',
-    registerHooks,
+    pathToFileURL(registerHooks).href,
     '--test',
     '--test-reporter=spec',
     suite,
   ],
-  { cwd: mobileRoot, stdio: 'inherit', env: process.env },
+  { cwd: clientRoot, stdio: 'inherit', env: process.env },
 );
 
 process.exit(result.status ?? 1);

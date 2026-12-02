@@ -109,6 +109,26 @@ module.exports = defineConfig([
               group: ['**/test/fixtures/**'],
               message: 'Do not import test fixtures from production screens or UI (#1147).',
             },
+            {
+              group: ['**/api/client', '**/api/client.*'],
+              importNames: ['fetchJson', 'sendJson', 'sendMultipart'],
+              message: 'Use a typed feature API; raw transport belongs in src/api (#2575).',
+              allowTypeImports: true,
+            },
+            {
+              group: ['**/api', '**/api/index', '**/api/index.*'],
+              importNames: ['fetchJson', 'sendJson', 'sendMultipart'],
+              message: 'Use a typed feature API instead of raw transport (#2575).',
+            },
+            {
+              group: ['@react-native-async-storage/async-storage', 'expo-secure-store'],
+              message: 'Use a focused storage/session service instead of native storage (#2575).',
+            },
+            {
+              group: ['react-native'],
+              importNames: ['NativeModules', 'TurboModuleRegistry'],
+              message: 'Access native bridges through a feature service (#2575).',
+            },
           ],
         },
       ],

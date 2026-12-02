@@ -1,13 +1,11 @@
 import { useHeaderHeight } from '@react-navigation/elements';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, Text, TextInput } from 'react-native';
-import { fetchJson, sendJson } from '../../api/client';
+import { fetchAccountProfile, fetchAccountDeletionStatus, requestAccountDeletion, cancelAccountDeletion } from '../../api/account';
+import { loadDeletionReceipt, saveDeletionReceipt, clearDeletionReceipt, type DeletionReceipt } from '../../storage/accountDeletionReceipt';
 import { ApiError } from '../../api/errors';
 import { getAppConfig } from '../../config/appConfig';
 import {
-  parseDeletionRequested,
-  parseMemberProfile,
   type AccountDeletionInfo,
   type MemberProfile,
 } from '../../api/me';
@@ -17,32 +15,17 @@ import { radius, space, type, useTheme } from '../../theme';
 import { Button } from '../../ui/Button';
 import { openExternalUrl } from '../../ui/openExternalUrl';
 
-const deletionReceiptStorageKey = 'queenzone.accountDeletionReceipt';
-
-type DeletionReceipt = { token: string; title: string; message: string };
-
 export function DeleteAccountScreen() {
   const [receipt, setReceipt] = useState<DeletionReceipt | null>(null);
   const { isSignedIn } = useSession();
 
   useEffect(() => {
-    void AsyncStorage.getItem(deletionReceiptStorageKey).then((stored) => {
-      if (stored) {
-        try {
-          const parsed = JSON.parse(stored) as DeletionReceipt;
-          if (typeof parsed.token === 'string') {
-            setReceipt(parsed);
-          }
-        } catch {
-          // A damaged local receipt does not block account settings.
-        }
-      }
-    }).catch(() => undefined);
+    void loadDeletionReceipt().then(setReceipt).catch(() => undefined);
   }, []);
 
   if (receipt) {
     return <DeletionReceiptView receipt={receipt} canStartNew={isSignedIn} onClear={() => {
-      void AsyncStorage.removeItem(deletionReceiptStorageKey);
+      void clearDeletionReceipt();
       setReceipt(null);
     }} />;
   }
@@ -72,8 +55,7 @@ function DeletionReceiptView({
     setBusy(true);
     setError(null);
     try {
-      const result = await fetchJson('/account-deletion-status', { query: { receipt: receipt.token } }) as { status?: string };
-      setStatus(result.status === 'complete' ? 'complete' : 'processing');
+      setStatus(await fetchAccountDeletionStatus(receipt.token));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not check deletion status.');
     } finally {
@@ -139,7 +121,7 @@ function DeleteAccountForm({ onReceipt }: { onReceipt: (receipt: DeletionReceipt
     }
 
     try {
-      setProfile(parseMemberProfile(await fetchJson('/me', { accessToken })));
+      setProfile(await fetchAccountProfile(accessToken));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not load account deletion.');
     }
@@ -162,15 +144,10 @@ function DeleteAccountForm({ onReceipt }: { onReceipt: (receipt: DeletionReceipt
     setBusy(true);
     setError(null);
     try {
-      const result = parseDeletionRequested(
-        await sendJson('/me/deletion-request', {
-          accessToken,
-          body: { confirmation: confirmation.trim(), immediate: true },
-        }),
-      );
+      const result = await requestAccountDeletion(accessToken, confirmation.trim());
       if (result.statusReceipt) {
         const receipt = { token: result.statusReceipt, title: result.title, message: result.message };
-        await AsyncStorage.setItem(deletionReceiptStorageKey, JSON.stringify(receipt)).catch(() => undefined);
+        await saveDeletionReceipt(receipt).catch(() => undefined);
         onReceipt(receipt);
       } else {
         setRequested({ title: result.title, message: result.message });
@@ -191,9 +168,7 @@ function DeleteAccountForm({ onReceipt }: { onReceipt: (receipt: DeletionReceipt
     setBusy(true);
     setError(null);
     try {
-      const next = parseMemberProfile(
-        await sendJson('/me/deletion-request/cancel', { accessToken }),
-      );
+      const next = await cancelAccountDeletion(accessToken);
       setProfile(next);
       await refreshProfile();
     } catch (err) {
