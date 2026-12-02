@@ -156,7 +156,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         // gitignored sentry.properties file. See publish-*.yml workflows.
         // CI unsigned builds set SENTRY_DISABLE_AUTO_UPLOAD=true so missing
         // org/token does not fail the Bundle RN script (#857).
-        // SDK 58 bundles @sentry/react-native ~8.28.0; no install exclude needed.
+        // SDK 58 bundles @sentry/react-native ~8.28.1; no install exclude needed.
         '@sentry/react-native/expo',
         {
           ...(process.env.SENTRY_ORG ? { organization: process.env.SENTRY_ORG } : {}),
