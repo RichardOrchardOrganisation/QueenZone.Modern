@@ -1,0 +1,41 @@
+name: ImageSharp licence renewal
+
+on:
+  schedule:
+    # Friday 09:17 Perth. Thresholds are checked weekly, not at an exact deadline.
+    - cron: "17 1 * * 5"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: imagesharp-renewal
+  cancel-in-progress: false
+
+jobs:
+  renewal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check licence expiry and maintain renewal issue
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          SIXLABORS_LICENSE_KEY: ${{ secrets.SIXLABORS_LICENSE_KEY }}
+        with:
+          script: |
+            try {
+              const { pathToFileURL } = await import('node:url');
+              const { checkRenewal } = await import(pathToFileURL(`${process.env.GITHUB_WORKSPACE}/scripts/imagesharp-renewal.mjs`).href);
+              const result = await checkRenewal({ github, repo: context.repo,
+                license: process.env.SIXLABORS_LICENSE_KEY, assignee: 'richardorchard' });
+              core.info(`ImageSharp expiry: ${result.expiry}; days remaining: ${result.days}; action: ${result.action}`);
+            } catch {
+              // Do not print exception objects: API/parser failures must not expose secrets.
+              core.setFailed('ImageSharp renewal check failed. Check repository secret format and issue permissions; no licence value was logged.');
+            }
