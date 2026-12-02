@@ -241,7 +241,7 @@ describe('Maestro device flows (#1281)', () => {
     assert.match(afterRetry, /runFlow: accept-ios-open-link\.yaml/);
     assert.match(
       afterRetry,
-      /retry:[\s\S]*visible:[\s\S]*text: '\^Open\$'[\s\S]*extendedWaitUntil:[\s\S]*id: home-messages[\s\S]*timeout: 8000/,
+      /retry:\s+maxRetries: 5\s+commands:[\s\S]*visible:[\s\S]*text: '\^Open\$'[\s\S]*extendedWaitUntil:[\s\S]*id: home-messages[\s\S]*timeout: 8000/,
     );
     assert.doesNotMatch(afterRetry, /timeout: 8000[\s\S]*optional: true/);
     assert.match(
