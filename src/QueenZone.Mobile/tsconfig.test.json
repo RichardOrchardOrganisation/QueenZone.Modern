@@ -3,7 +3,10 @@
   "compilerOptions": {
     "strict": true,
     "types": ["jest", "node"],
-    "allowImportingTsExtensions": true
+    "allowImportingTsExtensions": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true
   },
   "include": [
     "**/*.test.ts",

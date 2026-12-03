@@ -106,7 +106,7 @@ public sealed class StartupWarmupHostedServiceTests
 
         await service.RunAsync(CancellationToken.None);
 
-        var summary = Assert.Single(provider.Entries, entry => entry.Message.StartsWith("Startup warmup finished in"));
+        var summary = Assert.Single(provider.Entries, entry => entry.Message.StartsWith("Startup warmup finished in", StringComparison.Ordinal));
         Assert.Equal(StartupWarmupHostedService.LogCategory, summary.Category);
         Assert.Equal(LogLevel.Information, summary.Level);
         Assert.Contains(summary.State, pair => pair.Key == "TotalMs");
@@ -114,7 +114,7 @@ public sealed class StartupWarmupHostedServiceTests
         Assert.Contains(summary.State, pair => pair.Key == "Pages" && Equals(pair.Value, 1));
         var startedAfter = Assert.Single(summary.State, pair => pair.Key == "StartedAfterMs");
         Assert.True(Convert.ToInt64(startedAfter.Value) > 0);
-        Assert.Contains(provider.Entries, entry => entry.Message.StartsWith("Startup warmup rendered /"));
+        Assert.Contains(provider.Entries, entry => entry.Message.StartsWith("Startup warmup rendered /", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -4,6 +4,7 @@ import { getCompletedDownload, setDownloadManifestStorageForTests, upsertComplet
 import { purgeAllDownloads, resetDownloadManagerForTests } from './manager';
 
 const mockFiles = new Set<string>();
+const mockWrittenBytes = new Map<string, Uint8Array>();
 let mockDeleteFails = false;
 let mockListFails = false;
 const uri = 'file:///documents/fan-performances/187.mp3';
@@ -13,6 +14,8 @@ jest.mock('expo-file-system', () => {
     uri: string;
     constructor(value: string) { this.uri = value; }
     get exists() { return mockFiles.has(this.uri); }
+    create() { mockFiles.add(this.uri); }
+    writeSync(bytes: Uint8Array) { mockWrittenBytes.set(this.uri, bytes.slice()); }
     delete() {
       if (mockDeleteFails) throw new Error('native deletion failed with private path');
       mockFiles.delete(this.uri);
@@ -33,6 +36,7 @@ jest.mock('expo-file-system', () => {
 
 beforeEach(() => {
   mockFiles.clear();
+  mockWrittenBytes.clear();
   mockDeleteFails = false;
   mockListFails = false;
   setDownloadFileHostForTests(null);
@@ -52,6 +56,18 @@ async function seedManifest() {
     byteSize: 4, sourceRevision: null, completedAt: '2026-09-30T00:00:00.000Z', memberId: 'member-1',
   });
 }
+
+describe('native download writes', () => {
+  it.each([false, true])('writes bytes when the file already exists: %s', (exists) => {
+    if (exists) mockFiles.add(uri);
+    const bytes = new Uint8Array([1, 2, 3, 4]);
+
+    getDownloadFileHost().writeBytes(uri, bytes);
+
+    expect(mockFiles.has(uri)).toBe(true);
+    expect(mockWrittenBytes.get(uri)).toEqual(bytes);
+  });
+});
 
 describe('native download cleanup failures', () => {
   it('keeps ordinary deletion best effort but reports strict deletion failure', () => {

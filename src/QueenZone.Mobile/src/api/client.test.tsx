@@ -231,6 +231,18 @@ describe('timeouts and GET retry', () => {
     jest.restoreAllMocks();
   });
 
+  it('times out before fetching when the GET total budget is already exhausted', async () => {
+    const origin = 1_000_000;
+    jest.spyOn(Date, 'now').mockReturnValueOnce(origin).mockReturnValue(origin + 15_000);
+    fetchMock.mockImplementation(hangingFetch);
+
+    await expect(fetchJson('/slow')).rejects.toMatchObject({
+      kind: 'timeout',
+      name: 'ApiError',
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('times out a hanging GET as ApiError, not AbortError', async () => {
     fetchMock.mockImplementation(hangingFetch);
     const pending = fetchJson('/slow');

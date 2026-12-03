@@ -466,7 +466,7 @@ function ComposerForm({ navigation, route }: Props) {
                   size="sm"
                   variant="outline"
                   testID={testIds.forumComposerAttachInject}
-                  onPress={injectSmokeAttach}
+                  onPress={() => void injectSmokeAttach()}
                 />
               )}
               {(attachment) && (

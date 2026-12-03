@@ -28,13 +28,12 @@ internal sealed class DevSnapshotConfig
 
     public IReadOnlyList<string> ForbiddenTables { get; init; } = [];
 
+    private static readonly JsonSerializerOptions CaseInsensitiveJson = new() { PropertyNameCaseInsensitive = true };
+
     public static DevSnapshotConfig Load(string path)
     {
         var json = File.ReadAllText(path);
-        var config = JsonSerializer.Deserialize<DevSnapshotConfig>(json, new JsonSerializerOptions
-        {
-            PropertyNameCaseInsensitive = true,
-        }) ?? throw new InvalidOperationException("Snapshot configuration is empty.");
+        var config = JsonSerializer.Deserialize<DevSnapshotConfig>(json, CaseInsensitiveJson) ?? throw new InvalidOperationException("Snapshot configuration is empty.");
         config.Validate();
         return config;
     }

@@ -285,7 +285,7 @@ export function FanPerformancePlayerProvider({ children }: { children: ReactNode
     (seconds: number) => {
       const duration = status.duration > 0 ? status.duration : currentRef.current?.durationSeconds ?? 0;
       const clamped = Math.max(0, Math.min(seconds, duration || seconds));
-      player.seekTo(clamped);
+      void player.seekTo(clamped);
     },
     [player, status.duration],
   );

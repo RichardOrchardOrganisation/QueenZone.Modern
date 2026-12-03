@@ -82,7 +82,7 @@ internal static class AxeAssertions
             Environment.NewLine,
             items.Select(v =>
             {
-                var nodeCount = v.Nodes?.Count() ?? 0;
+                var nodeCount = v.Nodes?.Length ?? 0;
                 return $"- [{v.Impact}] {v.Id}: {v.Help} ({v.HelpUrl}) nodes={nodeCount}";
             }));
 }

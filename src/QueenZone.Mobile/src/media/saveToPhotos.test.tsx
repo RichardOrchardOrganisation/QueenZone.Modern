@@ -5,8 +5,8 @@ import {
   saveToLibraryAsync,
 } from 'expo-media-library/legacy';
 import { composerAttachCopy } from '../screens/forum/composerMeta';
+import type { SaveToPhotosError } from './saveToPhotos';
 import {
-  SaveToPhotosError,
   saveLocalFileToPhotos,
   savePhotosPermission,
   saveToPhotosCopy,

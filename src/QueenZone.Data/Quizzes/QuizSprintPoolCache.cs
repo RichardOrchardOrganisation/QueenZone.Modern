@@ -11,7 +11,7 @@ namespace QueenZone.Data;
 /// The cached list and its options are shared between requests and must be treated as immutable:
 /// callers copy before shuffling.
 /// </remarks>
-public sealed class QuizSprintPoolCache(TimeProvider timeProvider)
+public sealed class QuizSprintPoolCache(TimeProvider timeProvider) : IDisposable
 {
     public static readonly TimeSpan Ttl = TimeSpan.FromMinutes(2);
 
@@ -58,6 +58,8 @@ public sealed class QuizSprintPoolCache(TimeProvider timeProvider)
         Interlocked.Increment(ref version);
         Volatile.Write(ref snapshot, null);
     }
+
+    public void Dispose() => loadGate.Dispose();
 
     private bool TryGetFresh(out IReadOnlyList<QuizSprintQuestion> pool)
     {

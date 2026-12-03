@@ -10,7 +10,7 @@ public sealed class PropertyRunAsyncTests
     [Fact]
     public async Task Failing_async_property_includes_seed_in_exception()
     {
-        var failure = new Exception("Async property assertion failed.");
+        var failure = new InvalidDataException("Async property assertion failed.");
         var asserted = 0;
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
@@ -33,7 +33,7 @@ public sealed class PropertyRunAsyncTests
     [Fact]
     public async Task Generator_throw_is_reported()
     {
-        var failure = new Exception("Generation failed.");
+        var failure = new InvalidDataException("Generation failed.");
         var generated = 0;
         var asserted = 0;
         var gen = Gen.Int.Select<int, int>(_ =>
@@ -60,13 +60,13 @@ public sealed class PropertyRunAsyncTests
     [Fact]
     public async Task Later_generator_throw_preserves_assertion_failure()
     {
-        var failure = new Exception("First assertion failed.");
+        var failure = new InvalidDataException("First assertion failed.");
         var generated = 0;
         var gen = Gen.Const(() =>
         {
             if (++generated > 1)
             {
-                throw new Exception("Later generation failed.");
+                throw new InvalidDataException("Later generation failed.");
             }
 
             return 42;
@@ -104,7 +104,7 @@ public sealed class PropertyRunAsyncTests
     [Fact]
     public async Task Faulted_task_is_reported_as_assertion_failure()
     {
-        var failure = new Exception("Task assertion failed.");
+        var failure = new InvalidDataException("Task assertion failed.");
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             PropertyRun.RunAsync(nameof(Faulted_task_is_reported_as_assertion_failure), Gen.Const(42),
@@ -122,7 +122,7 @@ public sealed class PropertyRunAsyncTests
     public async Task Argument_null_in_assertion_is_reported_with_seed(bool faultedTask)
     {
         const string propertyName = nameof(Argument_null_in_assertion_is_reported_with_seed);
-        var failure = new ArgumentNullException("value");
+        var failure = new ArgumentNullException(paramName: null, message: "Value cannot be null.");
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             PropertyRun.RunAsync(propertyName, Gen.Const(42),
@@ -142,7 +142,7 @@ public sealed class PropertyRunAsyncTests
     public async Task Run_and_RunAsync_share_default_seed()
     {
         const string propertyName = "Shared async property default seed";
-        var failure = new Exception("Seed assertion failed.");
+        var failure = new InvalidDataException("Seed assertion failed.");
 
         var syncException = Assert.Throws<InvalidOperationException>(() =>
             PropertyRun.Run(propertyName, Gen.Int, _ => throw failure, iter: 1));
@@ -184,7 +184,7 @@ public sealed class PropertyRunAsyncTests
         var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
             PropertyRun.RunAsync(nameof(Null_task_is_a_usage_error), Gen.Int, _ => null!));
 
-        Assert.Equal("task", exception.ParamName);
+        Assert.Equal("assert", exception.ParamName);
         Assert.DoesNotContain("initial seed:", exception.Message);
     }
 

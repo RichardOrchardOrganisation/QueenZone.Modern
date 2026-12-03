@@ -10,7 +10,7 @@ public sealed class PropertyRunTests
     [Fact]
     public void Failing_property_includes_seed_in_exception()
     {
-        var failure = new Exception("Property assertion failed.");
+        var failure = new InvalidDataException("Property assertion failed.");
         var asserted = 0;
 
         var exception = Assert.Throws<InvalidOperationException>(() =>
@@ -57,7 +57,7 @@ public sealed class PropertyRunTests
     [Fact]
     public void Generator_throw_is_reported()
     {
-        var failure = new Exception("Generation failed.");
+        var failure = new InvalidDataException("Generation failed.");
         var generated = 0;
         var asserted = 0;
         var gen = Gen.Int.Select<int, int>(_ =>
@@ -80,13 +80,13 @@ public sealed class PropertyRunTests
     [Fact]
     public void Later_generator_throw_preserves_assertion_failure()
     {
-        var failure = new Exception("First assertion failed.");
+        var failure = new InvalidDataException("First assertion failed.");
         var generated = 0;
         var gen = Gen.Const(() =>
         {
             if (++generated > 1)
             {
-                throw new Exception("Later generation failed.");
+                throw new InvalidDataException("Later generation failed.");
             }
 
             return 42;
@@ -106,7 +106,7 @@ public sealed class PropertyRunTests
     private static string InitialSeed(string propertyName)
     {
         var exception = Assert.Throws<InvalidOperationException>(() =>
-            PropertyRun.Run(propertyName, Gen.Int, _ => throw new Exception("Failed."), iter: 1));
+            PropertyRun.Run(propertyName, Gen.Int, _ => throw new InvalidDataException("Failed."), iter: 1));
 
         return exception.Message.Split("initial seed: ")[1].Split(')')[0];
     }

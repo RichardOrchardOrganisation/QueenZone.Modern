@@ -326,7 +326,7 @@ internal sealed class BlobSnapshotService(
     {
         var isHttpUrl = Uri.TryCreate(path, UriKind.Absolute, out var uri)
             && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
-        if (uri?.IsAbsoluteUri == true && !isHttpUrl && !path.StartsWith("/", StringComparison.Ordinal))
+        if (uri?.IsAbsoluteUri == true && !isHttpUrl && !path.StartsWith('/'))
         {
             container = string.Empty;
             name = string.Empty;

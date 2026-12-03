@@ -1,5 +1,5 @@
 import { parseDocument } from 'htmlparser2';
-import { isTag, isText, Element, type AnyNode } from 'domhandler';
+import { isTag, isText, type Element, type AnyNode } from 'domhandler';
 import { getOuterHTML } from 'domutils';
 
 export type YoutubeVideo = {

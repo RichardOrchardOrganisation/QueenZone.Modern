@@ -34,7 +34,7 @@ public sealed class OpenRouterNewsAiClientTests
         string? requestBody = null;
         var client = CreateClient((request, _) =>
         {
-            requestBody = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+            requestBody = request.Content!.ReadAsStringAsync(CancellationToken.None).GetAwaiter().GetResult();
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent("{\"choices\":[{\"message\":{\"content\":\"ok\"}}]}", Encoding.UTF8, "application/json")
@@ -102,7 +102,7 @@ public sealed class OpenRouterNewsAiClientTests
         var client = CreateClient(
             (request, _) =>
             {
-                requestBody = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+                requestBody = request.Content!.ReadAsStringAsync(CancellationToken.None).GetAwaiter().GetResult();
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = new StringContent(responseBody, Encoding.UTF8, "application/json")
@@ -144,7 +144,7 @@ public sealed class OpenRouterNewsAiClientTests
         var client = CreateClient(
             (request, _) =>
             {
-                requestBody = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+                requestBody = request.Content!.ReadAsStringAsync(CancellationToken.None).GetAwaiter().GetResult();
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = new StringContent(responseBody, Encoding.UTF8, "application/json")

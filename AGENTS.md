@@ -178,6 +178,7 @@ This section is the single source for the hierarchy. Other docs should link here
 The codebase is agents' memory, so a workaround copied once becomes the pattern. `docs/architecture/workaround-audit.md` is the inventory; these are the rules.
 
 - Do not add a lint, analyzer, or coverage suppression (`eslint-disable`, `#pragma warning disable`, `NOSONAR`, `@ts-ignore` / `@ts-expect-error`, `[SuppressMessage]`, `[ExcludeFromCodeCoverage]`, `NuGetAuditSuppress`, `istanbul ignore`) to get a change through. Fix the code. If a suppression is truly needed, give the reason and the issue that removes it on the same line: `// eslint-disable-next-line some/rule -- reason (#1234)`.
+- C# analyzer severities live in the root `.editorconfig`; `Directory.Build.props` makes every remaining warning a build error, locally and in CI. A severity change there is a policy change with its reason on the line above it, never a way to land one PR. Production code may not call the APIs in `BannedSymbols.txt` (rule RS0030); use the replacement each line names.
 - `node scripts/check-suppressions.mjs` (the `Suppression check` workflow) fails when a file gains an unlinked suppression, and when a file drops below `config/suppression-baseline.json`. After removing suppressions, run `node scripts/check-suppressions.mjs --write` and commit the lower baseline. Never raise it by hand.
 - Do not copy these existing exceptions into new code. Each is kept for a reason that doesn't carry over:
   - `[ExcludeFromCodeCoverage]` on SQL Server-only repository paths, EF entities, and `QueenZone.Tools` commands. Cover new code with SQLite or in-memory tests instead.
@@ -187,6 +188,12 @@ The codebase is agents' memory, so a workaround copied once becomes the pattern.
   - The two React Compiler rules still globally `off` (`refs`, `set-state-in-effect`) in `src/QueenZone.Mobile/eslint.config.js`, plus `purity` for the serialized iOS widget (#1821). Don't turn off more rules.
   - The mobile `react-native-reanimated` / `react-native-worklets` pins and the JS-thread pinch/double-tap in `ZoomableArchiveImage` (#1782).
 - Before writing a small private helper (normalise, truncate, tag-strip, rowversion check, unique-violation check), search for a shared one: `SubmissionInput`, `TriviaValidation`, `HtmlTags`, `LegacyDateTime`, `QueenZoneConcurrency`, or `DbUpdateExceptionExtensions`. #1822 consolidated the known duplicates; don't add another copy.
+
+## CodeScene
+
+After changing supported source or test files, run CodeScene `code_health_review` on each changed file and any extracted files. Compare with the base revision. If Code Health drops, fix the regression, repeat the review, and confirm the result with `code_health_score`. Preserve behaviour and meaningful assertions; do not suppress findings or move complexity elsewhere to improve a score.
+
+Before committing code changes, stage the intended files and run `pre_commit_code_health_safeguard` for the repository. Resolve reported regressions before finishing. If CodeScene is unavailable or a file type is unsupported, report the check as NOT RUN with the reason; do not claim it passed. Documentation-only changes do not require a code-health score. These checks complement the required tests, coverage and UI proof below.
 
 ## Testing Expectations
 
@@ -335,7 +342,7 @@ GitHub Actions workflow `.github/workflows/ci.yml` blocks merge when these fail:
 
 | Check | Requirement | Blocks PR? |
 | --- | --- | --- |
-| **Build** | `dotnet restore`, `dotnet build` (Release), uploads binaries + Linux publish artifact | Yes |
+| **Build** | `dotnet restore`, `dotnet build` (Release), uploads binaries + Linux publish artifact. Warnings are errors: `AnalysisLevel=latest-recommended` plus `BannedSymbols.txt` for `src/` (see [Workarounds and suppressions](#workarounds-and-suppressions)) | Yes |
 | **Formatting** | `dotnet format QueenZone.sln --verify-no-changes` (matches root `.editorconfig`; CRLF via `.gitattributes`) — runs as its own job in parallel with Build/Test, not a Build step | Yes |
 | **Test (sharded)** | Mixed `QueenZone.Web.Tests` shards (Release, Coverlet) | Yes |
 | **Small test projects** | `Tools`/`Storage`/`NewsAgent` test projects, in parallel with the Web.Tests shards | Yes |
@@ -431,7 +438,7 @@ npm ci
 npm run preflight
 ```
 
-`npm run typecheck` is `tsc --noEmit && tsc --noEmit -p tsconfig.test.json` (app sources plus test files, `src/test/`, `jest.setup.ts`, and `contracts/**/*.ts`). `npm run preflight` is that combined typecheck + lint + unit tests + Expo Doctor. Doctor's package-version check consults Expo's current SDK list, so a lockfile that passed this morning can fail CI the same afternoon when Expo publishes a patch (`npx expo install <package>`). Do not skip Doctor on mobile PRs.
+`npm run typecheck` is `tsc --noEmit && tsc --noEmit -p tsconfig.test.json` (app sources plus test files, `src/test/`, `jest.setup.ts`, and `contracts/**/*.ts`). `npm run preflight` is that combined typecheck + lint + unit tests + Expo Doctor. `npm run lint` is type-aware: it runs `@typescript-eslint` rules such as `no-floating-promises`, `no-misused-promises` and `switch-exhaustiveness-check` with both tsconfig projects. Mark a promise you deliberately do not await with `void`, and handle real failures. A `*.test.tsx` file must not share its base name with a `*.test.ts` sibling: TypeScript keeps only one of them, so the other is never type-checked (name Jest suites `*.jest.test.tsx` instead). Doctor's package-version check consults Expo's current SDK list, so a lockfile that passed this morning can fail CI the same afternoon when Expo publishes a patch (`npx expo install <package>`). Do not skip Doctor on mobile PRs.
 
 When the PR also changes production TypeScript/TSX, run the mobile coverage gate (floors in `scripts/mobile-coverage-floors.json`, the file `typescript.floors` names in `development-standards.json`; do not copy the web C# floors):
 

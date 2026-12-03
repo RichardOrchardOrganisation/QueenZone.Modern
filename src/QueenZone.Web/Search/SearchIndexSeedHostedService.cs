@@ -27,7 +27,7 @@ public sealed class SearchIndexSeedHostedService(
         {
             await using var scope = scopeFactory.CreateAsyncScope();
             var builder = scope.ServiceProvider.GetRequiredService<SearchReindexBuilder>();
-            await builder.ReindexAllAsync(cancellationToken);
+            await builder.ReindexAllAsync(cancellationToken: cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

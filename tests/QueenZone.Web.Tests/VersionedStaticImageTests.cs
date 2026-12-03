@@ -36,9 +36,9 @@ public sealed class VersionedStaticImageTests : IClassFixture<QueenZoneWebApplic
         Assert.Contains("id=\"qz-era-config\"", body);
         Assert.Contains("/assets/eras/queenzone-1999.png?v=", body);
         Assert.Contains("/assets/eras/queenzone-2020.png?v=", body);
-        Assert.Equal(5, System.Text.RegularExpressions.Regex.Matches(
+        Assert.Equal(5, System.Text.RegularExpressions.Regex.Count(
             body,
-            "class=\"qz-hero-archive__screenshot").Count);
+            "class=\"qz-hero-archive__screenshot"));
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(
             body,
             "class=\"qz-hero-archive__screenshot qz-hero-archive__screenshot--active\""));

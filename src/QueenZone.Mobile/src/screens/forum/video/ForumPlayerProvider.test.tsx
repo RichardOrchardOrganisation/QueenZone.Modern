@@ -1,5 +1,6 @@
 import { createRef, useLayoutEffect } from 'react';
-import { AppState, View } from 'react-native';
+import type { View } from 'react-native';
+import { AppState } from 'react-native';
 import { act, fireEvent, waitFor } from '@testing-library/react-native';
 import { addNetworkStateListener, getNetworkStateAsync, type NetworkState } from 'expo-network';
 import { renderWithProviders, fakeNavigation } from '../../../test/render';

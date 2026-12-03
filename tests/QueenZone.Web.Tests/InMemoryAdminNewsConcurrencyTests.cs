@@ -72,12 +72,12 @@ public sealed class InMemoryAdminNewsConcurrencyTests
         current = await repository.GetByIdAsync(id);
         Assert.NotNull(current);
         await Assert.ThrowsAsync<OptimisticConcurrencyException>(() =>
-            repository.UnpublishAsync(id, "a@test.local", created.UpdatedAt));
+            repository.UnpublishAsync(id, "a@test.local", created!.UpdatedAt));
         await repository.UnpublishAsync(id, "a@test.local", current.UpdatedAt);
         current = await repository.GetByIdAsync(id);
         Assert.NotNull(current);
         await Assert.ThrowsAsync<OptimisticConcurrencyException>(() =>
-            repository.DeleteAsync(id, "a@test.local", created.UpdatedAt));
+            repository.DeleteAsync(id, "a@test.local", created!.UpdatedAt));
         await repository.DeleteAsync(id, "a@test.local", current.UpdatedAt);
         Assert.Null(await repository.GetByIdAsync(id));
     }

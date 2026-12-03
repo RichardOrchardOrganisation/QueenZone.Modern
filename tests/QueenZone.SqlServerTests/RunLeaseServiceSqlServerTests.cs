@@ -33,12 +33,11 @@ public sealed class RunLeaseServiceSqlServerTests : IAsyncLifetime
         }
 
         await using var context = NewContext();
-        foreach (var table in new[] { "NewsAgentRunLeases", "SearchReindexLeases" })
-        {
-            // Mirrors the lease entity configurations (LeaseEntityConfigurationBase).
-            await context.Database.ExecuteSqlRawAsync(
-                $"CREATE TABLE {table} (LeaseName nvarchar(100) NOT NULL PRIMARY KEY, HolderId nvarchar(64) NOT NULL, AcquiredAtUtc datetime2 NOT NULL, ExpiresAtUtc datetime2 NOT NULL)");
-        }
+        // Mirrors the lease entity configurations (LeaseEntityConfigurationBase).
+        await context.Database.ExecuteSqlRawAsync(
+            "CREATE TABLE NewsAgentRunLeases (LeaseName nvarchar(100) NOT NULL PRIMARY KEY, HolderId nvarchar(64) NOT NULL, AcquiredAtUtc datetime2 NOT NULL, ExpiresAtUtc datetime2 NOT NULL)");
+        await context.Database.ExecuteSqlRawAsync(
+            "CREATE TABLE SearchReindexLeases (LeaseName nvarchar(100) NOT NULL PRIMARY KEY, HolderId nvarchar(64) NOT NULL, AcquiredAtUtc datetime2 NOT NULL, ExpiresAtUtc datetime2 NOT NULL)");
     }
 
     public async Task DisposeAsync()

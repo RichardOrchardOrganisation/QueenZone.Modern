@@ -221,6 +221,44 @@ public abstract class MemberAccountRepositoryContractTests
     }
 
     [Fact]
+    public async Task RequestDeletion_SuspendedMember_KeepsAdminSuspension()
+    {
+        var member = await SeedAsync();
+        await Repository.SuspendAsync(member.Id, "Spam", "admin@example.test", Now.AddDays(-1));
+
+        var result = await Repository.RequestDeletionAsync(member.Id, Now, immediate: false);
+
+        Assert.NotNull(result);
+        Assert.False(result.AlreadyRequested);
+        AssertAdminSuspension(await Repository.FindByIdAsync(member.Id));
+        Assert.Equal(Now, (await Repository.FindByIdAsync(member.Id))!.DeletionRequestedAt);
+    }
+
+    [Fact]
+    public async Task CancelDeletion_SuspendedMember_RestoresProfileAndKeepsAdminSuspension()
+    {
+        var member = await SeedAsync();
+        await Repository.SuspendAsync(member.Id, "Spam", "admin@example.test", Now.AddDays(-1));
+        await Repository.RequestDeletionAsync(member.Id, Now, immediate: false);
+
+        Assert.NotNull(await Repository.CancelDeletionAsync(member.Id, Now.AddDays(1)));
+
+        var restored = await Repository.FindByIdAsync(member.Id);
+        AssertAdminSuspension(restored);
+        Assert.Equal("Fan", restored!.DisplayName);
+        Assert.Null(restored.DeletionRequestedAt);
+    }
+
+    private static void AssertAdminSuspension(MemberAccount? account)
+    {
+        Assert.NotNull(account);
+        Assert.True(account.IsSuspended);
+        Assert.Equal(Now.AddDays(-1), account.SuspendedAt);
+        Assert.Equal("Spam", account.SuspendedReason);
+        Assert.Equal("admin@example.test", account.SuspendedByAdminEmail);
+    }
+
+    [Fact]
     public async Task PurgeDeletion_ExactRequestBoundary_AnonymisesOnlyRequestedMember()
     {
         var member = await SeedAsync(

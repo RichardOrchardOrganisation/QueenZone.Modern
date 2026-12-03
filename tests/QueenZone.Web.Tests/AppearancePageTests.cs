@@ -46,7 +46,7 @@ public sealed class AppearancePageTests(QueenZoneWebApplicationFactory factory) 
         client.DefaultRequestHeaders.Add("RequestVerificationToken", token);
         var response = await client.PostAsync("/appearance", new FormUrlEncodedContent(new Dictionary<string, string> { ["DeviceTheme"] = choice }));
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.DoesNotContain(response.Headers.TryGetValues("Set-Cookie", out var values) ? values : [], cookie => cookie.StartsWith("qz_theme="));
+        Assert.DoesNotContain(response.Headers.TryGetValues("Set-Cookie", out var values) ? values : [], cookie => cookie.StartsWith("qz_theme=", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -84,7 +84,7 @@ public sealed class AppearancePageTests(QueenZoneWebApplicationFactory factory) 
             ["ReturnUrl"] = "//external.example",
         }));
         Assert.Equal("/", response.Headers.Location!.OriginalString);
-        Assert.Contains(response.Headers.GetValues("Set-Cookie"), cookie => cookie.StartsWith("qz_theme=;") && cookie.Contains("expires="));
+        Assert.Contains(response.Headers.GetValues("Set-Cookie"), cookie => cookie.StartsWith("qz_theme=;", StringComparison.Ordinal) && cookie.Contains("expires=", StringComparison.Ordinal));
         Assert.DoesNotContain("data-theme=", await client.GetStringAsync("/"));
     }
 

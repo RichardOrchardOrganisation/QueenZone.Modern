@@ -36,8 +36,8 @@ public class LiveSiteTransportRetryTests
         Assert.That(
             LiveSiteTransportRetry.ShouldRetry(
                 new TaskCanceledException("The operation was canceled."),
-                cts.Token,
-                ReadOnlyEnv),
+                ReadOnlyEnv,
+                cts.Token),
             Is.False);
     }
 
@@ -186,8 +186,8 @@ public class LiveSiteTransportRetryTests
                     calls++;
                     throw new TaskCanceledException("The operation was canceled.");
                 },
-                cts.Token,
-                ReadOnlyEnv));
+                ReadOnlyEnv,
+                cts.Token));
 
         Assert.That(calls, Is.EqualTo(1));
     }

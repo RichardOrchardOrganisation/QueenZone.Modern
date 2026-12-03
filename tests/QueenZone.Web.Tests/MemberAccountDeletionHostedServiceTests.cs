@@ -314,8 +314,8 @@ public sealed class MemberAccountDeletionHostedServiceTests
         public Task<MemberAccountDeletionRequestResult?> RequestDeletionAsync(
             Guid memberId,
             DateTime requestedAt,
-            CancellationToken cancellationToken = default,
-            bool immediate = false) =>
+            bool immediate = false,
+            CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
         public Task<MemberAccount?> CancelDeletionAsync(

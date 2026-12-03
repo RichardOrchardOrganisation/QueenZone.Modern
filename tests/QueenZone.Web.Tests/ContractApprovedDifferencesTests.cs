@@ -4,6 +4,11 @@ namespace QueenZone.Web.Tests;
 
 public sealed class ContractApprovedDifferencesTests : IDisposable
 {
+    private static readonly System.Text.Json.JsonSerializerOptions OmitNullsJson = new()
+    {
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+    };
+
     private readonly string path = Path.Combine(Path.GetTempPath(), $"contract-{Guid.NewGuid():N}.json");
     private const string Listed = """
         [{"id":"format","suite":"Messages","member":"Inbox","runners":["Sql"],
@@ -54,8 +59,7 @@ public sealed class ContractApprovedDifferencesTests : IDisposable
     public void Missing_or_empty_reason_is_rejected(string? reason)
     {
         var entry = new { id = "format", suite = "Messages", member = "Inbox", runners = new[] { "Sql" }, kind = "format", reason, owner = "test" };
-        File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(new[] { entry },
-            new System.Text.Json.JsonSerializerOptions { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull }));
+        File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(new[] { entry }, OmitNullsJson));
         Assert.Throws<InvalidOperationException>(() => ApprovedDifferenceCatalog.Load(path));
     }
 

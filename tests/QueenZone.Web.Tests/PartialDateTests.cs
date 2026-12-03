@@ -41,7 +41,7 @@ public sealed class PartialDateTests
     {
         foreach (var iso in new[] { "1986", "1986-07", "1986-07-12" })
         {
-            PartialDate.TryParse(iso, out var date);
+            Assert.True(PartialDate.TryParse(iso, out var date));
 
             var restored = PartialDate.FromDatabase(date.ToDatabaseDate(), date.Precision);
 

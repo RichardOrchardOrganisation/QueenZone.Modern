@@ -379,7 +379,7 @@ async function request<T>(input: RequestInput): Promise<T> {
     const remaining = input.policy.totalTimeoutMs - (Date.now() - startedAt);
     const attemptMs = Math.min(input.policy.attemptTimeoutMs, remaining);
     if (attemptMs <= 0) {
-      const error = lastError ?? ApiError.timeout();
+      const error: unknown = lastError ?? ApiError.timeout();
       reportTerminal(error, input.method, input.path);
       throw error;
     }

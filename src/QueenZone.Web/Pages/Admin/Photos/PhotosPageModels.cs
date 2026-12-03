@@ -84,7 +84,7 @@ public sealed class CreateModel(
     IOutputCacheStore outputCacheStore) : AdminPhotosPageModel
 {
     [BindProperty(Name = "file")]
-    public IFormFile? File { get; set; }
+    public new IFormFile? File { get; set; }
 
     [BindProperty(Name = "catId")]
     public int CatId { get; set; }
