@@ -277,7 +277,7 @@ describe('download manager', () => {
     });
     host.promote = jest.fn(async (partUri, completedUri) => {
       await promotionPending;
-      promoteNow(partUri, completedUri);
+      await promoteNow(partUri, completedUri);
     });
     setDownloadFileHostForTests(host);
     setDownloadProbeForTests(async () => ({

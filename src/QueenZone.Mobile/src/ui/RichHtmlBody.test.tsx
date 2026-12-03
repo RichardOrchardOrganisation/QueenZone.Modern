@@ -81,13 +81,14 @@ describe('RichHtmlBody', () => {
     jest.spyOn(Alert, 'alert');
     // RN 0.86 Image.getSize is promise-based; jest-expo still mocks the
     // callback ImageLoader, which throws and then updates IMGElement outside act.
-    jest.spyOn(Image, 'getSize').mockImplementation(((
-      _uri: string,
-      success?: (width: number, height: number) => void,
-    ) => {
+    // One mock serves both overloads; jest types it from the last (callback, void) one.
+    const getSize = (_uri: string, success?: (width: number, height: number) => void) => {
       success?.(320, 240);
       return Promise.resolve({ width: 320, height: 240 });
-    }) as typeof Image.getSize);
+    };
+    jest.spyOn(Image, 'getSize').mockImplementation(
+      getSize as unknown as (uri: string, success: (width: number, height: number) => void) => void,
+    );
   });
 
   afterEach(() => {

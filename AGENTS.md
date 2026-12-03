@@ -431,7 +431,7 @@ npm ci
 npm run preflight
 ```
 
-`npm run typecheck` is `tsc --noEmit && tsc --noEmit -p tsconfig.test.json` (app sources plus test files, `src/test/`, `jest.setup.ts`, and `contracts/**/*.ts`). `npm run preflight` is that combined typecheck + lint + unit tests + Expo Doctor. Doctor's package-version check consults Expo's current SDK list, so a lockfile that passed this morning can fail CI the same afternoon when Expo publishes a patch (`npx expo install <package>`). Do not skip Doctor on mobile PRs.
+`npm run typecheck` is `tsc --noEmit && tsc --noEmit -p tsconfig.test.json` (app sources plus test files, `src/test/`, `jest.setup.ts`, and `contracts/**/*.ts`). `npm run preflight` is that combined typecheck + lint + unit tests + Expo Doctor. `npm run lint` is type-aware: it runs `@typescript-eslint` rules such as `no-floating-promises`, `no-misused-promises` and `switch-exhaustiveness-check` with both tsconfig projects. Mark a promise you deliberately do not await with `void`, and handle real failures. A `*.test.tsx` file must not share its base name with a `*.test.ts` sibling: TypeScript keeps only one of them, so the other is never type-checked (name Jest suites `*.jest.test.tsx` instead). Doctor's package-version check consults Expo's current SDK list, so a lockfile that passed this morning can fail CI the same afternoon when Expo publishes a patch (`npx expo install <package>`). Do not skip Doctor on mobile PRs.
 
 When the PR also changes production TypeScript/TSX, run the mobile coverage gate (floors in `scripts/mobile-coverage-floors.json`, the file `typescript.floors` names in `development-standards.json`; do not copy the web C# floors):
 

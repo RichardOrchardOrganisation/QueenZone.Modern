@@ -158,7 +158,7 @@ function createNativeHost(): DownloadFileHost {
       if (!file.exists) {
         file.create({ intermediates: true, overwrite: true });
       }
-      file.write(bytes);
+      file.writeSync(bytes);
     },
     readPrefix(uri, maxBytes) {
       try {

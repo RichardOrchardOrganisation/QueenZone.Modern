@@ -19,7 +19,7 @@ export function ThemedRefreshControl(props: ThemedRefreshControlProps) {
   const { onRefresh, ...refreshControlProps } = props;
   const handleRefresh = useCallback(() => {
     void Haptics.selectionAsync().catch(() => undefined);
-    onRefresh?.();
+    void onRefresh?.();
   }, [onRefresh]);
 
   return (
