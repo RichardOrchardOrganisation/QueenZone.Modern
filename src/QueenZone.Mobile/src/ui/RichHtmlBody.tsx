@@ -33,19 +33,19 @@ type BoundaryState = { hasError: boolean };
 
 /** Catches renderer failures and falls back to plain text (#728). */
 class HtmlRenderErrorBoundary extends Component<BoundaryProps, BoundaryState> {
-  state: BoundaryState = { hasError: false };
+  override state: BoundaryState = { hasError: false };
 
   static getDerivedStateFromError(): BoundaryState {
     return { hasError: true };
   }
 
-  componentDidCatch(error: Error, info: ErrorInfo): void {
+  override componentDidCatch(error: Error, info: ErrorInfo): void {
     if (__DEV__) {
       console.warn('RichHtmlBody render failed; using plain text.', error, info.componentStack);
     }
   }
 
-  render(): ReactNode {
+  override render(): ReactNode {
     if (this.state.hasError) {
       return this.props.fallback;
     }

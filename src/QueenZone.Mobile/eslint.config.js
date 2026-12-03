@@ -86,6 +86,43 @@ module.exports = defineConfig([
     },
   },
   {
+    // Type-aware rules. Both tsconfig projects so app sources, tests, fixtures and
+    // contracts all get type information; files outside them (scripts/, *.js) skip
+    // this block.
+    files: ['**/*.{ts,tsx}'],
+    ignores: ['scripts/**'],
+    languageOptions: {
+      parserOptions: {
+        project: ['./tsconfig.json', './tsconfig.test.json'],
+        tsconfigRootDir: __dirname,
+      },
+    },
+    rules: {
+      // Unhandled promise rejections are silent failures on device (#1840).
+      '@typescript-eslint/no-floating-promises': [
+        'error',
+        {
+          // node:test's describe/it/test return promises the runner awaits itself.
+          allowForKnownSafeCalls: [
+            { from: 'package', package: 'node:test', name: ['describe', 'it', 'test', 'suite'] },
+          ],
+        },
+      ],
+      '@typescript-eslint/no-misused-promises': 'error',
+      '@typescript-eslint/await-thenable': 'error',
+      '@typescript-eslint/only-throw-error': 'error',
+      // Pass-through rejections of caught unknown errors stay allowed; new literals must be Errors.
+      '@typescript-eslint/prefer-promise-reject-errors': ['error', { allowThrowingAny: true, allowThrowingUnknown: true }],
+      // A new union member must be handled wherever the union is switched on.
+      '@typescript-eslint/switch-exhaustiveness-check': [
+        'error',
+        { considerDefaultExhaustiveForUnions: true },
+      ],
+      // typeof import('…') stays allowed for lazily required native modules.
+      '@typescript-eslint/consistent-type-imports': ['error', { disallowTypeAnnotations: false }],
+    },
+  },
+  {
     files: ['src/widgets/OnThisDayWidget.ios.tsx'],
     rules: {
       // Expo serializes this JSC widget view, which selects a four-hour face from the clock (#1821).
