@@ -60,13 +60,13 @@ public sealed class MemberAuthenticationService(
         }
 
         var now = clock.GetUtcNow().UtcDateTime;
-        var verification = await VerifyPasswordSignInAsync(account, password, now, cancellationToken);
-        if (verification == PasswordVerificationResult.Failed)
+        var check = await CheckPasswordSignInAsync(account, account.PasswordHash, password, now, cancellationToken);
+        if (check == PasswordSignInCheck.Rejected)
         {
             return MemberAccountResult.Failure(MemberAccountOutcome.InvalidCredentials, InvalidPasswordSignInError);
         }
 
-        var rehashedPassword = verification == PasswordVerificationResult.SuccessRehashNeeded
+        var rehashedPassword = check == PasswordSignInCheck.AcceptedRehashNeeded
             ? passwordHasher.HashPassword(account, password)
             : null;
         account = await legacyLinks.TryBackfillLegacyLinkAsync(account, cancellationToken);
@@ -87,9 +87,11 @@ public sealed class MemberAuthenticationService(
     }
 
     // Owns password eligibility and failure recording. Successful sign-in updates
-    // (including legacy backfill and rehash) only run after this step succeeds.
-    private async Task<PasswordVerificationResult> VerifyPasswordSignInAsync(
+    // (including legacy backfill and rehash) only run after this step accepts.
+    // Rejected covers a wrong password, an active lockout and a suspended account alike.
+    private async Task<PasswordSignInCheck> CheckPasswordSignInAsync(
         MemberAccount account,
+        string passwordHash,
         string password,
         DateTime now,
         CancellationToken cancellationToken)
@@ -105,12 +107,12 @@ public sealed class MemberAuthenticationService(
         }
 
         // Keep hash verification even for locked or suspended accounts.
-        var verification = passwordHasher.VerifyHashedPassword(account, account.PasswordHash!, password);
+        var verification = passwordHasher.VerifyHashedPassword(account, passwordHash, password);
         var locked = failureCount >= maxFailures;
         if (locked)
         {
             // A locked attempt must not increment the counter or extend the window.
-            return PasswordVerificationResult.Failed;
+            return PasswordSignInCheck.Rejected;
         }
 
         if (verification == PasswordVerificationResult.Failed || account.IsSuspended)
@@ -120,10 +122,19 @@ public sealed class MemberAuthenticationService(
                 failureCount + 1,
                 windowStarted ?? now,
                 cancellationToken);
-            return PasswordVerificationResult.Failed;
+            return PasswordSignInCheck.Rejected;
         }
 
-        return verification;
+        return verification == PasswordVerificationResult.SuccessRehashNeeded
+            ? PasswordSignInCheck.AcceptedRehashNeeded
+            : PasswordSignInCheck.Accepted;
+    }
+
+    private enum PasswordSignInCheck
+    {
+        Rejected,
+        Accepted,
+        AcceptedRehashNeeded,
     }
 
     public async Task<ExternalLoginResolution> FindOrCreateFromExternalLoginAsync(
@@ -139,9 +150,13 @@ public sealed class MemberAuthenticationService(
         var existingByLogin = await memberAccountRepository.FindByExternalLoginAsync(provider, providerKey, cancellationToken);
         if (existingByLogin is not null)
         {
-            return existingByLogin.IsSuspended
-                ? ExternalLoginResolution.Suspended(existingByLogin)
-                : ExternalLoginResolution.SignedIn(await FinishExistingSignInAsync(existingByLogin, cancellationToken));
+            if (existingByLogin.IsSuspended)
+            {
+                return ExternalLoginResolution.Suspended(existingByLogin);
+            }
+
+            var signedIn = await FinishExistingSignInAsync(existingByLogin, cancellationToken);
+            return ExternalLoginResolution.SignedIn(signedIn);
         }
 
         // Email is only a matching key after the provider has verified it.

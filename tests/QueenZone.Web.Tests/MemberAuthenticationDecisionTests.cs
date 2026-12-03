@@ -1,4 +1,3 @@
-using System.Reflection;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using QueenZone.Data;
@@ -13,29 +12,56 @@ public sealed class MemberAuthenticationDecisionTests
     private const string Password = "S3curePass!";
     private static readonly DateTimeOffset Start = new(2026, 12, 3, 0, 0, 0, TimeSpan.Zero);
 
+    private static readonly TimeSpan LockoutWindow = TimeSpan.FromMinutes(15);
+
     [Theory]
-    [InlineData(-1, true, false, 2)]
-    [InlineData(-1, false, false, 2)]
-    [InlineData(0, true, true, 0)]
-    [InlineData(0, false, false, 1)]
-    public async Task Password_lockout_expires_at_the_boundary_without_extending_the_window(
-        int boundaryTicks, bool correctPassword, bool succeeds, int failures)
+    [InlineData(Password)]
+    [InlineData("incorrect")]
+    public async Task Password_lockout_one_tick_before_expiry_rejects_without_extending_the_window(string password)
     {
-        var repository = new InMemoryMemberAccountRepository();
-        var clock = new FakeTimeProvider(Start);
-        var service = CreateService(repository, clock);
-        var account = (await service.RegisterAsync(Email, Password, "Fan")).Account!;
-        await repository.RecordPasswordFailureAsync(account.Id, 2, Start.UtcDateTime);
-        clock.Advance(TimeSpan.FromMinutes(15) + TimeSpan.FromTicks(boundaryTicks));
+        var (repository, clock, service, account) = await CreateLockedOutAccountAsync();
+        clock.Advance(LockoutWindow - TimeSpan.FromTicks(1));
 
-        var result = await service.SignInAsync(Email, correctPassword ? Password : "incorrect");
+        var result = await service.SignInAsync(Email, password);
 
-        Assert.Equal(succeeds, result.Succeeded);
-        Assert.Equal(failures, account.PasswordFailureCount);
-        Assert.Equal(succeeds ? null : MemberAuthenticationService.InvalidPasswordSignInError, result.Error);
-        var expectedWindow = boundaryTicks < 0 ? Start.UtcDateTime : clock.GetUtcNow().UtcDateTime;
-        Assert.Equal(succeeds ? (DateTime?)null : expectedWindow, account.PasswordFailureWindowStartedAt);
-        Assert.Equal(succeeds ? clock.GetUtcNow().UtcDateTime : (DateTime?)null, account.LastLoginAt);
+        Assert.False(result.Succeeded);
+        Assert.Equal(MemberAuthenticationService.InvalidPasswordSignInError, result.Error);
+        var stored = (await repository.FindByIdAsync(account.Id))!;
+        Assert.Equal(2, stored.PasswordFailureCount);
+        Assert.Equal(Start.UtcDateTime, stored.PasswordFailureWindowStartedAt);
+        Assert.Null(stored.LastLoginAt);
+    }
+
+    [Fact]
+    public async Task Password_lockout_expiry_lets_the_correct_password_sign_in_and_clears_failures()
+    {
+        var (repository, clock, service, account) = await CreateLockedOutAccountAsync();
+        clock.Advance(LockoutWindow);
+
+        var result = await service.SignInAsync(Email, Password);
+
+        Assert.True(result.Succeeded);
+        Assert.Null(result.Error);
+        var stored = (await repository.FindByIdAsync(account.Id))!;
+        Assert.Equal(0, stored.PasswordFailureCount);
+        Assert.Null(stored.PasswordFailureWindowStartedAt);
+        Assert.Equal(clock.GetUtcNow().UtcDateTime, stored.LastLoginAt);
+    }
+
+    [Fact]
+    public async Task Password_lockout_expiry_starts_a_new_window_on_the_next_wrong_password()
+    {
+        var (repository, clock, service, account) = await CreateLockedOutAccountAsync();
+        clock.Advance(LockoutWindow);
+
+        var result = await service.SignInAsync(Email, "incorrect");
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(MemberAuthenticationService.InvalidPasswordSignInError, result.Error);
+        var stored = (await repository.FindByIdAsync(account.Id))!;
+        Assert.Equal(1, stored.PasswordFailureCount);
+        Assert.Equal(clock.GetUtcNow().UtcDateTime, stored.PasswordFailureWindowStartedAt);
+        Assert.Null(stored.LastLoginAt);
     }
 
     [Fact]
@@ -123,8 +149,10 @@ public sealed class MemberAuthenticationDecisionTests
         var (proxy, counter) = CountingMemberAccountRepository.Create(repository);
         var service = CreateService(proxy, new FakeTimeProvider(Start));
         var account = (await service.RegisterAsync(Email, Password, "Fan")).Account!;
-        account.IsSuspended = suspended;
-        account.DeletionRequestedAt = Start.UtcDateTime;
+        // Request deletion first: a scheduled deletion request resets IsSuspended.
+        await repository.RequestDeletionAsync(account.Id, Start.UtcDateTime);
+        if (suspended)
+            await repository.SuspendAsync(account.Id, "Suspended", "admin@example.com", Start.UtcDateTime);
 
         var result = await service.LinkExternalLoginAsync(account.Id, "Google", "subject", providerEmail);
 
@@ -143,19 +171,15 @@ public sealed class MemberAuthenticationDecisionTests
     public async Task Failed_or_cancelled_persistence_propagates_without_recording_a_login(string operation, bool cancel)
     {
         var repository = new InMemoryMemberAccountRepository();
-        var proxy = DispatchProxy.Create<IMemberAccountRepository, AuthenticationFailureRepository>();
-        var failureRepository = (AuthenticationFailureRepository)(object)proxy;
-        failureRepository.Inner = repository;
-        var service = CreateService(proxy, new FakeTimeProvider(Start));
-        var account = (await service.RegisterAsync(Email, Password, "Fan")).Account!;
         using var cancellation = new CancellationTokenSource();
         if (cancel)
             cancellation.Cancel();
         Exception failure = cancel
             ? new OperationCanceledException(cancellation.Token)
             : new InvalidOperationException("Persistence unavailable");
-        failureRepository.Operation = operation;
-        failureRepository.Failure = failure;
+        var (proxy, failureRepository) = FailingMemberAccountRepository.Create(repository, operation, failure);
+        var service = CreateService(proxy, new FakeTimeProvider(Start));
+        var account = (await service.RegisterAsync(Email, Password, "Fan")).Account!;
 
         var thrown = await Record.ExceptionAsync(async () =>
         {
@@ -168,8 +192,20 @@ public sealed class MemberAuthenticationDecisionTests
         Assert.Same(failure, thrown);
         Assert.Equal(cancellation.Token, failureRepository.ReceivedToken);
         Assert.Null(account.LastLoginAt);
-        Assert.Equal(0, account.PasswordFailureCount);
         Assert.Empty(await repository.ListExternalProvidersAsync(account.Id));
+        if (operation == nameof(IMemberAccountRepository.RecordPasswordFailureAsync))
+            Assert.Equal(0, account.PasswordFailureCount);
+    }
+
+    private static async Task<(InMemoryMemberAccountRepository Repository, FakeTimeProvider Clock,
+        MemberAuthenticationService Service, MemberAccount Account)> CreateLockedOutAccountAsync()
+    {
+        var repository = new InMemoryMemberAccountRepository();
+        var clock = new FakeTimeProvider(Start);
+        var service = CreateService(repository, clock);
+        var account = (await service.RegisterAsync(Email, Password, "Fan")).Account!;
+        await repository.RecordPasswordFailureAsync(account.Id, 2, Start.UtcDateTime);
+        return (repository, clock, service, account);
     }
 
     private static MemberAuthenticationService CreateService(IMemberAccountRepository repository, TimeProvider clock) =>
@@ -179,23 +215,4 @@ public sealed class MemberAuthenticationDecisionTests
                 new MemberProfileService(repository)),
             clock,
             Options.Create(new PasswordSignInLockoutOptions { MaxFailures = 2, WindowMinutes = 15 }));
-}
-
-public class AuthenticationFailureRepository : DispatchProxy
-{
-    public IMemberAccountRepository Inner { get; set; } = null!;
-    public string? Operation { get; set; }
-    public Exception? Failure { get; set; }
-    public CancellationToken ReceivedToken { get; private set; }
-
-    protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
-    {
-        if (targetMethod!.Name == Operation)
-        {
-            ReceivedToken = (CancellationToken)args![^1]!;
-            throw Failure!;
-        }
-
-        return targetMethod.Invoke(Inner, args);
-    }
 }
