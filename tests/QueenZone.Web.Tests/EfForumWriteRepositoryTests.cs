@@ -567,6 +567,86 @@ public sealed class EfForumWriteRepositoryTests : IAsyncDisposable
         Assert.NotNull(stored.EditedAt);
     }
 
+    [Theory]
+    [InlineData(true, 0, ForumPostUpdateStatus.EditingDisabled)]
+    [InlineData(true, 60, ForumPostUpdateStatus.EditWindowExpired)]
+    [InlineData(false, 0, ForumPostUpdateStatus.Forbidden)]
+    [InlineData(false, 60, ForumPostUpdateStatus.Forbidden)]
+    public async Task UpdatePostAsync_EligibilityPrecedesConflictAndPreservesStatistics(
+        bool isOwner, int window, ForumPostUpdateStatus expectedStatus)
+    {
+        var member = await SeedMemberAsync();
+        await SeedCategoryAsync();
+        var created = await repository.CreateThreadAsync(new NewForumThread(
+            1, member.Id, member.DisplayName, "Discussion", "Original", DateTimeOffset.UtcNow.AddDays(-2)));
+        var original = await repository.GetPostAsync(created.StarterPostId);
+        var thread = await repository.GetThreadAsync(created.TopicId);
+        var category = await dbContext.ModernForumCategories.AsNoTracking().SingleAsync();
+
+        var result = await repository.UpdatePostAsync(created.StarterPostId,
+            isOwner ? member.Id : Guid.NewGuid(), "Rejected", false, window, DateTimeOffset.MinValue);
+
+        Assert.Equal(new ForumPostUpdateResult(expectedStatus, created.TopicId, "Discussion"), result);
+        Assert.Equal(original, await repository.GetPostAsync(created.StarterPostId));
+        Assert.Equal(thread, await repository.GetThreadAsync(created.TopicId));
+        var unchanged = await dbContext.ModernForumCategories.AsNoTracking().SingleAsync();
+        Assert.Equal(category.LegacyPostCount, unchanged.LegacyPostCount);
+        Assert.Equal(category.LastActivityAt, unchanged.LastActivityAt);
+        Assert.Equal(category.UpdatedAt, unchanged.UpdatedAt);
+        Assert.False(dbContext.ChangeTracker.HasChanges());
+    }
+
+    [Fact]
+    public async Task UpdatePostAsync_StaleTrackedPostReturnsConflictAndReloadsWinner()
+    {
+        var member = await SeedMemberAsync();
+        await SeedCategoryAsync();
+        var created = await repository.CreateThreadAsync(new NewForumThread(
+            1, member.Id, member.DisplayName, "Discussion", "Original", DateTimeOffset.UtcNow.AddDays(-2)));
+        var original = await repository.GetPostAsync(created.StarterPostId);
+        Assert.NotNull(original);
+        var winnerTime = DateTime.UtcNow.AddMinutes(-1);
+        await dbContext.ModernForumPosts.Where(post => post.LegacyPostId == created.StarterPostId)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(post => post.BodyHtml, "Winning edit")
+                .SetProperty(post => post.EditCount, 1)
+                .SetProperty(post => post.EditedAt, winnerTime)
+                .SetProperty(post => post.UpdatedAt, winnerTime));
+
+        var result = await repository.UpdatePostAsync(created.StarterPostId, member.Id,
+            "Losing edit", false, -1, original.UpdatedAt);
+
+        Assert.Equal(new ForumPostUpdateResult(ForumPostUpdateStatus.ConcurrencyConflict, created.TopicId, "Discussion"), result);
+        var stored = await dbContext.ModernForumPosts.SingleAsync();
+        Assert.Equal("Winning edit", stored.BodyHtml);
+        Assert.Equal(1, stored.EditCount);
+        Assert.Equal(winnerTime, stored.EditedAt);
+        Assert.Equal(winnerTime, stored.UpdatedAt);
+        Assert.False(dbContext.ChangeTracker.HasChanges());
+    }
+
+    [Fact]
+    public async Task CreateThreadAsync_PollUsesThreadAuthorAndSharesThreadTransaction()
+    {
+        var member = await SeedMemberAsync();
+        await SeedCategoryAsync();
+        var createdAt = DateTimeOffset.UtcNow.AddDays(-1);
+        var created = await repository.CreateThreadAsync(new NewForumThread(
+            1, member.Id, member.DisplayName, "Poll discussion", "Original", createdAt,
+            new NewForumPoll("Question?", false, null, null, ["One", "Two"], Guid.NewGuid())));
+
+        var thread = await dbContext.ModernForumThreads.SingleAsync();
+        var post = await dbContext.ModernForumPosts.SingleAsync();
+        var poll = await dbContext.ForumPolls.SingleAsync();
+        Assert.Equal(created.TopicId, thread.LegacyTopicId);
+        Assert.Equal(thread.Id, post.ThreadId);
+        Assert.Equal(thread.Id, poll.ThreadId);
+        Assert.Equal(member.Id, poll.CreatedByMemberId);
+        Assert.Equal(createdAt.UtcDateTime, post.UpdatedAt);
+        Assert.Equal(createdAt.UtcDateTime, thread.UpdatedAt);
+        Assert.Equal(1, (await dbContext.ModernForumCategories.SingleAsync()).LegacyPostCount);
+    }
+
     public async ValueTask DisposeAsync()
     {
         await dbContext.DisposeAsync();
