@@ -22,8 +22,8 @@ public sealed class NewsAiRunExecutor(
         NewsAiRunKind kind,
         NewsAiChatRequest request,
         DateTime? runAtUtc = null,
-        CancellationToken cancellationToken = default,
-        NewsAgentGuidanceSnapshot? guidance = null)
+        NewsAgentGuidanceSnapshot? guidance = null,
+        CancellationToken cancellationToken = default)
     {
         if (!aiClient.IsEnabled)
         {

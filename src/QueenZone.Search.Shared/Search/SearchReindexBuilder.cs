@@ -39,8 +39,8 @@ public sealed class SearchReindexBuilder(
     /// Used by the admin background job UI; ignored by startup seed and unit tests.
     /// </param>
     public async Task ReindexAllAsync(
-        CancellationToken cancellationToken = default,
-        Action<string>? onContentTypeStarted = null)
+        Action<string>? onContentTypeStarted = null,
+        CancellationToken cancellationToken = default)
     {
         await RunContentTypeAsync(SiteSearchContentType.News, () => ReindexNewsAsync(cancellationToken), onContentTypeStarted);
         await RunContentTypeAsync(SiteSearchContentType.Forum, () => ReindexForumAsync(cancellationToken), onContentTypeStarted);

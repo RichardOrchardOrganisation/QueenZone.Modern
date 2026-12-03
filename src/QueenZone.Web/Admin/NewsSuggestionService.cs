@@ -20,19 +20,19 @@ public abstract record SubmitOutcome
         public override string Message => string.Empty;
     }
 
-    public sealed record InvalidField(string message) : SubmitOutcome
+    public sealed record InvalidField(string Message) : SubmitOutcome
     {
-        public override string Message { get; } = message;
+        public override string Message { get; } = Message;
     }
 
-    public sealed record DuplicateActive(string message) : SubmitOutcome
+    public sealed record DuplicateActive(string Message) : SubmitOutcome
     {
-        public override string Message { get; } = message;
+        public override string Message { get; } = Message;
     }
 
-    public sealed record DailyLimit(string message) : SubmitOutcome
+    public sealed record DailyLimit(string Message) : SubmitOutcome
     {
-        public override string Message { get; } = message;
+        public override string Message { get; } = Message;
     }
 
     public sealed record SignInRequired() : SubmitOutcome

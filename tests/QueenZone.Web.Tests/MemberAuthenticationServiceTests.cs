@@ -1456,9 +1456,9 @@ public sealed class MemberAuthenticationServiceTests
         public Task<MemberAccountDeletionRequestResult?> RequestDeletionAsync(
             Guid memberId,
             DateTime requestedAt,
-            CancellationToken cancellationToken = default,
-            bool immediate = false) =>
-            inner.RequestDeletionAsync(memberId, requestedAt, cancellationToken, immediate);
+            bool immediate = false,
+            CancellationToken cancellationToken = default) =>
+            inner.RequestDeletionAsync(memberId, requestedAt, immediate, cancellationToken);
 
         public Task<MemberAccount?> CancelDeletionAsync(
             Guid memberId,

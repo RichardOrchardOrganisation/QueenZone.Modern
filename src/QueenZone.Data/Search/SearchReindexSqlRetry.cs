@@ -68,15 +68,15 @@ public static class SearchReindexSqlRetry
         ILogger logger,
         CancellationToken cancellationToken,
         Action<int, int, Exception>? onRetry = null) =>
-        ExecuteAsync(action, timeProvider, logger, cancellationToken, MaxAttempts, DelayBeforeAttempt, onRetry);
+        ExecuteAsync(action, timeProvider, logger, MaxAttempts, DelayBeforeAttempt, cancellationToken, onRetry);
 
     internal static async Task ExecuteAsync(
         Func<CancellationToken, Task> action,
         TimeProvider timeProvider,
         ILogger logger,
-        CancellationToken cancellationToken,
         int maxAttempts,
         Func<int, TimeSpan> delayBeforeRetry,
+        CancellationToken cancellationToken,
         Action<int, int, Exception>? onRetry = null)
     {
         ArgumentNullException.ThrowIfNull(action);

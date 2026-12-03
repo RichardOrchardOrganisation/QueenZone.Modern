@@ -34,9 +34,9 @@ internal sealed class ToolsLocalSettings
 
             return new ToolsLocalSettings
             {
-                QueenZoneLegacyLive = TryGetString(connectionStrings, "QueenZoneLegacyLive"),
-                QueenZoneLegacy = TryGetString(connectionStrings, "QueenZoneLegacy"),
-                BlobStorage = TryGetString(connectionStrings, "BlobStorage"),
+                QueenZoneLegacyLive = TryGetString(connectionStrings, nameof(QueenZoneLegacyLive)),
+                QueenZoneLegacy = TryGetString(connectionStrings, nameof(QueenZoneLegacy)),
+                BlobStorage = TryGetString(connectionStrings, nameof(BlobStorage)),
             };
         }
         catch (JsonException)

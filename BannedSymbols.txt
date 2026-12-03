@@ -1,0 +1,13 @@
+# Banned production APIs (Microsoft.CodeAnalysis.BannedApiAnalyzers, rule RS0030).
+# Applies to projects under src/ only; see Directory.Build.props.
+# Format: <documentation comment id>;<what to use instead>
+P:System.DateTime.Now;Local server time varies by host. Inject TimeProvider and use GetUtcNow().
+P:System.DateTime.Today;Local server time varies by host. Inject TimeProvider and use GetUtcNow().
+P:System.DateTimeOffset.Now;Local server time varies by host. Inject TimeProvider and use GetUtcNow().
+M:System.Threading.Thread.Sleep(System.Int32);Blocks a thread-pool thread. Use await Task.Delay(delay, timeProvider, cancellationToken).
+M:System.Threading.Thread.Sleep(System.TimeSpan);Blocks a thread-pool thread. Use await Task.Delay(delay, timeProvider, cancellationToken).
+M:System.Threading.Tasks.Task.Wait;Sync-over-async can deadlock and starves the thread pool. Await the task.
+M:System.Threading.Tasks.Task.WaitAll;Sync-over-async can deadlock and starves the thread pool. Use await Task.WhenAll.
+P:System.Threading.Tasks.Task`1.Result;Sync-over-async can deadlock and starves the thread pool. Await the task.
+M:System.Random.#ctor;Use Random.Shared, or RandomNumberGenerator for anything security-sensitive.
+M:System.Random.#ctor(System.Int32);Use Random.Shared, or RandomNumberGenerator for anything security-sensitive.

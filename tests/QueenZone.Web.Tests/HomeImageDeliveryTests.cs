@@ -25,9 +25,9 @@ public sealed class HomeImageDeliveryTests : IClassFixture<QueenZoneWebApplicati
         Assert.Contains("img-studio.webp?v=", body);
         Assert.Contains("loading=\"lazy\"", body);
         // The era montage now sits below the fold, so every screenshot is lazy-loaded.
-        Assert.Equal(5, System.Text.RegularExpressions.Regex.Matches(
+        Assert.Equal(5, System.Text.RegularExpressions.Regex.Count(
             body,
-            @"class=""qz-hero-archive__screenshot[^""]*""\s+src=""[^""]+""\s+alt=""[^""]+""\s+loading=""lazy""").Count);
+            @"class=""qz-hero-archive__screenshot[^""]*""\s+src=""[^""]+""\s+alt=""[^""]+""\s+loading=""lazy"""));
     }
 
     [Fact]

@@ -67,7 +67,7 @@ public sealed class SearchDocumentTitleIndexTests
         Assert.DoesNotContain("CommandTimeout", operation.Sql, StringComparison.Ordinal);
 
         var onlineIndex = operation.Sql.IndexOf("WITH (ONLINE = ON)", StringComparison.Ordinal);
-        var editionCheck = operation.Sql.LastIndexOf("SERVERPROPERTY('EngineEdition') = 5", onlineIndex);
+        var editionCheck = operation.Sql.LastIndexOf("SERVERPROPERTY('EngineEdition') = 5", onlineIndex, StringComparison.Ordinal);
         Assert.True(editionCheck >= 0, "ONLINE = ON must sit under the Azure SQL EngineEdition = 5 branch.");
 
         var down = Assert.Single(migration.DownOperations.OfType<SqlOperation>());

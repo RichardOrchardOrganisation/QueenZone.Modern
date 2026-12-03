@@ -166,7 +166,7 @@ public class AdminApprovalQueueProofTests : AdminFeatureProofTest
         catch (PlaywrightException)
         {
             var validationMessages = await member.Locator("[data-valmsg-summary], .validation-summary-errors, .text-danger").AllInnerTextsAsync();
-            TestContext.WriteLine($"Submission confirmation was not reached. Current URL: {member.Url}. Validation: {string.Join(" | ", validationMessages)}");
+            TestContext.Out.WriteLine($"Submission confirmation was not reached. Current URL: {member.Url}. Validation: {string.Join(" | ", validationMessages)}");
             throw;
         }
     }

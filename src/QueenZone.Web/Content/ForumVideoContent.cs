@@ -194,7 +194,7 @@ public static partial class ForumVideoContent
     private static void FlushEligibleLine(List<INode> line, HashSet<IElement> eligible)
     {
         if (line.Count == 1 && line[0] is IElement { LocalName: "a" } anchor
-            && !anchor.QuerySelectorAll("img, br").Any())
+            && anchor.QuerySelectorAll("img, br").Length == 0)
         {
             eligible.Add(anchor);
         }

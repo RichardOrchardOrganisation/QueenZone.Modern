@@ -42,7 +42,7 @@ public sealed class SearchReindexScheduledWorker(
 
         try
         {
-            await searchReindexBuilder.ReindexAllAsync(cancellationToken);
+            await searchReindexBuilder.ReindexAllAsync(cancellationToken: cancellationToken);
             await runRequestRepository.CompleteAsync(
                 claimed.Id, "Search reindex completed successfully.", cancellationToken);
             return Finish(new SearchReindexRunSummary(SkippedDueToLease: false, SkippedNoClaim: false, ExitCode: 0));

@@ -378,7 +378,7 @@ internal sealed class GeneratePhotoThumbsOptions
             foreach (var line in File.ReadLines(picIdsFile))
             {
                 var trimmed = line.Trim();
-                if (trimmed.Length == 0 || trimmed.StartsWith('#') || trimmed.StartsWith("--"))
+                if (trimmed.Length == 0 || trimmed.StartsWith('#') || trimmed.StartsWith("--", StringComparison.Ordinal))
                 {
                     continue;
                 }

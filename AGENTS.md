@@ -178,6 +178,7 @@ This section is the single source for the hierarchy. Other docs should link here
 The codebase is agents' memory, so a workaround copied once becomes the pattern. `docs/architecture/workaround-audit.md` is the inventory; these are the rules.
 
 - Do not add a lint, analyzer, or coverage suppression (`eslint-disable`, `#pragma warning disable`, `NOSONAR`, `@ts-ignore` / `@ts-expect-error`, `[SuppressMessage]`, `[ExcludeFromCodeCoverage]`, `NuGetAuditSuppress`, `istanbul ignore`) to get a change through. Fix the code. If a suppression is truly needed, give the reason and the issue that removes it on the same line: `// eslint-disable-next-line some/rule -- reason (#1234)`.
+- C# analyzer severities live in the root `.editorconfig`; `Directory.Build.props` makes every remaining warning a build error, locally and in CI. A severity change there is a policy change with its reason on the line above it, never a way to land one PR. Production code may not call the APIs in `BannedSymbols.txt` (rule RS0030); use the replacement each line names.
 - `node scripts/check-suppressions.mjs` (the `Suppression check` workflow) fails when a file gains an unlinked suppression, and when a file drops below `config/suppression-baseline.json`. After removing suppressions, run `node scripts/check-suppressions.mjs --write` and commit the lower baseline. Never raise it by hand.
 - Do not copy these existing exceptions into new code. Each is kept for a reason that doesn't carry over:
   - `[ExcludeFromCodeCoverage]` on SQL Server-only repository paths, EF entities, and `QueenZone.Tools` commands. Cover new code with SQLite or in-memory tests instead.
@@ -341,7 +342,7 @@ GitHub Actions workflow `.github/workflows/ci.yml` blocks merge when these fail:
 
 | Check | Requirement | Blocks PR? |
 | --- | --- | --- |
-| **Build** | `dotnet restore`, `dotnet build` (Release), uploads binaries + Linux publish artifact | Yes |
+| **Build** | `dotnet restore`, `dotnet build` (Release), uploads binaries + Linux publish artifact. Warnings are errors: `AnalysisLevel=latest-recommended` plus `BannedSymbols.txt` for `src/` (see [Workarounds and suppressions](#workarounds-and-suppressions)) | Yes |
 | **Formatting** | `dotnet format QueenZone.sln --verify-no-changes` (matches root `.editorconfig`; CRLF via `.gitattributes`) — runs as its own job in parallel with Build/Test, not a Build step | Yes |
 | **Test (sharded)** | Mixed `QueenZone.Web.Tests` shards (Release, Coverlet) | Yes |
 | **Small test projects** | `Tools`/`Storage`/`NewsAgent` test projects, in parallel with the Web.Tests shards | Yes |

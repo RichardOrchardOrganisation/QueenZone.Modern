@@ -17,7 +17,7 @@ public sealed class InMemoryIdempotencyStoreTests
             IdempotencyOperationKinds.ForumCreateReply,
             operationId,
             "hash-a",
-            ct => WriteAsync(ct, writes, "body-1"),
+            ct => WriteAsync(writes, "body-1", ct),
             CancellationToken.None);
 
         var second = await store.ExecuteAsync(
@@ -25,7 +25,7 @@ public sealed class InMemoryIdempotencyStoreTests
             IdempotencyOperationKinds.ForumCreateReply,
             operationId,
             "hash-a",
-            ct => WriteAsync(ct, writes, "body-2"),
+            ct => WriteAsync(writes, "body-2", ct),
             CancellationToken.None);
 
         Assert.Equal(IdempotencyExecuteKind.Ran, first.Kind);
@@ -48,7 +48,7 @@ public sealed class InMemoryIdempotencyStoreTests
             IdempotencyOperationKinds.MessageReply,
             operationId,
             "hash-a",
-            ct => WriteAsync(ct, writes, "ok"),
+            ct => WriteAsync(writes, "ok", ct),
             CancellationToken.None);
 
         var conflict = await store.ExecuteAsync(
@@ -56,7 +56,7 @@ public sealed class InMemoryIdempotencyStoreTests
             IdempotencyOperationKinds.MessageReply,
             operationId,
             "hash-b",
-            ct => WriteAsync(ct, writes, "other"),
+            ct => WriteAsync(writes, "other", ct),
             CancellationToken.None);
 
         Assert.Equal(IdempotencyExecuteKind.Conflict, conflict.Kind);
@@ -87,7 +87,7 @@ public sealed class InMemoryIdempotencyStoreTests
             IdempotencyOperationKinds.ForumCreateTopic,
             operationId,
             "hash-a",
-            ct => WriteAsync(ct, writes, "ok"),
+            ct => WriteAsync(writes, "ok", ct),
             CancellationToken.None);
 
         Assert.Equal(IdempotencyExecuteKind.Ran, failed.Kind);
@@ -116,7 +116,7 @@ public sealed class InMemoryIdempotencyStoreTests
             {
                 firstEntered.SetResult();
                 await releaseFirst.Task.WaitAsync(ct);
-                return await WriteAsync(ct, writes, "only-once");
+                return await WriteAsync(writes, "only-once", ct);
             },
             CancellationToken.None);
         await firstEntered.Task.WaitAsync(TimeSpan.FromSeconds(30));
@@ -125,7 +125,7 @@ public sealed class InMemoryIdempotencyStoreTests
             IdempotencyOperationKinds.MessageCompose,
             operationId,
             "hash-a",
-            ct => WriteAsync(ct, writes, "duplicate"),
+            ct => WriteAsync(writes, "duplicate", ct),
             CancellationToken.None);
 
         // The first write is still in flight, so the duplicate must wait rather than run.
@@ -159,7 +159,7 @@ public sealed class InMemoryIdempotencyStoreTests
             IdempotencyOperationKinds.ForumCreateReply,
             operationId,
             "hash-a",
-            ct => WriteAsync(ct, writes, "first"),
+            ct => WriteAsync(writes, "first", ct),
             CancellationToken.None);
 
         clock.Advance(IdempotencyLimits.ReceiptLifetime + TimeSpan.FromSeconds(1));
@@ -171,7 +171,7 @@ public sealed class InMemoryIdempotencyStoreTests
             IdempotencyOperationKinds.ForumCreateReply,
             operationId,
             "hash-a",
-            ct => WriteAsync(ct, writes, "second"),
+            ct => WriteAsync(writes, "second", ct),
             CancellationToken.None);
 
         Assert.Equal(IdempotencyExecuteKind.Ran, again.Kind);
@@ -198,7 +198,7 @@ public sealed class InMemoryIdempotencyStoreTests
             IdempotencyOperationKinds.ForumCreateReply,
             operationId,
             "hash-a",
-            ct => WriteAsync(ct, writes, "fresh"),
+            ct => WriteAsync(writes, "fresh", ct),
             CancellationToken.None);
 
         Assert.Equal(IdempotencyExecuteKind.Ran, ran.Kind);
@@ -206,9 +206,9 @@ public sealed class InMemoryIdempotencyStoreTests
     }
 
     private static Task<(string Result, IdempotencyReceipt? Success)> WriteAsync(
-        CancellationToken cancellationToken,
         WriteCounter writes,
-        string body)
+        string body,
+        CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         writes.Increment();

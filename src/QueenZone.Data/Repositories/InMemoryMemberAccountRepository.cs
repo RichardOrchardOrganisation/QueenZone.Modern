@@ -512,8 +512,8 @@ public sealed class InMemoryMemberAccountRepository : IMemberAccountRepository
     public Task<MemberAccountDeletionRequestResult?> RequestDeletionAsync(
         Guid memberId,
         DateTime requestedAt,
-        CancellationToken cancellationToken = default,
-        bool immediate = false)
+        bool immediate = false,
+        CancellationToken cancellationToken = default)
     {
         lock (gate)
         {

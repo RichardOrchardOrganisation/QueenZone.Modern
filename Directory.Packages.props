@@ -58,4 +58,9 @@
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Analyzers for every project. Rule policy: .editorconfig and BannedSymbols.txt. -->
+    <GlobalPackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" />
+  </ItemGroup>
+
 </Project>

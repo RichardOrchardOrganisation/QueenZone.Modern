@@ -11,10 +11,12 @@ public sealed class ApprovedDifferenceCatalog
         this.entries = entries;
     }
 
+    private static readonly JsonSerializerOptions CaseInsensitiveJson = new() { PropertyNameCaseInsensitive = true };
+
     public static ApprovedDifferenceCatalog Load(string path)
     {
         var entries = JsonSerializer.Deserialize<Entry[]>(File.ReadAllText(path),
-            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+            CaseInsensitiveJson)
             ?? throw new InvalidOperationException("Expected an approved differences array.");
         foreach (var entry in entries)
         {

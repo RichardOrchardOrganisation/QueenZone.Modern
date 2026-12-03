@@ -28,7 +28,7 @@ public sealed class PhotoDimensionInventoryTests
         Assert.Equal(1, report.PortraitUsable);
         Assert.Equal(1, report.SquareUsable);
 
-        Assert.Equal(2, report.LongestSideBuckets.Single(b => b.Label.StartsWith("0", StringComparison.Ordinal)).Count);
+        Assert.Equal(2, report.LongestSideBuckets.Single(b => b.Label.StartsWith('0')).Count);
         Assert.Equal(1, report.LongestSideBuckets.Single(b => b.Label == "1–799").Count);
         Assert.Equal(1, report.LongestSideBuckets.Single(b => b.Label == "800–1279").Count);
         Assert.Equal(2, report.LongestSideBuckets.Single(b => b.Label == "1920–2559").Count);
