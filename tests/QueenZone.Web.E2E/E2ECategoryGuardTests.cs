@@ -129,11 +129,15 @@ public class E2ECategoryGuardTests
         {
             nameof(AdminModerationWorkflowTests),
             nameof(CommunitySubmissionWorkflowTests),
+            nameof(ContentListsLiveSiteContentApiTests),
+            nameof(DiscoveryLiveSiteContentApiTests),
             nameof(ForumBlockWorkflowTests),
-            nameof(LiveSiteContentApiTests),
+            nameof(ForumTopicsLiveSiteContentApiTests),
             nameof(LiveSiteMediaCdnTests),
+            nameof(PhotoGalleriesLiveSiteContentApiTests),
             nameof(PrivateMessagingWorkflowTests),
             nameof(SitemapPublicRouteSweepTests),
+            nameof(UnknownPathLiveSiteContentApiTests),
         };
 
         Assert.That(realData, Is.EqualTo(expected));
@@ -154,9 +158,13 @@ public class E2ECategoryGuardTests
 
         var expected = new[]
         {
-            nameof(LiveSiteContentApiTests),
+            nameof(ContentListsLiveSiteContentApiTests),
+            nameof(DiscoveryLiveSiteContentApiTests),
+            nameof(ForumTopicsLiveSiteContentApiTests),
             nameof(LiveSiteMediaCdnTests),
+            nameof(PhotoGalleriesLiveSiteContentApiTests),
             nameof(SitemapPublicRouteSweepTests),
+            nameof(UnknownPathLiveSiteContentApiTests),
         };
 
         Assert.That(
