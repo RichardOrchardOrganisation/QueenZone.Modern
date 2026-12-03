@@ -3,8 +3,10 @@ import { test } from 'node:test';
 import { ESLint } from 'eslint';
 
 const eslint = new ESLint();
-async function boundaryErrors(code, filePath = 'src/screens/account/BoundaryProbe.tsx') {
+// Real project files let type-aware parsing run against the supplied probe text.
+async function boundaryErrors(code, filePath = 'src/screens/account/SettingsScreen.tsx') {
   const [result] = await eslint.lintText(code, { filePath });
+  assert.equal(result.fatalErrorCount, 0, `${filePath}: ${JSON.stringify(result.messages)}`);
   return result.messages.filter(message => message.ruleId === 'no-restricted-imports');
 }
 
@@ -26,5 +28,5 @@ test('typed feature calls, transport types and test doubles remain allowed', asy
     "import { ApiError, isOfflineFailure } from '../../api/client'; void ApiError; void isOfflineFailure;",
     "import type { FetchJsonOptions } from '../../api/client'; type Options = FetchJsonOptions;",
   ]) assert.deepEqual(await boundaryErrors(code), [], code);
-  assert.deepEqual(await boundaryErrors("import { sendJson } from '../../api/client'; void sendJson;", 'src/screens/account/BoundaryProbe.test.tsx'), []);
+  assert.deepEqual(await boundaryErrors("import { sendJson } from '../../api/client'; void sendJson;", 'src/screens/account/SettingsScreen.test.tsx'), []);
 });
