@@ -543,7 +543,8 @@ public sealed class EfMemberAccountRepository : IMemberAccountRepository
             account.DeletionRequestedAt = immediate
                 ? requestedAt.AddDays(-MemberAccountDeletionPolicy.RetentionDays)
                 : requestedAt;
-            account.IsSuspended = immediate;
+            // Immediate deletion locks the account; a scheduled request must not lift an admin suspension.
+            account.IsSuspended |= immediate;
 
             await DeleteSocialLinksAsync(memberId, cancellationToken);
             await AnonymiseRetainedAttributionAsync(memberId, requestedAt, clearMemberLink: false, cancellationToken);

@@ -536,7 +536,8 @@ public sealed class InMemoryMemberAccountRepository : IMemberAccountRepository
             account.DeletionRequestedAt = immediate
                 ? requestedAt.AddDays(-MemberAccountDeletionPolicy.RetentionDays)
                 : requestedAt;
-            account.IsSuspended = immediate;
+            // Immediate deletion locks the account; a scheduled request must not lift an admin suspension.
+            account.IsSuspended |= immediate;
             socialLinks.RemoveAll(row => row.MemberId == memberId);
             deletionAuditLogs.Add(new MemberAccountDeletionAuditLogEntity
             {
