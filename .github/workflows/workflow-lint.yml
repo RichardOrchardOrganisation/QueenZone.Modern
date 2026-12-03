@@ -1,0 +1,68 @@
+name: Workflow lint
+
+# Static checks for GitHub Actions workflows:
+# - actionlint: syntax, expressions, needs/outputs, runner labels, and
+#   shellcheck over every run: block. Config: .github/actionlint.yaml.
+# - zizmor: security audits (template injection, dangerous triggers,
+#   excessive permissions, cache poisoning, impostor commits). Fails on
+#   high severity. Config and reviewed exceptions: .github/zizmor.yml.
+
+on:
+  pull_request:
+    paths:
+      - '.github/**'
+  merge_group:
+    types: [checks_requested]
+    branches: [main]
+  push:
+    branches: [main]
+    paths:
+      - '.github/**'
+
+permissions:
+  contents: read
+
+jobs:
+  actionlint:
+    name: actionlint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ACTIONLINT_VERSION: 1.7.12
+      ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install actionlint (checksum-pinned)
+        run: |
+          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${archive}"
+          echo "${ACTIONLINT_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" actionlint
+
+      - name: Run actionlint
+        env:
+          # shellcheck gates on warnings and errors; info/style findings
+          # (quoting, grouped redirects) are left to a later ratchet (#2582).
+          SHELLCHECK_OPTS: --severity=warning
+        run: '"$RUNNER_TEMP/actionlint" -color'
+
+  zizmor:
+    name: zizmor
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run zizmor (high severity gate)
+        env:
+          # Read-only token for the online audits (impostor commits, known-vulnerable actions).
+          GH_TOKEN: ${{ github.token }}
+        run: pipx run --spec zizmor==1.33.1 zizmor --min-severity high --config .github/zizmor.yml --format github .github/

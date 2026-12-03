@@ -29,12 +29,13 @@ jobs:
         shell: bash
         env:
           CONFIRMATION: ${{ inputs.confirmation }}
+          APPROVAL_GATE_CONFIGURED: ${{ vars.DEV_SNAPSHOT_APPROVAL_GATE_CONFIGURED }}
         run: |
-          if [ "${{ github.ref }}" != "refs/heads/main" ]; then
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
             echo "::error::The refresh may run only from main."
             exit 1
           fi
-          if [ "${{ vars.DEV_SNAPSHOT_APPROVAL_GATE_CONFIGURED }}" != "true" ]; then
+          if [ "$APPROVAL_GATE_CONFIGURED" != "true" ]; then
             echo "::error::Configure required reviewers on dev-data-refresh, then set DEV_SNAPSHOT_APPROVAL_GATE_CONFIGURED=true."
             exit 1
           fi

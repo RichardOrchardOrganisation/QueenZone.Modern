@@ -1,0 +1,19 @@
+# zizmor (GitHub Actions security lint) configuration. The Workflow lint job
+# fails on high-severity findings; medium ones are tracked in #2582. Each
+# ignore below is a reviewed design, not a shortcut: say why on the line above
+# it, and pin it to the trigger line so a new use of the same trigger is still
+# reported.
+rules:
+  dangerous-triggers:
+    ignore:
+      # workflow_run jobs run only after a successful push-to-main CI run
+      # (head_branch == main && event == push), never for fork PR code.
+      - dev-journey-e2e.yml:12
+      - dev-member-auth-e2e.yml:7
+      # Same-repo PRs only; checks out the PR head SHA explicitly so the plan
+      # can use the protected-branch OIDC subject (see the workflow header).
+      - opentofu-plan.yml:19
+      # Proof publisher: runs pinned kit code over default-branch JSON and
+      # never checks out application code (docs/architecture/development-standards.md).
+      - pr-verification-check.yml:4
+      - pr-verification-check.yml:6
