@@ -1549,3 +1549,40 @@ public class CountingMemberAccountRepository : DispatchProxy
         return targetMethod!.Invoke(inner, args);
     }
 }
+
+/// <summary>
+/// Throws <paramref name="failure"/> from one named repository operation, recording the token it received,
+/// and delegates every other call.
+/// </summary>
+public class FailingMemberAccountRepository : DispatchProxy
+{
+    private IMemberAccountRepository inner = null!;
+    private string operation = null!;
+    private Exception failure = null!;
+
+    public CancellationToken ReceivedToken { get; private set; }
+
+    public static (IMemberAccountRepository Proxy, FailingMemberAccountRepository Failing) Create(
+        IMemberAccountRepository inner,
+        string operation,
+        Exception failure)
+    {
+        var proxy = DispatchProxy.Create<IMemberAccountRepository, FailingMemberAccountRepository>();
+        var failing = (FailingMemberAccountRepository)(object)proxy;
+        failing.inner = inner;
+        failing.operation = operation;
+        failing.failure = failure;
+        return (proxy, failing);
+    }
+
+    protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+    {
+        if (targetMethod?.Name == operation)
+        {
+            ReceivedToken = (CancellationToken)args![^1]!;
+            throw failure;
+        }
+
+        return targetMethod!.Invoke(inner, args);
+    }
+}

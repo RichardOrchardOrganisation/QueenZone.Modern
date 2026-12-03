@@ -60,35 +60,13 @@ public sealed class MemberAuthenticationService(
         }
 
         var now = clock.GetUtcNow().UtcDateTime;
-        var maxFailures = Math.Max(1, lockout.MaxFailures);
-        var window = TimeSpan.FromMinutes(Math.Max(1, lockout.WindowMinutes));
-        var failureCount = account.PasswordFailureCount;
-        var windowStarted = account.PasswordFailureWindowStartedAt;
-        if (windowStarted is null || now - windowStarted.Value >= window)
+        var check = await CheckPasswordSignInAsync(account, account.PasswordHash, password, now, cancellationToken);
+        if (check == PasswordSignInCheck.Rejected)
         {
-            failureCount = 0;
-            windowStarted = null;
-        }
-
-        var verification = passwordHasher.VerifyHashedPassword(account, account.PasswordHash, password);
-        var locked = failureCount >= maxFailures;
-        if (locked || verification == PasswordVerificationResult.Failed || account.IsSuspended)
-        {
-            if (!locked)
-            {
-                failureCount++;
-                windowStarted ??= now;
-                await memberAccountRepository.RecordPasswordFailureAsync(
-                    account.Id,
-                    failureCount,
-                    windowStarted.Value,
-                    cancellationToken);
-            }
-
             return MemberAccountResult.Failure(MemberAccountOutcome.InvalidCredentials, InvalidPasswordSignInError);
         }
 
-        var rehashedPassword = verification == PasswordVerificationResult.SuccessRehashNeeded
+        var rehashedPassword = check == PasswordSignInCheck.AcceptedRehashNeeded
             ? passwordHasher.HashPassword(account, password)
             : null;
         account = await legacyLinks.TryBackfillLegacyLinkAsync(account, cancellationToken);
@@ -106,6 +84,57 @@ public sealed class MemberAuthenticationService(
             rehashedPassword,
             cancellationToken);
         return MemberAccountResult.Success(account);
+    }
+
+    // Owns password eligibility and failure recording. Successful sign-in updates
+    // (including legacy backfill and rehash) only run after this step accepts.
+    // Rejected covers a wrong password, an active lockout and a suspended account alike.
+    private async Task<PasswordSignInCheck> CheckPasswordSignInAsync(
+        MemberAccount account,
+        string passwordHash,
+        string password,
+        DateTime now,
+        CancellationToken cancellationToken)
+    {
+        var maxFailures = Math.Max(1, lockout.MaxFailures);
+        var window = TimeSpan.FromMinutes(Math.Max(1, lockout.WindowMinutes));
+        var failureCount = account.PasswordFailureCount;
+        var windowStarted = account.PasswordFailureWindowStartedAt;
+        if (windowStarted is null || now - windowStarted.Value >= window)
+        {
+            failureCount = 0;
+            windowStarted = null;
+        }
+
+        // Keep hash verification even for locked or suspended accounts.
+        var verification = passwordHasher.VerifyHashedPassword(account, passwordHash, password);
+        var locked = failureCount >= maxFailures;
+        if (locked)
+        {
+            // A locked attempt must not increment the counter or extend the window.
+            return PasswordSignInCheck.Rejected;
+        }
+
+        if (verification == PasswordVerificationResult.Failed || account.IsSuspended)
+        {
+            await memberAccountRepository.RecordPasswordFailureAsync(
+                account.Id,
+                failureCount + 1,
+                windowStarted ?? now,
+                cancellationToken);
+            return PasswordSignInCheck.Rejected;
+        }
+
+        return verification == PasswordVerificationResult.SuccessRehashNeeded
+            ? PasswordSignInCheck.AcceptedRehashNeeded
+            : PasswordSignInCheck.Accepted;
+    }
+
+    private enum PasswordSignInCheck
+    {
+        Rejected,
+        Accepted,
+        AcceptedRehashNeeded,
     }
 
     public async Task<ExternalLoginResolution> FindOrCreateFromExternalLoginAsync(
@@ -141,12 +170,9 @@ public sealed class MemberAuthenticationService(
         var existingByEmail = await memberAccountRepository.FindByEmailAsync(email, cancellationToken);
         if (existingByEmail is not null)
         {
-            if (existingByEmail.IsSuspended)
-            {
-                return ExternalLoginResolution.Suspended(existingByEmail);
-            }
-
-            return ExternalLoginResolution.ConfirmationRequired(existingByEmail);
+            return existingByEmail.IsSuspended
+                ? ExternalLoginResolution.Suspended(existingByEmail)
+                : ExternalLoginResolution.ConfirmationRequired(existingByEmail);
         }
 
         var account = new MemberAccount
@@ -193,19 +219,10 @@ public sealed class MemberAuthenticationService(
             return MemberAccountResult.Failure(MemberAccountOutcome.NotFound, "Account not found.");
         }
 
-        if (account.IsSuspended)
+        var rejection = GetExternalLinkRejection(account, email);
+        if (rejection is not null)
         {
-            return MemberAccountResult.Failure(MemberAccountOutcome.Suspended, SuspendedSignInError);
-        }
-
-        if (!ExternalLoginEmail.EmailsMatch(account.Email, email))
-        {
-            return MemberAccountResult.Failure(MemberAccountOutcome.Invalid, ExternalLoginMessages.EmailMismatch);
-        }
-
-        if (account.DeletionRequestedAt is not null)
-        {
-            return MemberAccountResult.Failure(MemberAccountOutcome.PendingDeletion, MemberProfileService.PendingDeletionEditError);
+            return rejection;
         }
 
         var existingLogin = await memberAccountRepository.FindByExternalLoginAsync(
@@ -229,6 +246,28 @@ public sealed class MemberAuthenticationService(
 
         account = await FinishExistingSignInAsync(account, cancellationToken);
         return MemberAccountResult.Success(account);
+    }
+
+    // Account eligibility is checked before looking up or adding a provider subject.
+    // Preserve rejection precedence when more than one restriction applies.
+    private static MemberAccountResult? GetExternalLinkRejection(MemberAccount account, string email)
+    {
+        if (account.IsSuspended)
+        {
+            return MemberAccountResult.Failure(MemberAccountOutcome.Suspended, SuspendedSignInError);
+        }
+
+        if (!ExternalLoginEmail.EmailsMatch(account.Email, email))
+        {
+            return MemberAccountResult.Failure(MemberAccountOutcome.Invalid, ExternalLoginMessages.EmailMismatch);
+        }
+
+        if (account.DeletionRequestedAt is not null)
+        {
+            return MemberAccountResult.Failure(MemberAccountOutcome.PendingDeletion, MemberProfileService.PendingDeletionEditError);
+        }
+
+        return null;
     }
 
     /// <summary>
