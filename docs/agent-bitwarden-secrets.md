@@ -191,6 +191,20 @@ be rerun with the agent's approved network access.
 
 ### Renewal
 
+`.github/workflows/imagesharp-renewal.yml` checks the GitHub repository key every
+Friday at 09:17 Perth time and can also be run manually. It reads only the
+`ExpiryDateUtc` metadata for reporting; it never logs the key. Within 90 days of
+expiry it opens one `license-renewal` issue assigned to `richardorchard`, then
+adds one reminder at each of the 30-day, 7-day and expired thresholds. Weekly
+checks may notice a threshold up to seven days later. A prematurely closed
+issue reopens if the same key remains due. Missing or unrecognised expiry data
+fails the workflow without closing any renewal issue.
+
+After the GitHub key records a later expiry, the check closes the previous
+renewal issue. This verifies only the GitHub copy; confirm the other copies
+manually. Keep a calendar backup: public-repository schedules can be disabled
+after 60 days without repository activity. Update that backup after renewal.
+
 Before the annual licence expires:
 
 1. Replace `SIXLABORS_LICENSE_KEY` in the `Queenzone Development` Bitwarden project.
