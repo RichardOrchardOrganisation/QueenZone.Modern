@@ -1,6 +1,5 @@
 using System.Collections.Frozen;
 using System.Data;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using QueenZone.Data.Entities;
@@ -12,7 +11,7 @@ public sealed class EfForumWriteRepository(QueenZoneDbContext dbContext) : IForu
     private const int BodyHtmlMaxLength = 8000;
     internal const string TopicIdSequence = "ForumLegacyTopicIdSeq";
     internal const string PostIdSequence = "ForumLegacyPostIdSeq";
-    internal const string LegacyForumIdUniqueConstraintName = "UQ_ModernForumCategory_LegacyForumId";
+    internal const string LegacyForumIdUniqueConstraintName = EfForumCategoryWriter.LegacyForumIdUniqueConstraintName;
 
     private static readonly FrozenSet<string> KnownLegacyIdSequences =
         FrozenSet.ToFrozenSet([TopicIdSequence, PostIdSequence], StringComparer.Ordinal);
@@ -39,42 +38,8 @@ public sealed class EfForumWriteRepository(QueenZoneDbContext dbContext) : IForu
             var topicId = await AllocateNextTopicIdAsync(innerCt);
             var postId = await AllocateNextPostIdAsync(innerCt);
 
-            var forumThread = new ModernForumThreadEntity
-            {
-                LegacyTopicId = topicId,
-                LegacyForumId = category.LegacyForumId,
-                CategoryId = category.Id,
-                Title = thread.Subject.Trim(),
-                StartedByDisplayName = thread.AuthorDisplayName.Trim(),
-                StartedAt = now,
-                LastActivityAt = now,
-                ReplyCount = 0,
-                IsSticky = false,
-                IsLegacyTopicStarter = true,
-                LegacyDiscography = 0,
-                StartedByUserValidated = true,
-                StarterAttachCount = 0,
-                ImportedAt = now,
-                UpdatedAt = now,
-            };
-
-            var firstPost = new ModernForumPostEntity
-            {
-                LegacyPostId = postId,
-                LegacyThreadTopicId = topicId,
-                Thread = forumThread,
-                LegacyForumId = category.LegacyForumId,
-                AuthorMemberId = thread.AuthorMemberId,
-                AuthorDisplayName = thread.AuthorDisplayName.Trim(),
-                BodyHtml = TruncateBody(thread.Body),
-                PostedAt = now,
-                LegacyDiscography = 0,
-                AuthorUserValidated = true,
-                AttachCount = 0,
-                EditCount = 0,
-                ImportedAt = now,
-                UpdatedAt = now,
-            };
+            var forumThread = CreateThreadEntity(thread, category, topicId, now);
+            var firstPost = CreateStarterPostEntity(thread, forumThread, postId, now);
 
             dbContext.ModernForumThreads.Add(forumThread);
             dbContext.ModernForumPosts.Add(firstPost);
@@ -94,16 +59,55 @@ public sealed class EfForumWriteRepository(QueenZoneDbContext dbContext) : IForu
 
             await dbContext.SaveChangesAsync(innerCt);
 
-            await ApplyCreateThreadStatsAsync(
-                forumThread.Id,
-                topicId,
-                category.Id,
-                now,
-                titleCountsForSitemap: !string.IsNullOrWhiteSpace(forumThread.Title),
-                innerCt);
+            await new EfForumReadStatsWriter(dbContext).ApplyCreateThreadStatsAsync(forumThread, now, innerCt);
             return new ForumThreadCreateResult(topicId, postId);
         },
             cancellationToken);
+    }
+
+    private static ModernForumThreadEntity CreateThreadEntity(
+        NewForumThread thread, ModernForumCategoryEntity category, int topicId, DateTime now)
+    {
+        return new ModernForumThreadEntity
+        {
+            LegacyTopicId = topicId,
+            LegacyForumId = category.LegacyForumId,
+            CategoryId = category.Id,
+            Title = thread.Subject.Trim(),
+            StartedByDisplayName = thread.AuthorDisplayName.Trim(),
+            StartedAt = now,
+            LastActivityAt = now,
+            ReplyCount = 0,
+            IsSticky = false,
+            IsLegacyTopicStarter = true,
+            LegacyDiscography = 0,
+            StartedByUserValidated = true,
+            StarterAttachCount = 0,
+            ImportedAt = now,
+            UpdatedAt = now,
+        };
+    }
+
+    private static ModernForumPostEntity CreateStarterPostEntity(
+        NewForumThread thread, ModernForumThreadEntity forumThread, int postId, DateTime now)
+    {
+        return new ModernForumPostEntity
+        {
+            LegacyPostId = postId,
+            LegacyThreadTopicId = forumThread.LegacyTopicId,
+            Thread = forumThread,
+            LegacyForumId = forumThread.LegacyForumId,
+            AuthorMemberId = thread.AuthorMemberId,
+            AuthorDisplayName = thread.AuthorDisplayName.Trim(),
+            BodyHtml = TruncateBody(thread.Body),
+            PostedAt = now,
+            LegacyDiscography = 0,
+            AuthorUserValidated = true,
+            AttachCount = 0,
+            EditCount = 0,
+            ImportedAt = now,
+            UpdatedAt = now,
+        };
     }
 
     public Task<int> CreatePostAsync(NewForumPost post, CancellationToken cancellationToken = default)
@@ -153,7 +157,7 @@ public sealed class EfForumWriteRepository(QueenZoneDbContext dbContext) : IForu
             }
 
             await dbContext.SaveChangesAsync(innerCt);
-            await ApplyCreatePostStatsAsync(thread.Id, thread.LegacyTopicId, now, innerCt);
+            await new EfForumReadStatsWriter(dbContext).ApplyCreatePostStatsAsync(thread.Id, thread.LegacyTopicId, now, innerCt);
             return postId;
         },
             cancellationToken);
@@ -205,7 +209,7 @@ public sealed class EfForumWriteRepository(QueenZoneDbContext dbContext) : IForu
             LegacyDateTime.ToOffset(row.UpdatedAt));
     }
 
-    public async Task<ForumPostUpdateResult> UpdatePostAsync(
+    public Task<ForumPostUpdateResult> UpdatePostAsync(
         int postId,
         Guid editorMemberId,
         string sanitisedBody,
@@ -213,60 +217,79 @@ public sealed class EfForumWriteRepository(QueenZoneDbContext dbContext) : IForu
         int editWindowMinutes,
         DateTimeOffset? expectedUpdatedAt = null,
         CancellationToken cancellationToken = default)
+        => UpdatePostAsync(new PostEditRequest(postId, editorMemberId, sanitisedBody, isAdmin,
+            editWindowMinutes, expectedUpdatedAt), cancellationToken);
+
+    private readonly record struct PostEditRequest(
+        int PostId,
+        Guid EditorMemberId,
+        string Body,
+        bool IsAdmin,
+        int EditWindowMinutes,
+        DateTimeOffset? ExpectedUpdatedAt);
+
+    private async Task<ForumPostUpdateResult> UpdatePostAsync(PostEditRequest request, CancellationToken cancellationToken)
     {
         var post = await dbContext.ModernForumPosts
             .Include(item => item.Thread)
-            .SingleOrDefaultAsync(item => item.LegacyPostId == postId, cancellationToken);
+            .SingleOrDefaultAsync(item => item.LegacyPostId == request.PostId, cancellationToken);
         if (post?.Thread is null)
         {
             return new ForumPostUpdateResult(ForumPostUpdateStatus.NotFound);
         }
 
+        var rejection = GetEditRejection(post, request);
+        if (rejection is { } status)
+        {
+            return new ForumPostUpdateResult(status, post.LegacyThreadTopicId, post.Thread.Title);
+        }
+
+        if (HasEditConflict(post, request.ExpectedUpdatedAt))
+        {
+            return new ForumPostUpdateResult(ForumPostUpdateStatus.ConcurrencyConflict, post.LegacyThreadTopicId, post.Thread.Title);
+        }
+
+        var result = await PersistEditAsync(post, request, cancellationToken);
+        return new ForumPostUpdateResult(result, post.LegacyThreadTopicId, post.Thread.Title);
+    }
+
+    private static ForumPostUpdateStatus? GetEditRejection(ModernForumPostEntity post, PostEditRequest request)
+    {
         var postedAt = LegacyDateTime.ToOffset(post.PostedAt);
-        var canEdit = ForumPostEditRules.CanEdit(
-            post.AuthorMemberId,
-            editorMemberId,
-            isAdmin,
-            postedAt,
-            editWindowMinutes,
-            DateTimeOffset.UtcNow);
-
-        if (!canEdit)
+        if (ForumPostEditRules.CanEdit(post.AuthorMemberId, request.EditorMemberId, request.IsAdmin,
+            postedAt, request.EditWindowMinutes, DateTimeOffset.UtcNow))
         {
-            if (!isAdmin
-                && post.AuthorMemberId == editorMemberId
-                && editWindowMinutes == 0)
-            {
-                return new ForumPostUpdateResult(ForumPostUpdateStatus.EditingDisabled, post.LegacyThreadTopicId, post.Thread.Title);
-            }
-
-            if (!isAdmin
-                && post.AuthorMemberId == editorMemberId
-                && editWindowMinutes > 0
-                && DateTimeOffset.UtcNow > postedAt.AddMinutes(editWindowMinutes))
-            {
-                return new ForumPostUpdateResult(ForumPostUpdateStatus.EditWindowExpired, post.LegacyThreadTopicId, post.Thread.Title);
-            }
-
-            return new ForumPostUpdateResult(ForumPostUpdateStatus.Forbidden, post.LegacyThreadTopicId, post.Thread.Title);
+            return null;
         }
 
-        if (expectedUpdatedAt is DateTimeOffset expected
-            && LegacyDateTime.ToOffset(post.UpdatedAt) != expected)
+        if (post.AuthorMemberId != request.EditorMemberId)
         {
-            return new ForumPostUpdateResult(
-                ForumPostUpdateStatus.ConcurrencyConflict,
-                post.LegacyThreadTopicId,
-                post.Thread.Title);
+            return ForumPostUpdateStatus.Forbidden;
         }
 
+        if (request.EditWindowMinutes == 0)
+        {
+            return ForumPostUpdateStatus.EditingDisabled;
+        }
+
+        return request.EditWindowMinutes > 0 && DateTimeOffset.UtcNow > postedAt.AddMinutes(request.EditWindowMinutes)
+            ? ForumPostUpdateStatus.EditWindowExpired
+            : ForumPostUpdateStatus.Forbidden;
+    }
+
+    private static bool HasEditConflict(ModernForumPostEntity post, DateTimeOffset? expectedUpdatedAt) =>
+        expectedUpdatedAt is DateTimeOffset expected && LegacyDateTime.ToOffset(post.UpdatedAt) != expected;
+
+    private async Task<ForumPostUpdateStatus> PersistEditAsync(
+        ModernForumPostEntity post, PostEditRequest request, CancellationToken cancellationToken)
+    {
         var now = DateTime.UtcNow;
-        if (expectedUpdatedAt is DateTimeOffset original)
+        if (request.ExpectedUpdatedAt is DateTimeOffset original)
         {
             dbContext.Entry(post).Property(item => item.UpdatedAt).OriginalValue = original.UtcDateTime;
         }
 
-        post.BodyHtml = TruncateBody(sanitisedBody);
+        post.BodyHtml = TruncateBody(request.Body);
         post.EditedAt = now;
         post.EditCount += 1;
         post.UpdatedAt = now;
@@ -276,13 +299,10 @@ public sealed class EfForumWriteRepository(QueenZoneDbContext dbContext) : IForu
         }
         catch (OptimisticConcurrencyException)
         {
-            return new ForumPostUpdateResult(
-                ForumPostUpdateStatus.ConcurrencyConflict,
-                post.LegacyThreadTopicId,
-                post.Thread.Title);
+            return ForumPostUpdateStatus.ConcurrencyConflict;
         }
 
-        return new ForumPostUpdateResult(ForumPostUpdateStatus.Success, post.LegacyThreadTopicId, post.Thread.Title);
+        return ForumPostUpdateStatus.Success;
     }
 
     public async Task<ForumWriteThread?> GetThreadAsync(int topicId, CancellationToken cancellationToken = default) =>
@@ -524,203 +544,17 @@ public sealed class EfForumWriteRepository(QueenZoneDbContext dbContext) : IForu
         return Convert.ToInt32(result);
     }
 
-    private async Task ApplyCreateThreadStatsAsync(
-        long threadId,
-        int legacyTopicId,
-        int categoryId,
-        DateTime updatedAt,
-        bool titleCountsForSitemap,
-        CancellationToken cancellationToken)
-    {
-        if (!IsSqlServer())
-        {
-            return;
-        }
-
-        var sitemapDelta = titleCountsForSitemap ? 1 : 0;
-        await dbContext.Database.ExecuteSqlInterpolatedAsync($"""
-            IF OBJECT_ID(N'dbo.ModernForumThreadReadStats', N'U') IS NOT NULL
-            BEGIN
-                INSERT INTO dbo.ModernForumThreadReadStats (ThreadId, LegacyTopicId, PostCount, UpdatedAt)
-                VALUES ({threadId}, {legacyTopicId}, 1, {updatedAt});
-            END;
-
-            IF OBJECT_ID(N'dbo.ModernForumCategoryReadStats', N'U') IS NOT NULL
-            BEGIN
-                UPDATE dbo.ModernForumCategoryReadStats
-                SET TotalThreads = TotalThreads + 1,
-                    ValidatedDisplayThreads = ValidatedDisplayThreads + 1,
-                    UpdatedAt = {updatedAt}
-                WHERE CategoryId = {categoryId};
-            END;
-
-            IF OBJECT_ID(N'dbo.ModernForumArchiveReadStats', N'U') IS NOT NULL
-            BEGIN
-                UPDATE dbo.ModernForumArchiveReadStats
-                SET TotalThreads = TotalThreads + 1,
-                    SitemapTopicCount = SitemapTopicCount + {sitemapDelta},
-                    UpdatedAt = {updatedAt}
-                WHERE Id = 1;
-            END;
-            """, cancellationToken);
-    }
-
-    private async Task ApplyCreatePostStatsAsync(
-        long threadId,
-        int legacyTopicId,
-        DateTime updatedAt,
-        CancellationToken cancellationToken)
-    {
-        if (!IsSqlServer())
-        {
-            return;
-        }
-
-        await dbContext.Database.ExecuteSqlInterpolatedAsync($"""
-            IF OBJECT_ID(N'dbo.ModernForumThreadReadStats', N'U') IS NOT NULL
-            BEGIN
-                UPDATE dbo.ModernForumThreadReadStats
-                SET PostCount = PostCount + 1,
-                    UpdatedAt = {updatedAt}
-                WHERE ThreadId = {threadId};
-
-                IF @@ROWCOUNT = 0
-                BEGIN
-                    INSERT INTO dbo.ModernForumThreadReadStats (ThreadId, LegacyTopicId, PostCount, UpdatedAt)
-                    SELECT
-                        {threadId},
-                        {legacyTopicId},
-                        CONVERT(int, COUNT_BIG(*)),
-                        {updatedAt}
-                    FROM dbo.ModernForumPost
-                    WHERE ThreadId = {threadId}
-                      AND IsHidden = 0;
-                END;
-            END;
-            """, cancellationToken);
-    }
-
     private bool IsSqlServer() =>
         string.Equals(dbContext.Database.ProviderName, "Microsoft.EntityFrameworkCore.SqlServer", StringComparison.Ordinal);
 
     private static DateTime ToUtcDateTime(DateTimeOffset value) =>
         value.UtcDateTime;
 
-    public async Task<int> EnsureCategoryAsync(
-        string slug,
-        string name,
-        CancellationToken cancellationToken = default)
-    {
-        var existing = await FindMatchingCategoryAsync(slug, name, cancellationToken);
-        if (existing is not null)
-        {
-            return existing.LegacyForumId;
-        }
+    public Task<int> EnsureCategoryAsync(string slug, string name, CancellationToken cancellationToken = default) =>
+        new EfForumCategoryWriter(dbContext).EnsureCategoryAsync(slug, name, cancellationToken);
 
-        return await InsertCategoryAsync(slug, name, recoverUniqueConflict: true, cancellationToken);
-    }
-
-    /// <summary>
-    /// SQL Server unique-key 2627 on <see cref="LegacyForumIdUniqueConstraintName"/> only.
-    /// Other update failures, including 2601 and other unique constraints, stay visible.
-    /// </summary>
-    internal static bool IsLegacyForumIdUniqueViolation(DbUpdateException exception)
-    {
-        var sawConstraintError = false;
-        var sawConstraintName = false;
-        for (Exception? current = exception; current is not null; current = current.InnerException)
-        {
-            if (current is SqlException sql && sql.Number == 2627)
-            {
-                sawConstraintError = true;
-            }
-
-            if (current.Message.Contains(LegacyForumIdUniqueConstraintName, StringComparison.Ordinal))
-            {
-                sawConstraintName = true;
-            }
-        }
-
-        return sawConstraintError && sawConstraintName;
-    }
-
-    private async Task<int> InsertCategoryAsync(
-        string slug,
-        string name,
-        bool recoverUniqueConflict,
-        CancellationToken cancellationToken)
-    {
-        var now = DateTime.UtcNow;
-        var categories = await dbContext.ModernForumCategories
-            .ToListAsync(cancellationToken);
-        var entity = CreateNewsDiscussionCategory(name, AllocateNextLegacyForumId(categories), categories, now);
-
-        dbContext.ModernForumCategories.Add(entity);
-        try
-        {
-            await dbContext.SaveChangesAsync(cancellationToken);
-            return entity.LegacyForumId;
-        }
-        catch (DbUpdateException ex) when (recoverUniqueConflict && IsLegacyForumIdUniqueViolation(ex))
-        {
-            return await RecoverAfterLegacyForumIdConflictAsync(entity, slug, name, cancellationToken);
-        }
-    }
-
-    private async Task<int> RecoverAfterLegacyForumIdConflictAsync(
-        ModernForumCategoryEntity failed,
-        string slug,
-        string name,
-        CancellationToken cancellationToken)
-    {
-        dbContext.Entry(failed).State = EntityState.Detached;
-        var existing = await FindMatchingCategoryAsync(slug, name, cancellationToken);
-        if (existing is not null)
-        {
-            return existing.LegacyForumId;
-        }
-
-        return await InsertCategoryAsync(slug, name, recoverUniqueConflict: false, cancellationToken);
-    }
-
-    private static int AllocateNextLegacyForumId(IReadOnlyCollection<ModernForumCategoryEntity> categories)
-    {
-        var nextLegacyId = categories.Select(category => category.LegacyForumId).DefaultIfEmpty(0).Max() + 1;
-        return nextLegacyId < 2 ? 2 : nextLegacyId;
-    }
-
-    private static ModernForumCategoryEntity CreateNewsDiscussionCategory(
-        string name,
-        int legacyForumId,
-        IReadOnlyCollection<ModernForumCategoryEntity> categories,
-        DateTime now) =>
-        new()
-        {
-            LegacyForumId = legacyForumId,
-            Name = name.Trim(),
-            Description = "Discussion of published QueenZone news articles.",
-            SortOrder = categories.Select(category => category.SortOrder).DefaultIfEmpty(0).Max() + 10,
-            LegacyPostCount = 0,
-            IsSynthetic = false,
-            ImportedAt = now,
-            UpdatedAt = now,
-        };
-
-    private async Task<ModernForumCategoryEntity?> FindMatchingCategoryAsync(
-        string slug,
-        string name,
-        CancellationToken cancellationToken)
-    {
-        var categories = await dbContext.ModernForumCategories
-            .AsNoTracking()
-            .Where(category => !category.IsSynthetic)
-            .ToListAsync(cancellationToken);
-        return NewsForumDiscussion.FindExistingCategory(
-            categories,
-            category => category.Name,
-            slug,
-            name);
-    }
+    internal static bool IsLegacyForumIdUniqueViolation(DbUpdateException exception) =>
+        EfForumCategoryWriter.IsLegacyForumIdUniqueViolation(exception);
 
     private static string TruncateBody(string body) =>
         body.Length <= BodyHtmlMaxLength ? body : body[..BodyHtmlMaxLength];
