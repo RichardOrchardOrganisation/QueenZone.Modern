@@ -157,7 +157,7 @@ public sealed class PhotoListFilterRepositoryTests
     }
 }
 
-/// <summary>Minimal SQLite photo fixture for filter SQL (shares schema with EfPublicReadRepositoryTests).</summary>
+/// <summary>Minimal SQLite photo fixture for filter SQL (shares schema with EfPhotoReadRepositoryTests).</summary>
 internal sealed class SqlitePhotoFixture : IAsyncDisposable
 {
     private readonly Microsoft.Data.Sqlite.SqliteConnection connection;

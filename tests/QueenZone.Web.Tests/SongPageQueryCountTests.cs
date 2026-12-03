@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
-using Microsoft.Extensions.Caching.Memory;
 using QueenZone.Data;
 using QueenZone.Data.Entities;
 using QueenZone.Web.Pages.Songs;
@@ -15,7 +14,6 @@ public sealed class SongPageQueryCountTests
     [Fact]
     public async Task Song_page_loads_catalogue_once_per_discography_version()
     {
-        using var memoryCache = new MemoryCache(new MemoryCacheOptions());
         var discography = new CountingCatalogDiscographyRepository();
         var search = new CountingSearchIndexService
         {
@@ -29,9 +27,11 @@ public sealed class SongPageQueryCountTests
                 },
             ],
         };
-        var cache = PublicQueryCacheServiceTests.CreateService(
-            memoryCache,
-            discographyRepository: discography);
+        using var fixture = new PublicQueryCacheFixture
+        {
+            Discography = discography,
+        };
+        var cache = fixture.Build();
 
         var first = await GetAsync(cache, search, "bohemian-rhapsody");
         Assert.IsType<PageResult>(first.Result);
@@ -60,12 +60,13 @@ public sealed class SongPageQueryCountTests
     [Fact]
     public async Task Content_song_detail_api_uses_the_same_catalogue_cache()
     {
-        using var memoryCache = new MemoryCache(new MemoryCacheOptions());
         var discography = new CountingCatalogDiscographyRepository();
         var search = new CountingSearchIndexService();
-        var cache = PublicQueryCacheServiceTests.CreateService(
-            memoryCache,
-            discographyRepository: discography);
+        using var fixture = new PublicQueryCacheFixture
+        {
+            Discography = discography,
+        };
+        var cache = fixture.Build();
 
         var first = await ContentSongsApiEndpoints.GetSongDetailAsync(
             cache,

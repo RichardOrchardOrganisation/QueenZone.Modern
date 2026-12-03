@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Caching.Memory;
 using QueenZone.Data;
 using QueenZone.Routing;
 using QueenZone.Web;
@@ -16,7 +15,8 @@ public sealed class ArticleMergedFeedTests
     [InlineData(41)]
     public async Task Concatenating_pages_matches_full_ordered_list(int totalCount)
     {
-        var cache = CreateInterleavedFeed(totalCount, identicalTimestamps: totalCount >= 2);
+        using var fixture = CreateInterleavedFeed(totalCount, identicalTimestamps: totalCount >= 2);
+        var cache = fixture.Build();
         var index = await cache.GetMergedArticleFeedIndexAsync();
         Assert.Equal(totalCount, index.Count);
 
@@ -57,10 +57,12 @@ public sealed class ArticleMergedFeedTests
             "admin");
         await editorial.SetStatusAsync(draft.Id, EditorialArticleStatus.Published, "admin");
 
-        var cache = PublicQueryCacheServiceTests.CreateService(
-            new MemoryCache(new MemoryCacheOptions()),
-            articlesRepository: archive,
-            communityArticleRepository: new EmptyArticleRepository());
+        using var fixture = new PublicQueryCacheFixture
+        {
+            Articles = archive,
+            CommunityArticles = new EmptyArticleRepository(),
+        };
+        var cache = fixture.Build();
         var index = await cache.GetMergedArticleFeedIndexAsync();
 
         Assert.Equal([1, 2], index.Select(key => key.ArchiveId));
@@ -83,10 +85,12 @@ public sealed class ArticleMergedFeedTests
         await editorial.SetStatusAsync(draft.Id, EditorialArticleStatus.Published, "admin");
         await editorial.SetStatusAsync(draft.Id, EditorialArticleStatus.Unpublished, "admin");
 
-        var cache = PublicQueryCacheServiceTests.CreateService(
-            new MemoryCache(new MemoryCacheOptions()),
-            articlesRepository: archive,
-            communityArticleRepository: new EmptyArticleRepository());
+        using var fixture = new PublicQueryCacheFixture
+        {
+            Articles = archive,
+            CommunityArticles = new EmptyArticleRepository(),
+        };
+        var cache = fixture.Build();
         var index = await cache.GetMergedArticleFeedIndexAsync();
 
         Assert.Equal([2], index.Select(key => key.ArchiveId));
@@ -109,11 +113,12 @@ public sealed class ArticleMergedFeedTests
     {
         var archive = new QueenZone.Data.InMemoryArticlesRepository(
             [Item(5, "Archive only", new DateTime(2022, 1, 1, 0, 0, 0, DateTimeKind.Utc))]);
-        var memory = new MemoryCache(new MemoryCacheOptions());
-        var cache = PublicQueryCacheServiceTests.CreateService(
-            memory,
-            articlesRepository: archive,
-            communityArticleRepository: new SqlFailingCommunityArticleRepository());
+        using var fixture = new PublicQueryCacheFixture
+        {
+            Articles = archive,
+            CommunityArticles = new SqlFailingCommunityArticleRepository(),
+        };
+        var cache = fixture.Build();
 
         var first = await cache.GetMergedArticleFeedIndexAsync();
         Assert.Equal([5], first.Select(key => key.ArchiveId));
@@ -128,10 +133,12 @@ public sealed class ArticleMergedFeedTests
     {
         var archive = new MutableArticlesRepository(
             [Item(1, "Only archive", new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc))]);
-        var cache = PublicQueryCacheServiceTests.CreateService(
-            new MemoryCache(new MemoryCacheOptions()),
-            articlesRepository: archive,
-            communityArticleRepository: new EmptyArticleRepository());
+        using var fixture = new PublicQueryCacheFixture
+        {
+            Articles = archive,
+            CommunityArticles = new EmptyArticleRepository(),
+        };
+        var cache = fixture.Build();
 
         var first = await cache.GetMergedArticleFeedIndexAsync();
         Assert.Single(first);
@@ -147,7 +154,7 @@ public sealed class ArticleMergedFeedTests
         Assert.Equal([2, 1], refreshed.Select(key => key.ArchiveId));
     }
 
-    private static PublicQueryCacheService CreateInterleavedFeed(int totalCount, bool identicalTimestamps)
+    private static PublicQueryCacheFixture CreateInterleavedFeed(int totalCount, bool identicalTimestamps)
     {
         var archive = new List<ArticleItem>();
         var community = new List<PublishedArticleSubmission>();
@@ -180,10 +187,11 @@ public sealed class ArticleMergedFeedTests
 
         var communityRepo = new MutableCommunityArticleRepository();
         communityRepo.Seed(community);
-        return PublicQueryCacheServiceTests.CreateService(
-            new MemoryCache(new MemoryCacheOptions()),
-            articlesRepository: new QueenZone.Data.InMemoryArticlesRepository(archive),
-            communityArticleRepository: communityRepo);
+        return new PublicQueryCacheFixture
+        {
+            Articles = new QueenZone.Data.InMemoryArticlesRepository(archive),
+            CommunityArticles = communityRepo,
+        };
     }
 
     private static ArticleItem Item(int id, string title, DateTime publishedAt) =>
