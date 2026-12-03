@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.OutputCaching;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using QueenZone.Data;
@@ -10,8 +9,12 @@ using QueenZone.Web.Sitemap;
 
 namespace QueenZone.Web.Tests;
 
-public sealed class FanPerformanceReportServiceTests
+public sealed class FanPerformanceReportServiceTests : IDisposable
 {
+    private PublicQueryCacheFixture? fixture;
+
+    public void Dispose() => fixture?.Dispose();
+
     [Fact]
     public async Task CreateAsync_IsIdempotent_ForOneOpenReportPerMemberAndStage()
     {
@@ -73,16 +76,17 @@ public sealed class FanPerformanceReportServiceTests
         Assert.NotNull(await publicRepo.GetByIdAsync(186));
     }
 
-    private static FanPerformanceReportService CreateService(
+    private FanPerformanceReportService CreateService(
         IFanPerformanceReportRepository reports,
         IFanPerformanceRepository publicRepo,
         SharedFanPerformanceStore store)
     {
-        var memoryCache = new MemoryCache(new MemoryCacheOptions());
+        fixture = new PublicQueryCacheFixture { FanPerformance = publicRepo };
+        var memoryCache = fixture.MemoryCache;
         var outputCache = new NoOpOutputCacheStore();
         var write = new AdminFanPerformanceWriteService(
             new InMemoryAdminFanPerformanceRepository(store),
-            PublicQueryCacheServiceTests.CreateService(memoryCache, fanPerformanceRepository: publicRepo),
+            fixture.Build(),
             new CoreSitemapService(
                 new CoreSitemapBuilder(new InMemoryNewsRepository(new SharedNewsStore(SampleNewsData.CreateSeedArticles())),
             new ArticleSitemapEntriesBuilder(new InMemoryArticlesRepository(SampleArticlesData.CreateSeedArticles()), new InMemoryArticleRepository(new InMemoryArticleSubmissionRepository())),

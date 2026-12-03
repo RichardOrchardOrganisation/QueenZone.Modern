@@ -1,6 +1,5 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 using QueenZone.Data;
 using QueenZone.Data.Entities;
 using QueenZone.Routing;
@@ -101,10 +100,8 @@ public sealed class ArticleMergedFeedEfTests : IDisposable
                 ByIdsSql = listSelect + " AND Id = {0}"
             });
         var community = new EfArticleRepository(dbContext);
-        var cache = PublicQueryCacheServiceTests.CreateService(
-            new MemoryCache(new MemoryCacheOptions()),
-            articlesRepository: archive,
-            communityArticleRepository: community);
+        using var fixture = new PublicQueryCacheFixture { Articles = archive, CommunityArticles = community };
+        var cache = fixture.Build();
 
         var index = await cache.GetMergedArticleFeedIndexAsync();
         Assert.Equal(2, index.Count);
