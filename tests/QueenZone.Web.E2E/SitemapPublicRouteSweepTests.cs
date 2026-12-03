@@ -333,7 +333,7 @@ public class SitemapPublicRouteSweepTests : RealDataPageTest
         CancellationToken cancellationToken) =>
         LiveSiteTransportRetry.RunAsync(
             () => httpClient.GetStringAsync(path, cancellationToken),
-            cancellationToken);
+            cancellationToken: cancellationToken);
 
     private static Task<IResponse?> GotoWithLiveSiteRetryAsync(IPage page, string url) =>
         LiveSiteNavigationRecheck.GotoAsync(

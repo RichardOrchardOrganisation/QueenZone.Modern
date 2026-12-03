@@ -182,7 +182,7 @@ public sealed class AdminDiscographyRepositorySqlServerTests : IAsyncLifetime
 
         await repository.DeleteAlbumAsync(albumId);
         Assert.Null(await repository.GetAlbumAsync(albumId));
-        var orphanSongs = await dbContext.Database.SqlQueryRaw<int>(
+        var orphanSongs = await dbContext.Database.SqlQuery<int>(
             $"SELECT COUNT(*) AS Value FROM dbo.Q_ALBUM_SONG_T WHERE Q_ALBUM_ID = {albumId}").SingleAsync();
         Assert.Equal(0, orphanSongs);
 

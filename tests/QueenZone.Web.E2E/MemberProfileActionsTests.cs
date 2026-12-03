@@ -56,7 +56,7 @@ public class MemberProfileActionsTests : E2EPageTest
         var missing = Guid.NewGuid();
 
         // Point the real follow form (with its antiforgery token) at a member that does not exist.
-        var response = await Page.RunAndWaitForNavigationAsync(
+        var response = await Page.RunAndWaitForResponseAsync(
             () => Page.EvaluateAsync("""
                 id => {
                     const form = Array.from(document.forms).find(f => f.action.includes('handler=Follow'));
@@ -64,7 +64,7 @@ public class MemberProfileActionsTests : E2EPageTest
                     form.requestSubmit();
                 }
                 """, missing.ToString()),
-            new() { UrlFunc = url => url.Contains(missing.ToString(), StringComparison.Ordinal) });
+            response => response.Url.Contains(missing.ToString(), StringComparison.Ordinal));
 
         Assert.That(response?.Status, Is.EqualTo(404));
 
