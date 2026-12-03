@@ -39,7 +39,7 @@ The current main baseline already contains
 - `NewContext` enables the production SQL Server retrying execution strategy
 
 SQLite `EfMobileAuthGrantRepositoryTests` also covers atomic outcome, missing/replayed
-grants and insert-failure rollback. `MobileAuthServiceTests` covers losing refresh
+grants and insert-failure rollback. `MobileAuthRefreshTokenRotationTests` covers losing refresh
 races, retry guidance, and recovery within the replacement-token grace window.
 The retry regressions below extend those existing fixtures.
 
