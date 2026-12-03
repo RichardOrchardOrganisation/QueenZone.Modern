@@ -142,6 +142,64 @@ public abstract class PrivateMessageRepositoryContractTests
     }
 
     [Fact]
+    public async Task Counts_IncludeBoundaryAndEquivalentOffset_WithoutMixingSenderOrBody()
+    {
+        var created = await Repository.SendNewOrExistingAsync(AliceId, BobId, "Repeat", Start.AddTicks(-1));
+        var id = created.ConversationId!.Value;
+        await Repository.ReplyAsync(id, AliceId, "Repeat", Start.ToOffset(TimeSpan.FromHours(8)));
+        await Repository.ReplyAsync(id, AliceId, "Different", Start.AddTicks(1));
+        await Repository.ReplyAsync(id, BobId, "Repeat", Start);
+
+        Assert.Equal(2, await Repository.CountMessagesBySenderSinceAsync(AliceId, Start));
+        Assert.Equal(1, await Repository.CountIdenticalMessagesBySenderSinceAsync(AliceId, "Repeat", Start));
+        Assert.Equal(1, await Repository.CountIdenticalMessagesBySenderSinceAsync(AliceId, "Different", Start));
+        Assert.Equal(1, await Repository.CountMessagesBySenderSinceAsync(BobId, Start));
+        Assert.Equal(0, await Repository.CountIdenticalMessagesBySenderSinceAsync(CarolId, "Repeat", Start));
+        Assert.Equal(0, await Repository.CountIdenticalMessagesBySenderSinceAsync(AliceId, "Absent", Start));
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(3)]
+    [InlineData(99)]
+    public async Task Conversation_LastPageUsesOverlappingLatestWindow(int page)
+    {
+        var created = await Repository.SendNewOrExistingAsync(AliceId, BobId, "Msg 1", Start);
+        var id = created.ConversationId!.Value;
+        for (var i = 2; i <= 5; i++)
+        {
+            await Repository.ReplyAsync(id, AliceId, $"Msg {i}", Start.AddMinutes(i));
+        }
+
+        var detail = await Repository.GetConversationAsync(id, BobId, page, pageSize: 2);
+
+        Assert.NotNull(detail);
+        Assert.Equal(3, detail.Page);
+        Assert.Equal(5, detail.TotalCount);
+        Assert.Equal(["Msg 4", "Msg 5"], detail.Messages.Select(message => message.Body).ToArray());
+    }
+
+    [Fact]
+    public async Task ComposeExisting_RestoresBothParticipants_AndKeepsReadCursors()
+    {
+        var created = await Repository.SendNewOrExistingAsync(AliceId, BobId, "First", Start);
+        var id = created.ConversationId!.Value;
+        await Repository.ArchiveConversationAsync(id, AliceId);
+        await Repository.RemoveConversationAsync(id, BobId);
+
+        var sent = await Repository.SendNewOrExistingAsync(BobId, AliceId, "Second", Start.AddMinutes(1));
+
+        Assert.Equal(id, sent.ConversationId);
+        var alice = Assert.Single((await Repository.GetInboxAsync(AliceId)).Items);
+        var bob = Assert.Single((await Repository.GetInboxAsync(BobId)).Items);
+        Assert.Equal(1, alice.UnreadCount);
+        Assert.Equal(1, bob.UnreadCount);
+        Assert.Equal("Second", alice.LastMessagePreview);
+        Assert.Empty((await Repository.GetArchivedInboxAsync(AliceId)).Items);
+    }
+
+    [Fact]
     public async Task DistinctNewRecipients_ExcludesRepliesInOldConversations()
     {
         var old = await Repository.SendNewOrExistingAsync(AliceId, BobId, "Old", Start.AddMinutes(-30));

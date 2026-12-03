@@ -482,6 +482,64 @@ public sealed class EfPrivateMessageRepositoryTests : PrivateMessageRepositoryCo
     }
 
     [Fact]
+    public async Task Sends_JoinAmbientTransaction_AndRollbackTogether()
+    {
+        await using (var transaction = await dbContext.Database.BeginTransactionAsync())
+        {
+            var created = await repository.SendNewOrExistingAsync(aliceId, bobId, "First", DateTimeOffset.UtcNow);
+            var existing = await repository.SendNewOrExistingAsync(bobId, aliceId, "Second", DateTimeOffset.UtcNow);
+            var reply = await repository.ReplyAsync(created.ConversationId!.Value, aliceId, "Third", DateTimeOffset.UtcNow);
+            Assert.Equal(created.ConversationId, existing.ConversationId);
+            Assert.True(reply.Succeeded);
+            Assert.Equal(3, await dbContext.PrivateMessages.CountAsync());
+            await transaction.RollbackAsync();
+        }
+
+        dbContext.ChangeTracker.Clear();
+        Assert.Empty(await dbContext.PrivateMessages.ToListAsync());
+        Assert.Empty(await dbContext.PrivateConversations.ToListAsync());
+        Assert.Empty(await dbContext.PrivateConversationParticipants.ToListAsync());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Send_FailureAfterMessageInsert_RollsBackAllChanges(bool existingConversation)
+    {
+        var sentAt = DateTimeOffset.Parse("2026-08-02T10:00:00Z");
+        if (existingConversation)
+        {
+            var created = await repository.SendNewOrExistingAsync(aliceId, bobId, "Original", sentAt);
+            await repository.ArchiveConversationAsync(created.ConversationId!.Value, aliceId);
+            await repository.RemoveConversationAsync(created.ConversationId.Value, bobId);
+        }
+
+        var options = new DbContextOptionsBuilder<QueenZoneDbContext>()
+            .UseSqlite(connection)
+            .AddInterceptors(new FailSecondSaveInterceptor())
+            .Options;
+        await using var context = new QueenZoneDbContext(options);
+        var failingRepository = new EfPrivateMessageRepository(context);
+
+        await Assert.ThrowsAsync<ForcedTransientException>(() => failingRepository.SendNewOrExistingAsync(
+            aliceId, bobId, "Must rollback", sentAt.AddMinutes(1)));
+
+        Assert.Equal(existingConversation ? 1 : 0, await context.PrivateMessages.CountAsync());
+        Assert.Equal(existingConversation ? 1 : 0, await context.PrivateConversations.CountAsync());
+        Assert.Equal(existingConversation ? 2 : 0, await context.PrivateConversationParticipants.CountAsync());
+        if (existingConversation)
+        {
+            var message = await context.PrivateMessages.SingleAsync();
+            var conversation = await context.PrivateConversations.SingleAsync();
+            Assert.Equal("Original", conversation.LastMessagePreview);
+            Assert.Equal(message.SortKey, conversation.LastMessageSortKey);
+            Assert.Equal(sentAt, conversation.LastMessageAt);
+            Assert.True((await context.PrivateConversationParticipants.SingleAsync(p => p.MemberId == aliceId)).IsArchived);
+            Assert.True((await context.PrivateConversationParticipants.SingleAsync(p => p.MemberId == bobId)).IsRemoved);
+        }
+    }
+
+    [Fact]
     public async Task CreateConversation_SetsSenderLastReadSortKeyToFirstMessage()
     {
         var created = await repository.SendNewOrExistingAsync(
@@ -769,6 +827,24 @@ public sealed class EfPrivateMessageRepositoryTests : PrivateMessageRepositoryCo
     }
 
     private sealed class ForcedTransientException() : Exception("Forced transient failure for retry coverage.");
+
+    private sealed class FailSecondSaveInterceptor : SaveChangesInterceptor
+    {
+        private int saves;
+
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (++saves == 2)
+            {
+                throw new ForcedTransientException();
+            }
+
+            return ValueTask.FromResult(result);
+        }
+    }
 
     private sealed class FailOnceSaveChangesInterceptor : SaveChangesInterceptor
     {
