@@ -44,7 +44,7 @@ public class PrivateMessageConversationTests : E2EPageTest
         var conversationPath = new Uri(conversationUrl).AbsolutePath;
 
         // Point a real report form (with its antiforgery token) at a message that does not exist.
-        var response = await Page.RunAndWaitForNavigationAsync(
+        var response = await Page.RunAndWaitForResponseAsync(
             () => Page.EvaluateAsync("""
                 id => {
                     const form = document.querySelector('form.qz-message-report');
@@ -52,7 +52,7 @@ public class PrivateMessageConversationTests : E2EPageTest
                     form.requestSubmit();
                 }
                 """, Guid.NewGuid().ToString()),
-            new() { UrlFunc = url => url.Contains("handler=Report", StringComparison.Ordinal) });
+            response => response.Url.Contains("handler=Report", StringComparison.Ordinal));
 
         Assert.That(response?.Status, Is.EqualTo(404));
 

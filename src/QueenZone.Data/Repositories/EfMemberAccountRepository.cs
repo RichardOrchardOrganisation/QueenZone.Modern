@@ -517,8 +517,8 @@ public sealed class EfMemberAccountRepository : IMemberAccountRepository
     public Task<MemberAccountDeletionRequestResult?> RequestDeletionAsync(
         Guid memberId,
         DateTime requestedAt,
-        CancellationToken cancellationToken = default,
-        bool immediate = false)
+        bool immediate = false,
+        CancellationToken cancellationToken = default)
     {
         var strategy = dbContext.Database.CreateExecutionStrategy();
         return strategy.ExecuteAsync<MemberAccountDeletionRequestResult?>(async () =>

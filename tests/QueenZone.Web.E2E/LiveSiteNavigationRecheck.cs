@@ -58,14 +58,14 @@ internal static class LiveSiteNavigationRecheck
     /// </summary>
     internal static Func<Task<T>> WithImmediateSocketRetry<T>(
         Func<Task<T>> navigate,
-        CancellationToken cancellationToken = default,
-        Func<string, string?>? getEnv = null)
+        Func<string, string?>? getEnv = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(navigate);
         return () => LiveSiteTransportRetry.RunSocketOrCancelAsync(
             navigate,
-            cancellationToken,
-            getEnv);
+            getEnv,
+            cancellationToken);
     }
 
     public static async Task<T> RunAsync<T>(

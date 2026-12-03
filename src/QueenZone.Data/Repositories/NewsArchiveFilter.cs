@@ -13,7 +13,7 @@ namespace QueenZone.Data;
 /// </remarks>
 public readonly record struct NewsArchiveFilter(int? DecadeStartYear, int? Year = null)
 {
-    public static readonly NewsArchiveFilter None = default;
+    public static readonly NewsArchiveFilter None;
 
     /// <summary>
     /// True when the filter can be turned into a UTC <see cref="DateTime"/> window. Out-of-range

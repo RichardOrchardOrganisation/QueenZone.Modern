@@ -13,7 +13,7 @@ public sealed class WarmupDiagnosticsTests
     public async Task RunWarmupAsync_Failure_LogsOnlyExceptionTypeAndReturnsMinimal503()
     {
         const string sensitive = "Password=secret;AccountKey=storage-key;https://example.test/?token=private;person@example.test";
-        var failure = new InvalidOperationException(sensitive, new Exception(sensitive));
+        var failure = new InvalidOperationException(sensitive, new InvalidOperationException(sensitive));
         failure.Data["token"] = sensitive;
         var logger = new CollectingLogger<PublicWarmupService>();
         await using var provider = CreateProvider();

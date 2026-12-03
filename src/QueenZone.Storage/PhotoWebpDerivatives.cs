@@ -52,10 +52,7 @@ public static class PhotoWebpDerivatives
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(image);
-        if (sizePixels < 1)
-        {
-            throw new ArgumentOutOfRangeException(nameof(sizePixels));
-        }
+        ArgumentOutOfRangeException.ThrowIfLessThan(sizePixels, 1);
 
         using var clone = image.Clone(ctx =>
         {
@@ -83,10 +80,7 @@ public static class PhotoWebpDerivatives
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(image);
-        if (maxLongestSide < 1)
-        {
-            throw new ArgumentOutOfRangeException(nameof(maxLongestSide));
-        }
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxLongestSide, 1);
 
         using var clone = image.Clone(ctx =>
         {

@@ -38,7 +38,7 @@ public sealed class SiteSearchResultCache : IDisposable
 
     public void Dispose() => Memory.Dispose();
 
-    internal sealed class InflightSearch(Func<InflightSearch, Task<SiteSearchPage>> fetch)
+    internal sealed class InflightSearch(Func<InflightSearch, Task<SiteSearchPage>> fetch) : IDisposable
     {
         private readonly object gate = new();
         private readonly CancellationTokenSource cancellation = new();
@@ -86,7 +86,8 @@ public sealed class SiteSearchResultCache : IDisposable
             }
         }
 
-        public void Complete()
+        /// <summary>Marks the shared fetch finished (or this entry unused) and releases its cancellation source.</summary>
+        public void Dispose()
         {
             lock (gate)
             {

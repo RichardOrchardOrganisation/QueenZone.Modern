@@ -18,8 +18,8 @@ internal static class LiveSiteTransportRetry
 {
     public static bool ShouldRetry(
         Exception exception,
-        CancellationToken cancellationToken = default,
-        Func<string, string?>? getEnv = null)
+        Func<string, string?>? getEnv = null,
+        CancellationToken cancellationToken = default)
     {
         if (!RealDataMarkers.IsReadOnlyMode(getEnv))
         {
@@ -36,8 +36,8 @@ internal static class LiveSiteTransportRetry
 
     public static bool ShouldRetrySocketOrCancel(
         Exception exception,
-        CancellationToken cancellationToken = default,
-        Func<string, string?>? getEnv = null)
+        Func<string, string?>? getEnv = null,
+        CancellationToken cancellationToken = default)
     {
         if (!RealDataMarkers.IsReadOnlyMode(getEnv))
         {
@@ -65,8 +65,8 @@ internal static class LiveSiteTransportRetry
 
     public static async Task<T> RunAsync<T>(
         Func<Task<T>> action,
-        CancellationToken cancellationToken = default,
-        Func<string, string?>? getEnv = null)
+        Func<string, string?>? getEnv = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(action);
 
@@ -74,7 +74,7 @@ internal static class LiveSiteTransportRetry
         {
             return await action().ConfigureAwait(false);
         }
-        catch (Exception ex) when (ShouldRetry(ex, cancellationToken, getEnv))
+        catch (Exception ex) when (ShouldRetry(ex, getEnv, cancellationToken))
         {
             TestContext.Out.WriteLine(
                 $"Live-site transport cancel; retrying once ({ex.GetType().Name}: {ex.Message})");
@@ -88,8 +88,8 @@ internal static class LiveSiteTransportRetry
     /// </summary>
     public static async Task<T> RunSocketOrCancelAsync<T>(
         Func<Task<T>> action,
-        CancellationToken cancellationToken = default,
-        Func<string, string?>? getEnv = null)
+        Func<string, string?>? getEnv = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(action);
 
@@ -97,7 +97,7 @@ internal static class LiveSiteTransportRetry
         {
             return await action().ConfigureAwait(false);
         }
-        catch (Exception ex) when (ShouldRetrySocketOrCancel(ex, cancellationToken, getEnv))
+        catch (Exception ex) when (ShouldRetrySocketOrCancel(ex, getEnv, cancellationToken))
         {
             TestContext.Out.WriteLine(
                 $"Live-site transport cancel; retrying once ({ex.GetType().Name}: {ex.Message})");

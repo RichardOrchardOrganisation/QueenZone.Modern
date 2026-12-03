@@ -120,8 +120,8 @@ public sealed class NewsTriageService(
                 NewsAiRunKind.Triage,
                 new NewsAiChatRequest(NewsAiModelRole.Triage, NewsTriagePrompt.Version, messages),
                 options.RunAtUtc,
-                cancellationToken,
-                guidance);
+                guidance,
+                cancellationToken);
 
             if (!execution.Completion.DryRun && !string.IsNullOrWhiteSpace(execution.Completion.Content))
             {

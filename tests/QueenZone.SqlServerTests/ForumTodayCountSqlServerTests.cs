@@ -16,6 +16,7 @@ namespace QueenZone.SqlServerTests;
 public sealed class ForumTodayCountSqlServerTests(ITestOutputHelper output) : IAsyncLifetime
 {
     private const string VisibleIndex = "[IX_ModernForumPost_PostedAt_Visible]";
+    private static readonly JsonSerializerOptions IndentedJson = new() { WriteIndented = true };
     private static readonly DateTime Today = new(2026, 10, 22, 0, 0, 0, DateTimeKind.Utc);
     private readonly ModernForumSqlServerDatabase database = new();
 
@@ -133,7 +134,7 @@ public sealed class ForumTodayCountSqlServerTests(ITestOutputHelper output) : IA
                 WarmBoundary = Today.AddDays(-700),
                 MeasuredBoundary = Today,
                 Comparisons = comparisons,
-            }, new JsonSerializerOptions { WriteIndented = true }));
+            }, IndentedJson));
         }
     }
 

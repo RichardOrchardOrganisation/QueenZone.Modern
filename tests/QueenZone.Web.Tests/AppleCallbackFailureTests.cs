@@ -169,7 +169,7 @@ public sealed class AppleCallbackFailureTests
         foreach (var failure in new Exception[]
         {
             new InvalidOperationException("The OAuth state was missing or invalid."),
-            new AuthenticationFailureException("The OAuth state was missing or invalid.", new Exception("inner")),
+            new AuthenticationFailureException("The OAuth state was missing or invalid.", new InvalidOperationException("inner")),
             new AuthenticationFailureException("Other failure"),
         })
         {

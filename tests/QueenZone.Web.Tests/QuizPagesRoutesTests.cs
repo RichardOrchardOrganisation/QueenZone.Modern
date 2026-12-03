@@ -217,7 +217,7 @@ public sealed class QuizPagesRoutesTests : IClassFixture<WebHostVariantCache>, I
         Assert.Contains("<progress", round, StringComparison.Ordinal);
         Assert.Contains("max=\"60\" value=\"60\" data-sprint-progress", round, StringComparison.Ordinal);
         Assert.Contains("Who was the lead singer?", round, StringComparison.Ordinal);
-        Assert.Equal(2, Regex.Matches(round, "data-sprint-question").Count);
+        Assert.Equal(2, Regex.Count(round, "data-sprint-question"));
         Assert.DoesNotContain("isCorrect", round, StringComparison.OrdinalIgnoreCase);
     }
 

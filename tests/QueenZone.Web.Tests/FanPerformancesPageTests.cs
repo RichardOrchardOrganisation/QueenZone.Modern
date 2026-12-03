@@ -306,7 +306,7 @@ public sealed class FanPerformancesPageTests :
         var json = body[start..end];
         var catalog = JsonSerializer.Deserialize<FanPerformanceCatalogEntry[]>(
             json,
-            new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+            JsonSerializerOptions.Web);
         Assert.NotNull(catalog);
         return catalog;
     }

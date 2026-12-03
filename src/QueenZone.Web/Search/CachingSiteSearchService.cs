@@ -63,7 +63,7 @@ public sealed class CachingSiteSearchService(
             entry = cache.Inflight.GetOrAdd(key, created);
             if (!ReferenceEquals(entry, created))
             {
-                created.Complete();
+                created.Dispose();
             }
 
             if (entry.TryJoin())
@@ -81,7 +81,7 @@ public sealed class CachingSiteSearchService(
                 break;
             }
 
-            replacement.Complete();
+            replacement.Dispose();
         }
 
         try
@@ -107,7 +107,7 @@ public sealed class CachingSiteSearchService(
                 var (ownerCache, cacheKey, ownerEntry) =
                     ((SiteSearchResultCache Cache, SiteSearchCacheKey Key, SiteSearchResultCache.InflightSearch Entry))state!;
                 ownerCache.Inflight.TryRemove(KeyValuePair.Create(cacheKey, ownerEntry));
-                ownerEntry.Complete();
+                ownerEntry.Dispose();
                 _ = task.Exception;
             },
             (cache, key, entry),
