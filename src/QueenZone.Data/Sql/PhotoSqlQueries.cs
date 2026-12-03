@@ -482,7 +482,7 @@ public sealed class PhotoSqlQueries
         };
 
     /// <summary>
-    /// SQLite fixture shapes used by <c>EfPublicReadRepositoryTests</c>
+    /// SQLite fixture shapes used by <c>EfPhotoReadRepositoryTests</c>
     /// (<c>PhotoCategories</c> / <c>PhotoItems</c> tables).
     /// </summary>
     public static PhotoSqlQueries CreateSqliteFixture() =>
