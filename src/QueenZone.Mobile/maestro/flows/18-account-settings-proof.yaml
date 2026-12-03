@@ -1,8 +1,8 @@
 appId: org.queenzone.mobile
 name: Account settings presentation proof
 ---
-- runFlow: open-smoke-auth.yaml
 - runFlow: common/home-top.yaml
+- runFlow: open-smoke-auth.yaml
 - tapOn:
     id: home-profile
 - extendedWaitUntil:
