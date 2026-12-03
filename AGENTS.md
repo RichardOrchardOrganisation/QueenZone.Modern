@@ -188,6 +188,12 @@ The codebase is agents' memory, so a workaround copied once becomes the pattern.
   - The mobile `react-native-reanimated` / `react-native-worklets` pins and the JS-thread pinch/double-tap in `ZoomableArchiveImage` (#1782).
 - Before writing a small private helper (normalise, truncate, tag-strip, rowversion check, unique-violation check), search for a shared one: `SubmissionInput`, `TriviaValidation`, `HtmlTags`, `LegacyDateTime`, `QueenZoneConcurrency`, or `DbUpdateExceptionExtensions`. #1822 consolidated the known duplicates; don't add another copy.
 
+## CodeScene
+
+After changing supported source or test files, run CodeScene `code_health_review` on each changed file and any extracted files. Compare with the base revision. If Code Health drops, fix the regression, repeat the review, and confirm the result with `code_health_score`. Preserve behaviour and meaningful assertions; do not suppress findings or move complexity elsewhere to improve a score.
+
+Before committing code changes, stage the intended files and run `pre_commit_code_health_safeguard` for the repository. Resolve reported regressions before finishing. If CodeScene is unavailable or a file type is unsupported, report the check as NOT RUN with the reason; do not claim it passed. Documentation-only changes do not require a code-health score. These checks complement the required tests, coverage and UI proof below.
+
 ## Testing Expectations
 
 Follow `docs/architecture/testing-policy.md`.
