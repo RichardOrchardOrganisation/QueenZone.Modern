@@ -103,8 +103,8 @@ public sealed class SearchReindexJobService(
                     var builder = scope.ServiceProvider.GetRequiredService<SearchReindexBuilder>();
 
                     await builder.ReindexAllAsync(
-                        ct,
-                        contentType =>
+                        cancellationToken: ct,
+                        onContentTypeStarted: contentType =>
                         {
                             var label = SiteSearchContentType.DisplayLabel(contentType);
                             SetSnapshot(new SearchReindexJobSnapshot(

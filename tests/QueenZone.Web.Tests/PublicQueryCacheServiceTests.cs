@@ -1095,7 +1095,7 @@ public sealed class PublicQueryCacheServiceTests
                 fanPerformanceRepository ?? new CountingFanPerformanceRepository()));
     }
 
-    private class CountingLiveActivityQueryService : ILiveActivityQueryService
+    private sealed class CountingLiveActivityQueryService : ILiveActivityQueryService
     {
         public int CallCount { get; private set; }
 

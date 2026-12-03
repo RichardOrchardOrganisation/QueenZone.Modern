@@ -168,6 +168,8 @@ public static class QueenZoneHealthEndpoints
             ? (long)entry.Duration.TotalMilliseconds
             : null;
 
+    private static readonly JsonSerializerOptions CamelCaseJson = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
     internal static async Task WriteReadyResponseAsync(HttpContext httpContext, HealthReport report)
     {
         httpContext.Response.ContentType = "application/json; charset=utf-8";
@@ -187,7 +189,7 @@ public static class QueenZoneHealthEndpoints
         await JsonSerializer.SerializeAsync(
             httpContext.Response.Body,
             payload,
-            new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase },
+            CamelCaseJson,
             httpContext.RequestAborted);
     }
 }

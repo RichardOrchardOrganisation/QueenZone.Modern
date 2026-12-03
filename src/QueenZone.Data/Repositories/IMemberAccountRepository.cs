@@ -167,8 +167,8 @@ public interface IMemberAccountRepository : IAppleRevocationRepository
     Task<MemberAccountDeletionRequestResult?> RequestDeletionAsync(
         Guid memberId,
         DateTime requestedAt,
-        CancellationToken cancellationToken = default,
-        bool immediate = false);
+        bool immediate = false,
+        CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Cancels a pending deletion request before personal data has been purged.

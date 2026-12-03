@@ -37,6 +37,7 @@ public abstract class InMemoryRunLease(SharedLeaseStore store, string leaseName,
     public override ValueTask DisposeAsync()
     {
         store.Release(LeaseName, HolderId);
+        GC.SuppressFinalize(this);
         return ValueTask.CompletedTask;
     }
 }
@@ -116,5 +117,9 @@ public abstract class EfRunLease<TLease, TEntity>(
     where TLease : class, IAsyncDisposable
     where TEntity : class, ILeaseEntity, new()
 {
-    public override async ValueTask DisposeAsync() => await service.ReleaseAsync(LeaseName, HolderId);
+    public override async ValueTask DisposeAsync()
+    {
+        await service.ReleaseAsync(LeaseName, HolderId);
+        GC.SuppressFinalize(this);
+    }
 }

@@ -286,7 +286,7 @@ public sealed class ApiPaginationTests
     {
         var json = JsonSerializer.Serialize(
             ApiPagedResponse<string>.Create(["a"], page: 1, pageSize: 20, totalCount: 1),
-            new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+            JsonSerializerOptions.Web);
 
         Assert.Contains("\"items\":", json, StringComparison.Ordinal);
         Assert.Contains("\"page\":", json, StringComparison.Ordinal);

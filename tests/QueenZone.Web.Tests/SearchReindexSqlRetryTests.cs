@@ -91,9 +91,9 @@ public sealed class SearchReindexSqlRetryTests
             },
             TimeProvider.System,
             logger,
-            CancellationToken.None,
             maxAttempts: 4,
             delayBeforeRetry: _ => TimeSpan.Zero,
+            CancellationToken.None,
             onRetry: (_, _, _) => retries++);
 
         Assert.Equal(3, calls);
@@ -118,9 +118,9 @@ public sealed class SearchReindexSqlRetryTests
                 },
                 TimeProvider.System,
                 logger,
-                CancellationToken.None,
                 maxAttempts: 4,
-                delayBeforeRetry: _ => TimeSpan.Zero));
+                delayBeforeRetry: _ => TimeSpan.Zero,
+                CancellationToken.None));
 
         Assert.Same(sql, thrown);
         Assert.Equal(1, calls);
@@ -145,9 +145,9 @@ public sealed class SearchReindexSqlRetryTests
                 },
                 TimeProvider.System,
                 logger,
-                CancellationToken.None,
                 maxAttempts: 3,
-                delayBeforeRetry: _ => TimeSpan.Zero));
+                delayBeforeRetry: _ => TimeSpan.Zero,
+                CancellationToken.None));
 
         Assert.Same(timeout, thrown);
         Assert.Equal(3, calls);

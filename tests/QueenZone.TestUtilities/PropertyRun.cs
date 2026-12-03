@@ -49,7 +49,7 @@ public static class PropertyRun
             }
             catch (NullAssertionTaskException)
             {
-                throw new ArgumentNullException("task");
+                throw new ArgumentNullException(nameof(assert), "The assertion returned a null task.");
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {

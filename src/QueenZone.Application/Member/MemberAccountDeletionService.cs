@@ -27,7 +27,7 @@ public sealed class MemberAccountDeletionService(
         var requested = await memberAccountRepository.RequestDeletionAsync(
             memberId,
             DateTime.UtcNow,
-            cancellationToken);
+            cancellationToken: cancellationToken);
         if (requested is null)
         {
             return MemberAccountResult.Failure(MemberAccountOutcome.NotFound, "Account not found.");
@@ -43,7 +43,7 @@ public sealed class MemberAccountDeletionService(
         var account = await memberAccountRepository.CancelDeletionAsync(
             memberId,
             DateTime.UtcNow,
-            cancellationToken);
+            cancellationToken: cancellationToken);
         if (account is null)
         {
             return MemberAccountResult.Failure(MemberAccountOutcome.NotFound, "Account not found.");
@@ -69,8 +69,8 @@ public sealed class MemberAccountDeletionService(
         var requested = await memberAccountRepository.RequestDeletionAsync(
             memberId,
             clock.GetUtcNow().UtcDateTime,
-            cancellationToken,
-            immediate: true);
+            immediate: true,
+            cancellationToken);
         if (requested is null)
         {
             return MemberAccountResult.Failure(MemberAccountOutcome.NotFound, "Account not found.");

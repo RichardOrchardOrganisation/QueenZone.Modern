@@ -46,6 +46,8 @@ public static partial class CrosswordSeedJson
         }
     }
 
+    private static readonly JsonSerializerOptions IndentedJson = new() { WriteIndented = true };
+
     public static string Export(CrosswordSeed seed) => JsonSerializer.Serialize(new
     {
         slug = seed.Slug,
@@ -65,7 +67,7 @@ public static partial class CrosswordSeedJson
             enumeration = clue.Enumeration,
             explanation = clue.Explanation
         })
-    }, new JsonSerializerOptions { WriteIndented = true });
+    }, IndentedJson);
 
     private static CrosswordSeedParseResult ParseDocument(JsonElement root, bool allowInvalidGrid)
     {

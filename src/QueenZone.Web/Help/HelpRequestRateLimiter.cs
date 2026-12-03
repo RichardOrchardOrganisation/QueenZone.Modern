@@ -7,7 +7,7 @@ namespace QueenZone.Web;
 public sealed class HelpRequestRateLimiter(
     IMemoryCache cache,
     TimeProvider timeProvider,
-    IOptions<HelpRequestOptions> options)
+    IOptions<HelpRequestOptions> options) : IDisposable
 {
     private readonly Lock gate = new();
     private CancellationTokenSource resetSource = new();
@@ -62,6 +62,14 @@ public sealed class HelpRequestRateLimiter(
 
         previous.Cancel();
         previous.Dispose();
+    }
+
+    public void Dispose()
+    {
+        lock (gate)
+        {
+            resetSource.Dispose();
+        }
     }
 
     private MemoryCacheEntryOptions CreateEntryOptions(TimeSpan expiration)

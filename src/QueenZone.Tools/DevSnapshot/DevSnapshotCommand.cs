@@ -6,6 +6,9 @@ namespace QueenZone.Tools;
 [ExcludeFromCodeCoverage]
 internal static class DevSnapshotCommand
 {
+    private static readonly JsonSerializerOptions CaseInsensitiveJson = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions IndentedJson = new() { WriteIndented = true };
+
     public static async Task<int> RunAsync(string[] args)
     {
         try
@@ -21,7 +24,7 @@ internal static class DevSnapshotCommand
                 if (File.Exists(options.ManifestPath))
                 {
                     verifyManifest = JsonSerializer.Deserialize<SnapshotBlob[]>(await File.ReadAllTextAsync(options.ManifestPath),
-                        new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? [];
+                        CaseInsensitiveJson) ?? [];
                 }
 
                 var verified = await sql.VerifyAsync(verifyManifest, requireSearchIndex: true);
@@ -111,10 +114,7 @@ internal static class DevSnapshotCommand
             Directory.CreateDirectory(directory);
         }
 
-        await File.WriteAllTextAsync(path, JsonSerializer.Serialize(value, new JsonSerializerOptions
-        {
-            WriteIndented = true,
-        }));
+        await File.WriteAllTextAsync(path, JsonSerializer.Serialize(value, IndentedJson));
     }
 
     private static void PrintSummary(SnapshotSummary summary)
