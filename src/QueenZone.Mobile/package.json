@@ -22,7 +22,7 @@
     "prebuild": "expo prebuild",
     "prebuild:clean": "expo prebuild --clean",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
-    "lint": "eslint .",
+    "lint": "eslint . && node --test scripts/boundaries.test.mjs",
     "test": "node scripts/run-tests.mjs",
     "test:coverage": "node scripts/run-tests.mjs --coverage",
     "coverage:gate": "node ../../scripts/Test-TypeScriptCoverageGate.mjs",

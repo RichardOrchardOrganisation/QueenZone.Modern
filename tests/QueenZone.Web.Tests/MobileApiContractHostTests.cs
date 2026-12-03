@@ -10,6 +10,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
+using QueenZone.Data;
 using QueenZone.Web;
 
 namespace QueenZone.Web.Tests;
@@ -74,6 +75,25 @@ public sealed class MobileApiContractHostTests : IClassFixture<QueenZoneWebAppli
         Assert.Equal(HttpStatusCode.Unauthorized, forbidden.StatusCode);
         var problem = await forbidden.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("Unauthorized", problem.GetProperty("title").GetString());
+    }
+
+    [Fact]
+    public async Task Seed_makes_today_available_for_widget_proof_without_duplicate_events()
+    {
+        await MobileApiContractHost.SeedAsync(factory.Services);
+        await MobileApiContractHost.SeedAsync(factory.Services);
+        var history = factory.Services.GetRequiredService<SharedQueenHistoryStore>();
+        var today = factory.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime.Date;
+        var item = Assert.Single(history.GetAll(), row => row.Title == MobileApiContractHost.TimelineSeedTitle);
+        Assert.Equal(today, item.EventDate.Date);
+        Assert.True(item.IsPublished);
+
+        using var client = factory.CreateAnonymousClient(allowAutoRedirect: false);
+        using var response = await client.GetAsync("/api/v1/content/on-this-day");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var payload = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(JsonValueKind.Object, payload.ValueKind);
+        Assert.False(string.IsNullOrWhiteSpace(payload.GetProperty("summary").GetString()));
     }
 
     [Fact]

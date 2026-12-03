@@ -87,6 +87,7 @@ The following pages require confirm-only verification:
 - `mobile.account.appearance` — Appearance (HomeStack/Appearance)
 - `mobile.account.contact` — Contact (HomeStack/Contact)
 - `mobile.account.delete` — Delete account (HomeStack/DeleteAccount)
+- `mobile.account.preferences` — Account and local preferences (HomeStack/Settings/Appearance/DeleteAccount)
 - `mobile.account.profile` — Profile (HomeStack/Profile)
 - `mobile.account.saved` — Library (HomeStack/SavedList)
 - `mobile.account.settings` — Settings (HomeStack/Settings)

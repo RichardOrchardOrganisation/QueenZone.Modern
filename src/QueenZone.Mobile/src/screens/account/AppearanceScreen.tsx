@@ -1,7 +1,7 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { sendJson } from '../../api/client';
+import { updateAccountTheme } from '../../api/account';
 import { ApiError } from '../../api/errors';
 import type { HomeStackParamList } from '../../navigation/types';
 import { radius, space, type, useTheme, type ThemePreference } from '../../theme';
@@ -102,7 +102,7 @@ export function AppearanceScreen(_: Props) {
     setPendingAccountChoice(next);
     setAccountError(null);
     try {
-      await sendJson('/me', { method: 'PATCH', accessToken, body: { themePreference: next } });
+      await updateAccountTheme(accessToken, next);
       if (stillActive()) await refreshProfile();
     } catch (err) {
       if (stillActive()) setAccountError(

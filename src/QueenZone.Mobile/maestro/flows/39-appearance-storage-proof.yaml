@@ -1,0 +1,35 @@
+appId: org.queenzone.mobile
+name: Appearance and widget preferences
+---
+- runFlow: 01-launch.yaml
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: A little Queen on your Home Screen
+          direction: DOWN
+      - takeScreenshot: widget-preference-visible
+      - tapOn: Dismiss widget tip
+      - assertNotVisible: A little Queen on your Home Screen
+      - takeScreenshot: widget-preference-dismissed
+- runFlow: common/home-top.yaml
+- runFlow: open-smoke-auth.yaml
+- tapOn:
+    id: home-profile
+- extendedWaitUntil:
+    visible:
+      id: profile-signed-in
+    timeout: 20000
+- tapOn: Appearance
+- extendedWaitUntil:
+    visible: Saved to your account, so it also applies on the website and your other devices.
+    timeout: 20000
+- tapOn:
+    text: '^Dark$'
+- scrollUntilVisible:
+    element:
+      text: Override the account choice on this phone only. Other devices keep following your account.
+    direction: DOWN
+- takeScreenshot: account-appearance-dark

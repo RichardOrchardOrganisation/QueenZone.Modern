@@ -1,0 +1,36 @@
+appId: org.queenzone.mobile
+name: Account deletion confirmation boundary
+---
+- runFlow: 01-launch.yaml
+- runFlow: common/home-top.yaml
+- runFlow: open-smoke-auth.yaml
+- tapOn:
+    id: home-profile
+- extendedWaitUntil:
+    visible:
+      id: profile-signed-in
+    timeout: 20000
+- tapOn: Account settings
+- extendedWaitUntil:
+    visible: Update the name shown on your posts and contributions.
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: '^Delete my account$'
+    direction: DOWN
+- tapOn:
+    text: '^Delete my account$'
+- extendedWaitUntil:
+    visible: What happens
+    timeout: 20000
+- takeScreenshot: account-deletion-details
+- scrollUntilVisible:
+    element:
+      text: Delete my account now
+    direction: DOWN
+- assertVisible: '.*Account: contract-member@example.test.*'
+# An empty confirmation must leave this synthetic member signed in.
+- tapOn: Delete my account now
+- assertVisible: Delete my account now
+- assertVisible: Type DELETE to confirm
+- takeScreenshot: account-deletion-confirmation-required

@@ -1,11 +1,11 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { dismissWidgetPrompt, isWidgetPromptDismissed } from '../../storage/widgetPrompt';
 import { X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from '../../ui/Button';
 import { fonts, radius, space, type, useTheme } from '../../theme';
 
-export const widgetPromptDismissedKey = 'queenzone.mobile.widgetPromptDismissed';
+export { widgetPromptDismissedKey } from '../../storage/widgetPrompt';
 
 export function HomeWidgetPrompt({ summary }: { summary: string }) {
   const { c } = useTheme();
@@ -14,9 +14,9 @@ export function HomeWidgetPrompt({ summary }: { summary: string }) {
 
   useEffect(() => {
     let active = true;
-    void AsyncStorage.getItem(widgetPromptDismissedKey)
+    void isWidgetPromptDismissed()
       .then((dismissed) => {
-        if (active && dismissed !== 'true') setVisible(true);
+        if (active && !dismissed) setVisible(true);
       })
       .catch(() => {
         if (active) setVisible(true);
@@ -27,7 +27,7 @@ export function HomeWidgetPrompt({ summary }: { summary: string }) {
   const dismiss = () => {
     setVisible(false);
     setShowInstructions(false);
-    void AsyncStorage.setItem(widgetPromptDismissedKey, 'true').catch(() => {
+    void dismissWidgetPrompt().catch(() => {
       // Keep the prompt dismissed for this session if storage is unavailable.
     });
   };

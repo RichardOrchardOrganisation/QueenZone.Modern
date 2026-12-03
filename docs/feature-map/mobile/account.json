@@ -201,6 +201,29 @@
       "selectors": [],
       "signIn": "member",
       "recipe": ".cursor/skills/verify-queenzone-mobile/features/crossword-results.md"
+    },
+    {
+      "id": "mobile.account.preferences",
+      "name": "Account and local preferences",
+      "screen": "HomeStack/Settings/Appearance/DeleteAccount",
+      "entry": "Home widget tip, then Profile to account settings and appearance",
+      "aliases": [],
+      "sources": [
+        "src/QueenZone.Mobile/src/screens/account/DeleteAccountScreen.tsx",
+        "src/QueenZone.Mobile/src/screens/account/AppearanceScreen.tsx",
+        "src/QueenZone.Mobile/src/screens/account/useSettingsForm.ts",
+        "src/QueenZone.Mobile/src/screens/home/HomeWidgetPrompt.tsx"
+      ],
+      "testIds": [],
+      "flows": [
+        "src/QueenZone.Mobile/maestro/flows/18-account-settings-proof.yaml",
+        "src/QueenZone.Mobile/maestro/flows/39-appearance-storage-proof.yaml",
+        "src/QueenZone.Mobile/maestro/flows/40-deletion-boundary-proof.yaml"
+      ],
+      "specs": [],
+      "selectors": [],
+      "signIn": "member",
+      "recipe": ".cursor/skills/verify-queenzone-mobile/features/account-preferences.md"
     }
   ]
 }

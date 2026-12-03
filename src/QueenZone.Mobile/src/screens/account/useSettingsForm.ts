@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import * as ImagePicker from 'expo-image-picker';
 import { getAppConfig } from '../../config/appConfig';
-import { fetchJson, sendJson } from '../../api/client';
+import { fetchAccountProfile, updateAccountProfile, removeAccountAvatar, claimLegacyAccount, unlinkLegacyAccount } from '../../api/account';
 import { ApiError } from '../../api/errors';
 import { uploadMemberAvatar } from '../../api/memberAvatar';
-import { avatarUrl, parseMemberProfile, validateDisplayName, type MessagePrivacy, type MemberProfile } from '../../api/me';
+import { avatarUrl, validateDisplayName, type MessagePrivacy, type MemberProfile } from '../../api/me';
 import { fetchNotificationPreferences, patchNotificationPreferences, type NotificationPreferenceKey, type NotificationPreferences } from '../../api/notificationPreferences';
 import { useSession } from '../../session/SessionContext';
 import { initialLegacySelection, legacyClaimStatus } from './settingsPresentation';
@@ -32,7 +32,7 @@ export function useSettingsForm() {
     setError(null);
     try {
       const [next, nextPreferences] = await Promise.all([
-        fetchJson('/me', { accessToken }).then(parseMemberProfile),
+        fetchAccountProfile(accessToken),
         fetchNotificationPreferences(accessToken),
       ]);
       setProfile(next);
@@ -71,13 +71,7 @@ export function useSettingsForm() {
     setSavingName(true);
     setError(null);
     try {
-      const next = parseMemberProfile(
-        await sendJson('/me', {
-          method: 'PATCH',
-          accessToken,
-          body: { displayName: displayName.trim() },
-        }),
-      );
+      const next = await updateAccountProfile(accessToken, { displayName: displayName.trim() });
       await applyProfile(next, 'Display name updated.');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not update display name.');
@@ -95,13 +89,7 @@ export function useSettingsForm() {
     setSavingPrivacy(true);
     setError(null);
     try {
-      const next = parseMemberProfile(
-        await sendJson('/me', {
-          method: 'PATCH',
-          accessToken,
-          body: { messagePrivacy: nextPrivacy },
-        }),
-      );
+      const next = await updateAccountProfile(accessToken, { messagePrivacy: nextPrivacy });
       await applyProfile(next, 'Messaging privacy updated.');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not update messaging privacy.');
@@ -177,7 +165,7 @@ export function useSettingsForm() {
     setAvatarBusy(true);
     setError(null);
     try {
-      const next = parseMemberProfile(await sendJson('/me/avatar', { method: 'DELETE', accessToken }));
+      const next = await removeAccountAvatar(accessToken);
       await applyProfile(next, 'Avatar removed.');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not remove avatar.');
@@ -195,12 +183,7 @@ export function useSettingsForm() {
     setLegacyBusy(true);
     setError(null);
     try {
-      const next = parseMemberProfile(
-        await sendJson('/me/legacy-link', {
-          accessToken,
-          body: { legacyUserId: selectedLegacyId, adoptDisplayName: adoptLegacyName },
-        }),
-      );
+      const next = await claimLegacyAccount(accessToken, selectedLegacyId, adoptLegacyName);
       await applyProfile(next, legacyClaimStatus(adoptLegacyName));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not claim the legacy account.');
@@ -217,7 +200,7 @@ export function useSettingsForm() {
     setLegacyBusy(true);
     setError(null);
     try {
-      const next = parseMemberProfile(await sendJson('/me/legacy-link', { method: 'DELETE', accessToken }));
+      const next = await unlinkLegacyAccount(accessToken);
       await applyProfile(next, 'Legacy account unlinked.');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not unlink the legacy account.');

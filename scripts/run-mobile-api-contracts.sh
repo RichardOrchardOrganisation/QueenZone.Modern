@@ -82,5 +82,5 @@ fi
 
 (
   cd src/QueenZone.Mobile
-  npm run test:api-contracts
+  node scripts/run-api-contracts.mjs
 )

@@ -35,6 +35,7 @@ public static class MobileApiContractHost
     public const string AttachTopicSubject = "Journey attach topic";
     public const string DiscussionTopicSubject = "QueenZone modernisation begins";
     public const string UnreadSeedBody = "Journey unread seed from Contract Other.";
+    public const string TimelineSeedTitle = "Contract timeline event";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -120,6 +121,16 @@ public static class MobileApiContractHost
         var adminNews = scope.ServiceProvider.GetRequiredService<IAdminNewsRepository>();
         var privateMessages = scope.ServiceProvider.GetRequiredService<IPrivateMessageRepository>();
         var crosswords = scope.ServiceProvider.GetRequiredService<ICrosswordCatalogRepository>();
+
+        // Widget preference proof must not depend on the calendar matching historical sample rows.
+        var history = scope.ServiceProvider.GetRequiredService<SharedQueenHistoryStore>();
+        var today = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime.Date;
+        if (!history.GetAll().Any(item => item.Title == TimelineSeedTitle && item.EventDate.Date == today))
+        {
+            history.Create(new AdminQueenHistoryDraft(
+                TimelineSeedTitle, "A deterministic QueenZone timeline event for mobile proof.", today,
+                QueenHistoryDatePrecision.ExactDate, QueenHistoryEventCategory.SiteHistory, 100, null, true));
+        }
 
         await EnsureMemberAsync(
             members,
