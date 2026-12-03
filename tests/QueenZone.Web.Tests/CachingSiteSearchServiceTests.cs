@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Time.Testing;
 using QueenZone.Data;
 using QueenZone.Web;
@@ -228,6 +229,42 @@ public sealed class CachingSiteSearchServiceTests : IDisposable
         Assert.DoesNotContain(
             services.Where(descriptor => descriptor.ServiceType == typeof(ISiteSearchService)),
             descriptor => descriptor.ImplementationType == typeof(GatedSiteSearchService));
+    }
+
+    [Theory]
+    [InlineData(ServiceLifetime.Singleton)]
+    [InlineData(ServiceLifetime.Scoped)]
+    [InlineData(ServiceLifetime.Transient)]
+    public void AddSiteSearchResultCache_preserves_type_registration_lifetime(ServiceLifetime lifetime)
+    {
+        var services = new ServiceCollection();
+        services.Add(new ServiceDescriptor(typeof(ISiteSearchService), typeof(CountingSiteSearchService), lifetime));
+        services.AddSiteSearchResultCache();
+
+        Assert.Equal(lifetime, Assert.Single(services, item => item.ServiceType == typeof(ISiteSearchService)).Lifetime);
+        Assert.Equal(lifetime, Assert.Single(services, item => item.ServiceType == typeof(CountingSiteSearchService)).Lifetime);
+        using var provider = services.BuildServiceProvider(validateScopes: true);
+        using var scope = provider.CreateScope();
+        var first = scope.ServiceProvider.GetRequiredService<ISiteSearchService>();
+        var second = scope.ServiceProvider.GetRequiredService<ISiteSearchService>();
+        Assert.IsType<CachingSiteSearchService>(first);
+        Assert.Equal(lifetime != ServiceLifetime.Transient, ReferenceEquals(first, second));
+        using var otherScope = provider.CreateScope();
+        var other = otherScope.ServiceProvider.GetRequiredService<ISiteSearchService>();
+        Assert.Equal(lifetime == ServiceLifetime.Singleton, ReferenceEquals(first, other));
+    }
+
+    [Theory]
+    [InlineData(typeof(ISiteSearchService))]
+    [InlineData(typeof(CachingSiteSearchService))]
+    public void AddSiteSearchResultCache_does_not_register_ineligible_inner_types(Type innerType)
+    {
+        var services = new ServiceCollection();
+        services.Add(new ServiceDescriptor(typeof(ISiteSearchService), innerType, ServiceLifetime.Scoped));
+        services.AddSiteSearchResultCache();
+
+        Assert.DoesNotContain(services, item => item.ImplementationType == innerType);
+        Assert.Single(services, item => item.ServiceType == typeof(ISiteSearchService));
     }
 
     [Fact]
