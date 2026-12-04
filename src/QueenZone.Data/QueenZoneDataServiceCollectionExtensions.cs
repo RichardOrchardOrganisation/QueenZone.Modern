@@ -178,6 +178,7 @@ public static class QueenZoneDataServiceCollectionExtensions
         forumWriteRepository.AttachPollRepository(forumPollRepository);
         services.AddSingleton(forumWriteRepository);
         services.AddSingleton<IForumWriteRepository>(forumWriteRepository);
+        services.AddSingleton<IForumHoldRepository>(new InMemoryForumHoldRepository(forumWriteRepository));
         services.AddSingleton<IForumAttachmentRepository>(forumAttachmentRepository);
         services.AddSingleton<IForumPollRepository>(forumPollRepository);
         var homePollStore = new SharedHomePollStore();

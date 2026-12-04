@@ -9,6 +9,7 @@ public enum ForumHoldDecisionStatus
     Success,
     NotFound,
     NotHeld,
+    AlreadyRejected,
 }
 
 public sealed record ForumHoldDecisionResult(

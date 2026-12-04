@@ -27,7 +27,9 @@ public sealed record ForumWriteThread(
     int PostCount,
     bool IsLocked,
     bool HasPoll = false,
-    bool IsHidden = false);
+    bool IsHidden = false,
+    DateTimeOffset? HeldAt = null,
+    DateTimeOffset? RejectedAt = null);
 
 public sealed record ForumThreadCreateResult(int TopicId, int StarterPostId);
 

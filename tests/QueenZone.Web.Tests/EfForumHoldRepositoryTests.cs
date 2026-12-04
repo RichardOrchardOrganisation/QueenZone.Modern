@@ -8,7 +8,7 @@ namespace QueenZone.Web.Tests;
 public sealed class EfForumHoldRepositoryTests : IAsyncDisposable
 {
     private static readonly DateTimeOffset CreatedAt = new(2026, 10, 1, 12, 0, 0, TimeSpan.Zero);
-    private readonly SqliteConnection connection = new("DataSource=:memory:");
+    private readonly SqliteConnection connection = new($"Data Source=holds-{Guid.NewGuid():N};Mode=Memory;Cache=Shared");
     private readonly QueenZoneDbContext dbContext;
     private readonly EfForumWriteRepository repository;
     private readonly IForumHoldRepository holds;
@@ -209,8 +209,8 @@ public sealed class EfForumHoldRepositoryTests : IAsyncDisposable
         Assert.Equal(CreatedAt.UtcDateTime, thread.LastActivityAt);
         Assert.Equal(0, await holds.CountHeldAsync());
         Assert.Empty(await holds.ListHeldAsync(0, 20));
-        Assert.Equal(ForumHoldDecisionStatus.NotHeld, (await holds.ApproveAsync(postId, rejectedAt)).Status);
-        Assert.Equal(ForumHoldDecisionStatus.NotHeld, (await holds.RejectAsync(postId, rejectedAt)).Status);
+        Assert.Equal(ForumHoldDecisionStatus.AlreadyRejected, (await holds.ApproveAsync(postId, rejectedAt)).Status);
+        Assert.Equal(ForumHoldDecisionStatus.AlreadyRejected, (await holds.RejectAsync(postId, rejectedAt)).Status);
         Assert.Equal(ForumHoldDecisionStatus.NotFound, (await holds.RejectAsync(int.MaxValue, rejectedAt)).Status);
         if (!starter)
         {
@@ -243,6 +243,75 @@ public sealed class EfForumHoldRepositoryTests : IAsyncDisposable
         Assert.True(threads.Single(thread => thread.LegacyTopicId == rejected.TopicId).IsHidden);
         Assert.Equal(3, posts.Count(post => post.HeldAt != null));
         Assert.Contains(posts, post => post.LegacyPostId == reply && post.HeldAt != null);
+    }
+
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, true, false)]
+    [InlineData(false, true, true)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, true)]
+    [InlineData(true, false, false)]
+    public async Task Decisions_WithTwoPreloadedContexts_OnlyWinnerChangesCounts(
+        bool firstApproves, bool secondApproves, bool starter)
+    {
+        var created = await CreateThreadAsync(held: starter);
+        var postId = starter ? created.StarterPostId : await CreateReplyAsync(created.TopicId, CreatedAt);
+        await using var other = new QueenZoneDbContext(new DbContextOptionsBuilder<QueenZoneDbContext>()
+            .UseSqlite(connection.ConnectionString).Options);
+        await other.ModernForumPosts.Include(post => post.Thread!).ThenInclude(thread => thread.Category).LoadAsync();
+        await dbContext.ModernForumPosts.Include(post => post.Thread!).ThenInclude(thread => thread.Category).LoadAsync();
+        var second = new EfForumHoldRepository(other);
+        // Use the creation timestamp too: a same-second token cannot provide decide-once semantics.
+        var winner = firstApproves
+            ? await holds.ApproveAsync(postId, CreatedAt)
+            : await holds.RejectAsync(postId, CreatedAt);
+        var loser = secondApproves
+            ? await second.ApproveAsync(postId, CreatedAt)
+            : await second.RejectAsync(postId, CreatedAt);
+
+        Assert.Equal(ForumHoldDecisionStatus.Success, winner.Status);
+        Assert.Equal(firstApproves ? ForumHoldDecisionStatus.NotHeld : ForumHoldDecisionStatus.AlreadyRejected, loser.Status);
+        other.ChangeTracker.Clear();
+        var post = await other.ModernForumPosts.SingleAsync(item => item.LegacyPostId == postId);
+        var thread = await other.ModernForumThreads.SingleAsync();
+        var category = await other.ModernForumCategories.SingleAsync();
+        Assert.Equal(!firstApproves, post.IsHidden);
+        Assert.Equal(firstApproves ? null : (DateTime?)CreatedAt.UtcDateTime, post.RejectedAt);
+        Assert.Equal(firstApproves ? null : (DateTime?)CreatedAt.UtcDateTime, post.HeldAt);
+        Assert.Equal(!starter && firstApproves ? 1 : 0, thread.ReplyCount);
+        Assert.Equal((starter ? 0 : 1) + (firstApproves ? 1 : 0), category.LegacyPostCount);
+        Assert.Equal(starter && !firstApproves, thread.IsHidden);
+        Assert.Equal(starter && !firstApproves ? (DateTime?)CreatedAt.UtcDateTime : null, thread.RejectedAt);
+    }
+
+    [Fact]
+    public async Task HeldReplyInHeldThread_IsNotStarterAndCannotUnhideThread()
+    {
+        var created = await CreateThreadAsync(held: false);
+        var reply = await CreateReplyAsync(created.TopicId, CreatedAt.AddMinutes(1));
+        var thread = await dbContext.ModernForumThreads.SingleAsync();
+        thread.HeldAt = CreatedAt.UtcDateTime;
+        thread.IsHidden = true;
+        await dbContext.SaveChangesAsync();
+
+        Assert.False(Assert.Single(await holds.ListHeldAsync(0, 10)).IsTopicStarter);
+        var result = await holds.ApproveAsync(reply, CreatedAt.AddHours(1));
+        Assert.Equal(ForumHoldDecisionStatus.Success, result.Status);
+        Assert.False(result.IsTopicStarter);
+        await dbContext.Entry(thread).ReloadAsync();
+        Assert.True(thread.IsHidden);
+        Assert.Equal(CreatedAt.UtcDateTime, thread.HeldAt);
+        Assert.Equal(1, thread.ReplyCount);
+    }
+
+    [Fact]
+    public async Task ListHeld_ClampsNegativeSkipAndReturnsEmptyForNonpositiveTake()
+    {
+        var created = await CreateThreadAsync();
+        Assert.Equal(created.StarterPostId, Assert.Single(await holds.ListHeldAsync(-1, 10)).PostId);
+        Assert.Empty(await holds.ListHeldAsync(0, -1));
+        Assert.Empty(await holds.ListHeldAsync(-1, 0));
     }
 
     public async ValueTask DisposeAsync()

@@ -10,11 +10,12 @@ public sealed class EfForumHoldRepository(QueenZoneDbContext dbContext) : IForum
         dbContext.ModernForumPosts.AsNoTracking().Where(post => post.HeldAt != null && post.RejectedAt == null);
 
     public async Task<IReadOnlyList<ForumHeldPost>> ListHeldAsync(int skip, int take, CancellationToken ct = default) =>
-        await HeldPosts.OrderBy(post => post.HeldAt).ThenBy(post => post.Id)
-            .Skip(skip).Take(take)
+        take <= 0 ? [] : await HeldPosts.OrderBy(post => post.HeldAt).ThenBy(post => post.Id)
+            .Skip(Math.Max(0, skip)).Take(take)
             .Select(post => new ForumHeldPost(
                 post.LegacyPostId, post.LegacyThreadTopicId, post.Thread!.Title,
-                post.Thread.HeldAt != null, post.BodyHtml, post.AuthorMemberId,
+                !dbContext.ModernForumPosts.Any(earlier => earlier.ThreadId == post.ThreadId
+                    && earlier.LegacyPostId < post.LegacyPostId), post.BodyHtml, post.AuthorMemberId,
                 post.AuthorDisplayName, LegacyDateTime.ToOffset(post.HeldAt)))
             .ToListAsync(ct);
 
@@ -28,47 +29,71 @@ public sealed class EfForumHoldRepository(QueenZoneDbContext dbContext) : IForum
         int postId, DateTimeOffset rejectedAt, CancellationToken ct = default) =>
         DecideAsync(postId, rejectedAt.UtcDateTime, approve: false, ct);
 
-    private Task<ForumHoldDecisionResult> DecideAsync(int postId, DateTime now, bool approve, CancellationToken ct) =>
-        QueenZoneDbTransactions.ExecuteAsync(dbContext, IsolationLevel.ReadCommitted, async innerCt =>
+    private async Task<ForumHoldDecisionResult> DecideAsync(int postId, DateTime now, bool approve, CancellationToken ct)
+    {
+        try
         {
-            var post = await dbContext.ModernForumPosts.Include(item => item.Thread!)
-                .ThenInclude(thread => thread.Category)
-                .SingleOrDefaultAsync(item => item.LegacyPostId == postId, innerCt);
-            if (post?.Thread is null)
-            {
-                return new ForumHoldDecisionResult(ForumHoldDecisionStatus.NotFound);
-            }
+            return await QueenZoneDbTransactions.ExecuteAsync(dbContext, IsolationLevel.ReadCommitted,
+                innerCt => ClaimAndDecideAsync(postId, now, approve, innerCt), ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return new ForumHoldDecisionResult(ForumHoldDecisionStatus.NotHeld);
+        }
+    }
 
-            if (post.HeldAt is null || post.RejectedAt is not null)
-            {
-                return new ForumHoldDecisionResult(ForumHoldDecisionStatus.NotHeld);
-            }
+    private async Task<ForumHoldDecisionResult> ClaimAndDecideAsync(
+        int postId, DateTime now, bool approve, CancellationToken ct)
+    {
+        var claim = dbContext.ModernForumPosts.Where(post =>
+            post.LegacyPostId == postId && post.HeldAt != null && post.RejectedAt == null);
+        var affected = approve
+            ? await claim.ExecuteUpdateAsync(setters => setters
+                .SetProperty(post => post.IsHidden, false)
+                .SetProperty(post => post.HeldAt, (DateTime?)null)
+                .SetProperty(post => post.UpdatedAt, now), ct)
+            : await claim.ExecuteUpdateAsync(setters => setters
+                .SetProperty(post => post.RejectedAt, now)
+                .SetProperty(post => post.UpdatedAt, now), ct);
+        if (affected != 1)
+        {
+            var existing = await dbContext.ModernForumPosts.AsNoTracking()
+                .SingleOrDefaultAsync(post => post.LegacyPostId == postId, ct);
+            return new ForumHoldDecisionResult(existing is null ? ForumHoldDecisionStatus.NotFound
+                : existing.RejectedAt is not null ? ForumHoldDecisionStatus.AlreadyRejected
+                : ForumHoldDecisionStatus.NotHeld);
+        }
 
-            var starter = post.Thread.HeldAt is not null;
-            if (approve)
-            {
-                await ApprovePostAsync(post, starter, now, innerCt);
-            }
-            else
-            {
-                post.RejectedAt = now;
-                if (starter)
-                {
-                    post.Thread.RejectedAt = now;
-                }
+        var post = await dbContext.ModernForumPosts.Include(item => item.Thread!)
+            .ThenInclude(thread => thread.Category)
+            .SingleAsync(item => item.LegacyPostId == postId, ct);
+        // Set-based claims bypass tracking. Refresh even entities loaded by an earlier caller.
+        await dbContext.Entry(post).ReloadAsync(ct);
+        await dbContext.Entry(post.Thread!).ReloadAsync(ct);
+        if (post.Thread!.Category is { } category)
+        {
+            await dbContext.Entry(category).ReloadAsync(ct);
+        }
 
-                await dbContext.SaveChangesAsync(innerCt);
-            }
+        // Post order is immutable and independent of hold state.
+        var starter = !await dbContext.ModernForumPosts.AnyAsync(earlier =>
+            earlier.ThreadId == post.ThreadId && earlier.LegacyPostId < post.LegacyPostId, ct);
+        if (approve)
+        {
+            await ApprovePostAsync(post, starter, now, ct);
+        }
+        else if (starter)
+        {
+            post.Thread.RejectedAt = now;
+            await dbContext.SaveChangesAsync(ct);
+        }
 
-            return new ForumHoldDecisionResult(ForumHoldDecisionStatus.Success, post.LegacyThreadTopicId, starter);
-        }, ct);
+        return new ForumHoldDecisionResult(ForumHoldDecisionStatus.Success, post.LegacyThreadTopicId, starter);
+    }
 
     private async Task ApprovePostAsync(ModernForumPostEntity post, bool starter, DateTime now, CancellationToken ct)
     {
         var thread = post.Thread!;
-        post.IsHidden = false;
-        post.HeldAt = null;
-        post.UpdatedAt = now;
         if (starter)
         {
             thread.IsHidden = false;
