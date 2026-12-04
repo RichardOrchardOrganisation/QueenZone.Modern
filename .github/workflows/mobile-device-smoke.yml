@@ -119,6 +119,8 @@ jobs:
           node-version: 24
           # Same job: Post Setup Node.js spent 48m uploading ~2.7GB of ~/.npm
           # before Post Setup .NET started (#2620). Local npm cache persists.
+          # Explicit so a future packageManager field cannot re-enable caching.
+          package-manager-cache: false
 
       - name: Setup Java
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -407,19 +409,21 @@ jobs:
           exit 1
 
       # Last main step so leftover daemons cannot pin files for post-steps.
+      # Do not adb kill-server here: this Mac may host an overlapping emulator
+      # session (#2622). Step timeout-minutes bounds the whole cleanup; each
+      # command still uses run-with-timeout.sh because stock macOS has no GNU
+      # timeout and `timeout … || true` would hide a missing binary.
       - name: Stop leftover build daemons
         if: always()
         timeout-minutes: 2
         working-directory: .
         run: |
+          source scripts/run-with-timeout.sh
           if command -v dotnet >/dev/null; then
-            timeout 30 dotnet build-server shutdown || true
+            run_with_timeout 30 dotnet build-server shutdown || true
           fi
           if [ -x src/QueenZone.Mobile/android/gradlew ]; then
-            (cd src/QueenZone.Mobile/android && timeout 30 ./gradlew --stop) || true
-          fi
-          if command -v adb >/dev/null; then
-            timeout 15 adb kill-server || true
+            (cd src/QueenZone.Mobile/android && run_with_timeout 30 ./gradlew --stop) || true
           fi
 
   # Same idle-Mac probe as ci.yml. Sibling Android-on-Mac jobs claim the Mini
@@ -471,19 +475,32 @@ jobs:
 
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        timeout-minutes: 5
         with:
           dotnet-version: 10.0.x
-          cache: true
+          # Hosted macos-26 still caches NuGet. Self-hosted ~/.nuget/packages
+          # is already on disk and must not upload in the post-step (#2622).
+          cache: ${{ runner.environment != 'self-hosted' }}
           cache-dependency-path: |
             **/*.csproj
             .config/dotnet-tools.json
 
       - name: Setup Node.js
+        if: runner.environment != 'self-hosted'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 5
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: src/QueenZone.Mobile/package-lock.json
+
+      - name: Setup Node.js
+        if: runner.environment == 'self-hosted'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 5
+        with:
+          node-version: 24
+          package-manager-cache: false
 
       - name: Install mobile JS
         run: npm ci
@@ -498,6 +515,7 @@ jobs:
           pod --version
 
       - name: Cache CocoaPods
+        if: runner.environment != 'self-hosted'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -1138,6 +1156,7 @@ jobs:
         timeout-minutes: 5
         with:
           node-version: 24
+          package-manager-cache: false
 
       - name: Setup Java
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -1226,14 +1245,12 @@ jobs:
         timeout-minutes: 2
         working-directory: .
         run: |
+          source scripts/run-with-timeout.sh
           if command -v dotnet >/dev/null; then
-            timeout 30 dotnet build-server shutdown || true
+            run_with_timeout 30 dotnet build-server shutdown || true
           fi
           if [ -x src/QueenZone.Mobile/android/gradlew ]; then
-            (cd src/QueenZone.Mobile/android && timeout 30 ./gradlew --stop) || true
-          fi
-          if command -v adb >/dev/null; then
-            timeout 15 adb kill-server || true
+            (cd src/QueenZone.Mobile/android && run_with_timeout 30 ./gradlew --stop) || true
           fi
 
   mobile-ios-journeys:
@@ -1275,19 +1292,32 @@ jobs:
 
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        timeout-minutes: 5
         with:
           dotnet-version: 10.0.x
-          cache: true
+          # Hosted macos-26 still caches NuGet. Self-hosted ~/.nuget/packages
+          # is already on disk and must not upload in the post-step (#2622).
+          cache: ${{ runner.environment != 'self-hosted' }}
           cache-dependency-path: |
             **/*.csproj
             .config/dotnet-tools.json
 
       - name: Setup Node.js
+        if: runner.environment != 'self-hosted'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 5
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: src/QueenZone.Mobile/package-lock.json
+
+      - name: Setup Node.js
+        if: runner.environment == 'self-hosted'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 5
+        with:
+          node-version: 24
+          package-manager-cache: false
 
       - name: Install mobile JS
         run: npm ci
@@ -1302,6 +1332,7 @@ jobs:
           pod --version
 
       - name: Cache CocoaPods
+        if: runner.environment != 'self-hosted'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
