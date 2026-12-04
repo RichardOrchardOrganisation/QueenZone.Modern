@@ -4,12 +4,22 @@ Automated bulk-signup bots register an account and post within seconds, usually 
 This note records the current defenses in `ForumPostWriteService` and `ForumPostRateLimiter`, and
 why they're shaped the way they are.
 
-## 1. Per-member rate limit
+## 1. Tiered member and IP rate limits
 
-`ForumPostRateLimiter` (`src/QueenZone.Web/Forum/ForumPostRateLimiter.cs`) caps every member at
-`MaxPostsPerMinute = 5` over a 1-minute sliding window, checked before a topic/reply write is
-attempted. It fails closed on a data-store error (treats the write as not-allowed rather than
-silently permitting it). This throttles volume; it does nothing about content or account age.
+`Forum:AntiSpam` configures rolling DB-backed limits of 2/minute, 4/10 minutes and
+10/hour for new members, and 5/minute, 30/10 minutes and 120/hour for established members.
+An account is new when younger than 7 days OR it has fewer than 3 approved posts.
+Unknown account age uses established limits; trusted system authors bypass the limiter.
+Hidden posts still count toward rate limits, but not toward approved-post history.
+Probe failures deny the write.
+
+A singleton process-local IP counter allows 10 new-member posts and 30 total posts per
+10 minutes. IPv4-mapped addresses normalize to IPv4; IPv6 addresses share a /64 bucket.
+Unknown IPs skip this check. Member checks run first, and denied IP attempts consume no
+capacity. These counters reset on restart and are not shared between instances.
+
+`NewMember:HoldMode` defaults to `Links`, pending Richard's decision between `Links`
+and `All`. It is config only; the later link-hold PR consumes it.
 
 ## 2. New-account auto-suspend heuristic
 

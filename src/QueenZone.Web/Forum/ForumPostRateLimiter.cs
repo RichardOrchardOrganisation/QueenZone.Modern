@@ -1,53 +1,67 @@
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using QueenZone.Data;
 
 namespace QueenZone.Web;
 
-/// <summary>
-/// Limits forum posts per member. When the DB rate-limit probe fails, requests are
-/// <b>denied</b> (fail-closed) so a database outage cannot become an open spam window.
-/// </summary>
+/// <summary>Checks rolling member windows before atomically checking and recording the IP attempt.</summary>
 public sealed class ForumPostRateLimiter(
     IForumWriteRepository forumWriteRepository,
     IMemoryCache cache,
     TimeProvider timeProvider,
-    ILogger<ForumPostRateLimiter> logger)
+    ILogger<ForumPostRateLimiter> logger,
+    IOptions<ForumAntiSpamOptions> options,
+    ForumPostIpCounter ipCounter)
 {
     public const int MaxPostsPerMinute = 5;
-    private static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
 
-    public async Task<bool> IsAllowedAsync(Guid memberId, CancellationToken cancellationToken = default)
+    public Task<bool> IsAllowedAsync(Guid memberId, CancellationToken cancellationToken = default) =>
+        IsAllowedAsync(memberId, null, ForumClientContext.Unknown, cancellationToken);
+
+    public async Task<bool> IsAllowedAsync(
+        Guid memberId, DateTime? accountCreatedAt, ForumClientContext client, CancellationToken cancellationToken = default)
     {
-        var now = timeProvider.GetUtcNow();
-        var key = $"forum-post-rate:{memberId:N}:{now.ToUnixTimeSeconds() / 60}";
-        if (cache.TryGetValue<int>(key, out var cachedCount) && cachedCount >= MaxPostsPerMinute)
-        {
-            return false;
-        }
-
-        int count;
+        var isNew = false;
         try
         {
-            count = await forumWriteRepository.CountPostsByMemberSinceAsync(memberId, now - Window, cancellationToken);
+            var now = timeProvider.GetUtcNow();
+            var settings = options.Value;
+            isNew = await ForumMemberTier.IsNewAsync(memberId, accountCreatedAt, now, settings.NewMember, forumWriteRepository, cancellationToken);
+            ForumMemberLimits limits = isNew ? settings.NewMember : settings.Established;
+            var key = $"forum-post-rate:{memberId:N}:{isNew}:{now.ToUnixTimeSeconds() / 60}";
+            if (cache.TryGetValue<int>(key, out var cachedCount) && cachedCount >= limits.MaxPostsPerMinute)
+            {
+                return Deny("member_rate", client, isNew);
+            }
+
+            var minute = await forumWriteRepository.CountPostsByMemberSinceAsync(memberId, now.AddMinutes(-1), cancellationToken);
+            var tenMinutes = await forumWriteRepository.CountPostsByMemberSinceAsync(memberId, now.AddMinutes(-10), cancellationToken);
+            var hour = await forumWriteRepository.CountPostsByMemberSinceAsync(memberId, now.AddHours(-1), cancellationToken);
+            if (minute >= limits.MaxPostsPerMinute || tenMinutes >= limits.MaxPostsPer10Minutes || hour >= limits.MaxPostsPerHour)
+            {
+                return Deny("member_rate", client, isNew);
+            }
+
+            if (!ipCounter.TryRecord(client.Ip, isNew, settings))
+            {
+                return Deny("ip_rate", client, isNew);
+            }
+
+            // Cache only this calendar minute's allowed attempts: a subset of the rolling window.
+            cache.Set(key, cachedCount + 1, TimeSpan.FromMinutes(1));
+            return true;
         }
         catch (Exception ex) when (ex is not OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
-            // Fail-closed: do not allow posts when we cannot verify the rate limit.
-            logger.LogWarning(
-                ex,
-                "Forum post rate-limit probe failed for member {MemberId}; denying this post attempt.",
-                memberId);
-            return false;
+            logger.LogWarning(ex, "Forum post rate-limit probe failed for member {MemberId}; denying this post attempt.", memberId);
+            return Deny("member_rate", client, isNew);
         }
+    }
 
-        if (count >= MaxPostsPerMinute)
-        {
-            cache.Set(key, count, Window);
-            return false;
-        }
-
-        cache.Set(key, count + 1, Window);
-        return true;
+    private static bool Deny(string reason, ForumClientContext client, bool isNew)
+    {
+        ForumAntiSpamTelemetry.Denied(reason, client.Route, isNew);
+        return false;
     }
 }

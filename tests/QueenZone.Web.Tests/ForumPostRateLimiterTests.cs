@@ -14,7 +14,9 @@ public sealed class ForumPostRateLimiterTests
             new ThrowingForumWriteRepository(),
             cache,
             TimeProvider.System,
-            NullLogger<ForumPostRateLimiter>.Instance);
+            NullLogger<ForumPostRateLimiter>.Instance,
+            Microsoft.Extensions.Options.Options.Create(new ForumAntiSpamOptions()),
+            new ForumPostIpCounter(TimeProvider.System));
 
         var allowed = await limiter.IsAllowedAsync(Guid.NewGuid());
 
@@ -22,8 +24,25 @@ public sealed class ForumPostRateLimiterTests
         Assert.False(allowed);
     }
 
+    [Fact]
+    public async Task Tier_probe_failure_denies_but_young_and_unknown_accounts_skip_approved_probe()
+    {
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var repository = new ThrowingForumWriteRepository { FailRateProbe = false };
+        var limiter = new ForumPostRateLimiter(repository, cache, TimeProvider.System,
+            NullLogger<ForumPostRateLimiter>.Instance,
+            Microsoft.Extensions.Options.Options.Create(new ForumAntiSpamOptions()),
+            new ForumPostIpCounter(TimeProvider.System));
+
+        Assert.False(await limiter.IsAllowedAsync(Guid.NewGuid(), DateTime.UtcNow.AddDays(-8), ForumClientContext.Unknown));
+        Assert.True(await limiter.IsAllowedAsync(Guid.NewGuid(), DateTime.UtcNow.AddDays(-1), ForumClientContext.Unknown));
+        Assert.True(await limiter.IsAllowedAsync(Guid.NewGuid()));
+    }
+
     private sealed class ThrowingForumWriteRepository : IForumWriteRepository
     {
+        public bool FailRateProbe { get; init; } = true;
+
         public Task<ForumThreadCreateResult> CreateThreadAsync(
             NewForumThread thread,
             CancellationToken cancellationToken = default) =>
@@ -58,7 +77,7 @@ public sealed class ForumPostRateLimiterTests
             Guid memberId,
             DateTimeOffset since,
             CancellationToken cancellationToken = default) =>
-            throw new TimeoutException("Rate-limit probe timed out.");
+            FailRateProbe ? throw new TimeoutException("Rate-limit probe timed out.") : Task.FromResult(0);
 
         public Task<int> CountApprovedPostsByMemberAsync(
             Guid memberId,

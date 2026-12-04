@@ -275,7 +275,7 @@ public static class ForumApiEndpoints
             idempotencyStore,
             async ct =>
             {
-                var outcome = await writeService.CreateTopicAsync(new NewForumTopicRequest(memberId.Value, user.Identity?.Name, id, title, body, files, Poll: null), ct);
+                var outcome = await writeService.CreateTopicAsync(new NewForumTopicRequest(memberId.Value, user.Identity?.Name, id, title, body, files, Poll: null) { Client = new(request.HttpContext.Connection.RemoteIpAddress, ForumWriteRoute.Api) }, ct);
 
                 if (!outcome.Succeeded)
                 {
@@ -328,7 +328,7 @@ public static class ForumApiEndpoints
                     id,
                     body,
                     files,
-                    ct);
+                    new(request.HttpContext.Connection.RemoteIpAddress, ForumWriteRoute.Api), ct);
 
                 if (!outcome.Succeeded)
                 {
@@ -347,6 +347,7 @@ public static class ForumApiEndpoints
     }
 
     internal static async Task<IResult> UpdatePostAsync(
+        HttpContext httpContext,
         ClaimsPrincipal user,
         [AsParameters] ForumPostRouteIds route,
         ForumPostUpdateRequestDto request,
@@ -365,7 +366,7 @@ public static class ForumApiEndpoints
 
         var result = await editService.EditAsync(
             id, postId, new ForumPostEditActor(memberId.Value, false),
-            request.Body, request.UpdatedAt, cancellationToken);
+            request.Body, request.UpdatedAt, cancellationToken, new(httpContext.Connection.RemoteIpAddress, ForumWriteRoute.Api));
 
         return result.Status switch
         {

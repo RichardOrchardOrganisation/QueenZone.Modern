@@ -507,6 +507,17 @@ public static partial class WebHostVariants
         ]),
         HostServiceProfile.None);
 
+    // The shared Testing host raises IP caps because all TestServer clients use loopback.
+    public static readonly WebHostVariant TestingForumIpLimit1 = new(
+        nameof(TestingForumIpLimit1),
+        "Testing",
+        ImmutableSortedDictionary.CreateRange(
+        [
+            KeyValuePair.Create<string, string?>("Forum:AntiSpam:NewMember:MaxPostsPerIp10Minutes", "1"),
+            KeyValuePair.Create<string, string?>("Forum:AntiSpam:Established:MaxPostsPerIp10Minutes", "1"),
+        ]),
+        HostServiceProfile.None);
+
     public static readonly WebHostVariant TestingPrivateMessageRateLimit1 = new(
         nameof(TestingPrivateMessageRateLimit1),
         "Testing",
