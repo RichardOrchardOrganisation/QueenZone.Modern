@@ -103,19 +103,22 @@ jobs:
 
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        timeout-minutes: 5
         with:
           dotnet-version: 10.0.x
-          cache: true
-          cache-dependency-path: |
-            **/*.csproj
-            .config/dotnet-tools.json
+          # Persistent self-hosted ~/.nuget/packages is already on disk.
+          # GitHub cache save of that folder (~2.5GB) hung Post Setup .NET
+          # until the 90m job timeout (run 47258592885, #2620). Step timeout
+          # does not apply to the action post-step.
+          cache: false
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 5
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: src/QueenZone.Mobile/package-lock.json
+          # Same job: Post Setup Node.js spent 48m uploading ~2.7GB of ~/.npm
+          # before Post Setup .NET started (#2620). Local npm cache persists.
 
       - name: Setup Java
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -402,6 +405,22 @@ jobs:
             echo "::error::Android smoke failed on a selector or assertion miss."
           fi
           exit 1
+
+      # Last main step so leftover daemons cannot pin files for post-steps.
+      - name: Stop leftover build daemons
+        if: always()
+        timeout-minutes: 2
+        working-directory: .
+        run: |
+          if command -v dotnet >/dev/null; then
+            timeout 30 dotnet build-server shutdown || true
+          fi
+          if [ -x src/QueenZone.Mobile/android/gradlew ]; then
+            (cd src/QueenZone.Mobile/android && timeout 30 ./gradlew --stop) || true
+          fi
+          if command -v adb >/dev/null; then
+            timeout 15 adb kill-server || true
+          fi
 
   # Same idle-Mac probe as ci.yml. Sibling Android-on-Mac jobs claim the Mini
   # so iOS goes to hosted macos-26 instead of queueing behind the emulator.
@@ -1107,19 +1126,18 @@ jobs:
 
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        timeout-minutes: 5
         with:
           dotnet-version: 10.0.x
-          cache: true
-          cache-dependency-path: |
-            **/*.csproj
-            .config/dotnet-tools.json
+          # Same self-hosted Mac as Android smoke (#2620): do not upload
+          # ~/.nuget/packages through the setup-dotnet post-step.
+          cache: false
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 5
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: src/QueenZone.Mobile/package-lock.json
 
       - name: Setup Java
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -1202,6 +1220,21 @@ jobs:
             src/QueenZone.Mobile/maestro-results/
           if-no-files-found: error
           retention-days: 7
+
+      - name: Stop leftover build daemons
+        if: always()
+        timeout-minutes: 2
+        working-directory: .
+        run: |
+          if command -v dotnet >/dev/null; then
+            timeout 30 dotnet build-server shutdown || true
+          fi
+          if [ -x src/QueenZone.Mobile/android/gradlew ]; then
+            (cd src/QueenZone.Mobile/android && timeout 30 ./gradlew --stop) || true
+          fi
+          if command -v adb >/dev/null; then
+            timeout 15 adb kill-server || true
+          fi
 
   mobile-ios-journeys:
     name: Mobile iOS extended device suite

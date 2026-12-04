@@ -69,6 +69,33 @@ test('Android Mac isolation stays on the dedicated AVD and port', () => {
   assert.match(androidJourneys, /runs-on: ubuntu-latest/);
 });
 
+test('self-hosted Android jobs skip GitHub dependency caches and bound leftover-daemon cleanup', () => {
+  for (const [name, block] of [
+    ['mobile-android-smoke', androidSmoke],
+    ['mobile-android-release', androidRelease],
+  ]) {
+    const setupDotnet = block.slice(block.indexOf('- name: Setup .NET'), block.indexOf('- name: Setup Node.js'));
+    const setupNode = block.slice(block.indexOf('- name: Setup Node.js'), block.indexOf('- name: Setup Java'));
+    assert.match(setupDotnet, /cache: false/, `${name} must disable setup-dotnet cache`);
+    assert.match(setupDotnet, /timeout-minutes: 5/, `${name} Setup .NET must have a step timeout`);
+    assert.doesNotMatch(setupDotnet, /cache: true/, `${name} must not enable setup-dotnet cache`);
+    assert.doesNotMatch(setupNode, /cache: npm/, `${name} must not enable setup-node cache`);
+    assert.match(setupNode, /timeout-minutes: 5/, `${name} Setup Node.js must have a step timeout`);
+    const cleanupStart = block.indexOf('- name: Stop leftover build daemons');
+    assert.notEqual(cleanupStart, -1, `${name} must stop leftover daemons before post-steps`);
+    const cleanup = block.slice(cleanupStart);
+    assert.match(cleanup, /if: always\(\)/);
+    assert.match(cleanup, /timeout-minutes: 2/);
+    assert.match(cleanup, /dotnet build-server shutdown/);
+    assert.match(cleanup, /\.\/gradlew --stop/);
+    assert.match(cleanup, /adb kill-server/);
+  }
+
+  assert.match(androidJourneys, /cache: true/);
+  assert.match(androidJourneys, /cache: npm/);
+  assert.doesNotMatch(androidJourneys, /Stop leftover build daemons/);
+});
+
 test('both iOS jobs are self-hosted safe for Xcode, simulators, and caches', () => {
   for (const block of [iosSmoke, iosJourneys]) {
     assert.match(block, /scripts\/select-ios-ci-xcode\.sh/);
