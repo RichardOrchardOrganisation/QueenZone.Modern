@@ -2,8 +2,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
-using QueenZone.Data.Migrations;
 using QueenZone.Data;
+using QueenZone.Data.Migrations;
 
 namespace QueenZone.Web.Tests;
 
