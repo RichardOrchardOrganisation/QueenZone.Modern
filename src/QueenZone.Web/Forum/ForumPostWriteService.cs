@@ -27,6 +27,8 @@ public sealed record NewForumTopicRequest(
     IReadOnlyList<IFormFile>? Attachments,
     NewForumPoll? Poll)
 {
+    public ForumClientContext Client { get; init; } = ForumClientContext.Unknown;
+
     public bool TrustedSystemAuthor { get; init; }
 }
 
@@ -190,7 +192,7 @@ public sealed class ForumPostWriteService(
             return ForumWriteOutcome.Validation(sanitizedBody, fieldErrors);
         }
 
-        if (!trustedSystemAuthor && !await rateLimiter.IsAllowedAsync(memberId, cancellationToken))
+        if (!trustedSystemAuthor && !await rateLimiter.IsAllowedAsync(memberId, author.AccountCreatedAt, request.Client, cancellationToken))
         {
             return ForumWriteOutcome.Fail(ForumWriteStatus.RateLimited, sanitizedBody);
         }
@@ -251,6 +253,7 @@ public sealed class ForumPostWriteService(
         int topicId,
         string? body,
         IReadOnlyList<IFormFile>? attachments,
+        ForumClientContext? client = null,
         CancellationToken cancellationToken = default)
     {
         var publicTopic = await forumRepository.GetTopicPostsPageAsync(topicId, 1, 1, cancellationToken);
@@ -294,7 +297,7 @@ public sealed class ForumPostWriteService(
             return ForumWriteOutcome.Validation(sanitizedBody, fieldErrors);
         }
 
-        if (!await rateLimiter.IsAllowedAsync(memberId, cancellationToken))
+        if (!await rateLimiter.IsAllowedAsync(memberId, author.AccountCreatedAt, client ?? ForumClientContext.Unknown, cancellationToken))
         {
             return ForumWriteOutcome.Fail(ForumWriteStatus.RateLimited, sanitizedBody);
         }

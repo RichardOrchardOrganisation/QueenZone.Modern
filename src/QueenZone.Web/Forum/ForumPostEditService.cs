@@ -25,8 +25,11 @@ public sealed class ForumPostEditService(
         ForumPostEditActor actor,
         string? body,
         DateTimeOffset? expectedUpdatedAt,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        ForumClientContext? client = null)
     {
+        // PR 4 consumes client context for edit anti-spam checks.
+        _ = client;
         var sanitizedBody = ugcHtml.Sanitize(body ?? string.Empty);
         if (string.IsNullOrWhiteSpace(sanitizedBody))
         {

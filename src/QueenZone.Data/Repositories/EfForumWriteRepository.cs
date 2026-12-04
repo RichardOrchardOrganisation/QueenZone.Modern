@@ -345,7 +345,7 @@ public sealed class EfForumWriteRepository(QueenZoneDbContext dbContext) : IForu
         return await dbContext.ModernForumPosts
             .AsNoTracking()
             .CountAsync(
-                post => post.AuthorMemberId == memberId && post.PostedAt >= sinceUtc && !post.IsHidden,
+                post => post.AuthorMemberId == memberId && post.PostedAt >= sinceUtc,
                 cancellationToken);
     }
 

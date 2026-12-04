@@ -72,7 +72,7 @@ public sealed class NewThreadModel(
             return Page();
         }
 
-        var outcome = await forumPostWrite.CreateTopicAsync(new NewForumTopicRequest(memberId.Value, User.Identity?.Name, category.Id, Subject, Body, Attachments, newPoll), cancellationToken);
+        var outcome = await forumPostWrite.CreateTopicAsync(new NewForumTopicRequest(memberId.Value, User.Identity?.Name, category.Id, Subject, Body, Attachments, newPoll) { Client = new(HttpContext.Connection.RemoteIpAddress, ForumWriteRoute.Web) }, cancellationToken);
 
         return MapOutcome(outcome);
     }

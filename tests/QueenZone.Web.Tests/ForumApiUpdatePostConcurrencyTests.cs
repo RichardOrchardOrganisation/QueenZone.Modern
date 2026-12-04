@@ -46,6 +46,7 @@ public sealed class ForumApiUpdatePostConcurrencyTests(QueenZoneWebApplicationFa
         })
         {
             var result = await ForumApiEndpoints.UpdatePostAsync(
+                new DefaultHttpContext(),
                 user,
                 new ForumPostRouteIds(existing.TopicId, existing.PostId),
                 new ForumPostUpdateRequestDto { Body = status == ForumPostUpdateStatus.ValidationFailed ? " " : "Updated body text." },
@@ -56,6 +57,7 @@ public sealed class ForumApiUpdatePostConcurrencyTests(QueenZoneWebApplicationFa
         }
 
         var anonymous = await ForumApiEndpoints.UpdatePostAsync(
+            new DefaultHttpContext(),
             new ClaimsPrincipal(),
             new ForumPostRouteIds(3, 10),
             new ForumPostUpdateRequestDto { Body = "Updated body text." },

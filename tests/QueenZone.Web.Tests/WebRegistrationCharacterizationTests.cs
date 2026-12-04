@@ -106,6 +106,7 @@ public sealed class WebRegistrationCharacterizationTests
             typeof(IValidateOptions<SitemapOptions>),
             typeof(IValidateOptions<MemberAuthenticationOptions>),
             typeof(IValidateOptions<ForumDataOptions>),
+            typeof(IValidateOptions<ForumAntiSpamOptions>),
             typeof(IValidateOptions<ForumOptions>),
             typeof(IValidateOptions<NewsForumOptions>),
             typeof(IValidateOptions<PublicQueryCacheOptions>),

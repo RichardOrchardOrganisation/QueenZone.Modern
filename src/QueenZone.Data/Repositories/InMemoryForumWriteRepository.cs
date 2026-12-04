@@ -246,7 +246,7 @@ public sealed class InMemoryForumWriteRepository : IForumWriteRepository
         lock (sync)
         {
             return Task.FromResult(posts.Count(post =>
-                post.MemberId == memberId && post.CreatedAt >= since && !post.IsHidden));
+                post.MemberId == memberId && post.CreatedAt >= since));
         }
     }
 

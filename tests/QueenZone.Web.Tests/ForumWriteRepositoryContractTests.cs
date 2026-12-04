@@ -262,7 +262,7 @@ public abstract class ForumWriteRepositoryContractTests
     }
 
     [Fact]
-    public async Task CountSince_IncludesBoundaryAndOnlyMembersVisiblePosts()
+    public async Task CountSince_IncludesBoundaryAndHiddenMemberPosts()
     {
         var alice = await SeedMemberAsync("Alice");
         var bob = await SeedMemberAsync("Bob");
@@ -273,7 +273,7 @@ public abstract class ForumWriteRepositoryContractTests
         Assert.Equal(2, await Repository.CountPostsByMemberSinceAsync(alice.Id, Start));
         Assert.Equal(1, await Repository.CountPostsByMemberSinceAsync(bob.Id, Start));
         await Repository.HideAuthorForumContentAsync(alice.Id, alice.DisplayName);
-        Assert.Equal(0, await Repository.CountPostsByMemberSinceAsync(alice.Id, Start));
+        Assert.Equal(2, await Repository.CountPostsByMemberSinceAsync(alice.Id, Start));
         Assert.Equal(1, await Repository.CountPostsByMemberSinceAsync(bob.Id, Start));
         await Repository.UnhideAuthorForumContentAsync(alice.Id, alice.DisplayName);
         Assert.Equal(2, await Repository.CountPostsByMemberSinceAsync(alice.Id, Start));

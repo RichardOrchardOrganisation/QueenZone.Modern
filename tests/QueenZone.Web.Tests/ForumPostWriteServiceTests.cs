@@ -197,7 +197,8 @@ public sealed class ForumPostWriteServiceTests : IClassFixture<QueenZoneWebAppli
     public async Task CreateTopic_trustedSystemAuthor_bypasses_rate_limit()
     {
         using var scope = factory.Services.CreateScope();
-        var memberId = await CreateMemberAsync(scope, DateTime.UtcNow.AddDays(-1));
+        var memberId = await CreateMemberAsync(scope, DateTime.UtcNow.AddDays(-30));
+        await ForumEstablishedMemberFixture.SeedPostsAsync(scope.ServiceProvider, memberId);
         var service = scope.ServiceProvider.GetRequiredService<ForumPostWriteService>();
         for (var i = 0; i < ForumPostRateLimiter.MaxPostsPerMinute; i++)
         {

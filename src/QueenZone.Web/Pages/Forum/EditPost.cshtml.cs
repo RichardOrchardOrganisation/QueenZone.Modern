@@ -81,7 +81,7 @@ public sealed class EditPostModel(
 
         var result = await editService.EditAsync(
             TopicId, postId, new ForumPostEditActor(access.MemberId ?? Guid.Empty, access.IsAdmin),
-            Body, ExpectedUpdatedAt, cancellationToken);
+            Body, ExpectedUpdatedAt, cancellationToken, new(HttpContext.Connection.RemoteIpAddress, ForumWriteRoute.Web));
         Body = result.SanitizedBody;
         if (result.Status is not ForumPostUpdateStatus.NotFound and not ForumPostUpdateStatus.Success)
         {
