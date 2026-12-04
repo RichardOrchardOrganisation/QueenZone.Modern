@@ -13,6 +13,33 @@ function job(source, name) {
   return next === -1 ? source.slice(start) : source.slice(start, start + 3 + next);
 }
 
+function step(block, name, { after } = {}) {
+  const marker = `- name: ${name}`;
+  const origin = after == null ? 0 : block.indexOf(after);
+  assert.ok(origin !== -1, `search origin missing for step ${name}`);
+  const from = after == null ? 0 : origin + after.length;
+  const start = block.indexOf(marker, from);
+  assert.ok(start !== -1, `missing step ${name}`);
+  const headerEnd = start + marker.length;
+  const next = block.slice(headerEnd).search(/\n      - name: /);
+  return next === -1 ? block.slice(start) : block.slice(start, headerEnd + next);
+}
+
+function assertSplitNodeSetup(block, name) {
+  const nodeSteps = [...block.matchAll(/- name: Setup Node\.js/g)];
+  assert.equal(nodeSteps.length, 2, `${name} must split Setup Node.js into hosted and self-hosted steps`);
+  const hostedNode = step(block, 'Setup Node.js');
+  const selfHostedNode = step(block, 'Setup Node.js', { after: hostedNode });
+  assert.match(hostedNode, /timeout-minutes: 5/, `${name} hosted Setup Node.js must have a step timeout`);
+  assert.match(hostedNode, /if: runner\.environment != 'self-hosted'/, `${name} hosted Setup Node.js must use its own if:`);
+  assert.match(hostedNode, /cache: npm/, `${name} hosted Setup Node.js must keep npm cache`);
+  assert.doesNotMatch(hostedNode, /package-manager-cache:/, `${name} hosted Setup Node.js must not set package-manager-cache`);
+  assert.match(selfHostedNode, /timeout-minutes: 5/, `${name} self-hosted Setup Node.js must have a step timeout`);
+  assert.match(selfHostedNode, /if: runner\.environment == 'self-hosted'/, `${name} self-hosted Setup Node.js must use its own if:`);
+  assert.match(selfHostedNode, /package-manager-cache: false/, `${name} self-hosted Setup Node.js must disable npm cache`);
+  assert.doesNotMatch(selfHostedNode, /cache: npm/, `${name} self-hosted Setup Node.js must not enable npm cache`);
+}
+
 const iosSmoke = job(smoke, 'mobile-ios-smoke');
 const iosJourneys = job(smoke, 'mobile-ios-journeys');
 const androidSmoke = job(smoke, 'mobile-android-smoke');
@@ -87,7 +114,7 @@ test('self-hosted Android jobs skip GitHub dependency caches and bound leftover-
     const cleanup = block.slice(cleanupStart);
     assert.match(cleanup, /if: always\(\)/);
     assert.match(cleanup, /timeout-minutes: 2/);
-    assert.match(cleanup, /scripts\/run-with-timeout\.sh/);
+    assert.match(cleanup, /source scripts\/run-with-timeout\.sh/);
     assert.match(cleanup, /run_with_timeout 30 dotnet build-server shutdown/);
     assert.match(cleanup, /run_with_timeout 30 \.\/gradlew --stop/);
     assert.doesNotMatch(cleanup, /^\s+timeout /m);
@@ -105,23 +132,54 @@ test('self-hosted iOS smoke and journeys skip GitHub npm, NuGet and CocoaPods ca
     ['mobile-ios-smoke', iosSmoke],
     ['mobile-ios-journeys', iosJourneys],
   ]) {
-    const setupDotnet = block.slice(block.indexOf('- name: Setup .NET'), block.indexOf('- name: Setup Node.js'));
-    const setupNode = block.slice(block.indexOf('- name: Setup Node.js'), block.indexOf('- name: Install mobile JS'));
-    const cocoapods = block.slice(block.indexOf('- name: Cache CocoaPods'), block.indexOf('- name: Build Testing web host'));
+    const setupDotnet = step(block, 'Setup .NET');
+    const cocoapods = step(block, 'Cache CocoaPods');
     assert.match(setupDotnet, /timeout-minutes: 5/, `${name} Setup .NET must have a step timeout`);
     assert.ok(
       setupDotnet.includes("cache: ${{ runner.environment != 'self-hosted' }}"),
       `${name} must cache NuGet only on hosted runners`,
     );
-    assert.match(setupNode, /timeout-minutes: 5/, `${name} Setup Node.js must have a step timeout`);
-    assert.match(setupNode, /if: runner\.environment != 'self-hosted'/);
-    assert.match(setupNode, /if: runner\.environment == 'self-hosted'/);
-    assert.match(setupNode, /cache: npm/, `${name} hosted Setup Node.js must keep npm cache`);
-    assert.match(setupNode, /package-manager-cache: false/, `${name} self-hosted Setup Node.js must disable npm cache`);
+    assertSplitNodeSetup(block, name);
     assert.match(cocoapods, /if: runner\.environment != 'self-hosted'/, `${name} must skip CocoaPods GitHub cache on the Mac`);
   }
 
   assert.doesNotMatch(androidJourneys, /if: runner\.environment != 'self-hosted'/);
+});
+
+test('ci.yml mobile-ios skips GitHub npm and CocoaPods caches on self-hosted runners', () => {
+  const ciIos = job(ci, 'mobile-ios');
+  assertSplitNodeSetup(ciIos, 'mobile-ios');
+  const cocoapods = step(ciIos, 'Cache CocoaPods');
+  assert.match(cocoapods, /if: runner\.environment != 'self-hosted'/, 'ci.yml mobile-ios must skip CocoaPods GitHub cache on the Mac');
+});
+
+test('split Node setup assertions fail when cache inputs or if: lines are swapped', () => {
+  const swappedInputs = `
+      - name: Setup Node.js
+        if: runner.environment != 'self-hosted'
+        timeout-minutes: 5
+        with:
+          package-manager-cache: false
+      - name: Setup Node.js
+        if: runner.environment == 'self-hosted'
+        timeout-minutes: 5
+        with:
+          cache: npm
+`;
+  const swappedIfs = `
+      - name: Setup Node.js
+        if: runner.environment == 'self-hosted'
+        timeout-minutes: 5
+        with:
+          cache: npm
+      - name: Setup Node.js
+        if: runner.environment != 'self-hosted'
+        timeout-minutes: 5
+        with:
+          package-manager-cache: false
+`;
+  assert.throws(() => assertSplitNodeSetup(swappedInputs, 'swapped-inputs'));
+  assert.throws(() => assertSplitNodeSetup(swappedIfs, 'swapped-ifs'));
 });
 
 test('both iOS jobs are self-hosted safe for Xcode, simulators, and caches', () => {
