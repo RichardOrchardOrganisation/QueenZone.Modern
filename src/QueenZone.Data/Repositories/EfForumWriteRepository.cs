@@ -53,13 +53,19 @@ public sealed class EfForumWriteRepository(QueenZoneDbContext dbContext) : IForu
                 dbContext.ForumPolls.Add(poll);
             }
 
-            category.LegacyPostCount += 1;
-            category.LastActivityAt = now;
-            category.UpdatedAt = now;
+            if (!thread.Held)
+            {
+                category.LegacyPostCount += 1;
+                category.LastActivityAt = now;
+                category.UpdatedAt = now;
+            }
 
             await dbContext.SaveChangesAsync(innerCt);
 
-            await new EfForumReadStatsWriter(dbContext).ApplyCreateThreadStatsAsync(forumThread, now, innerCt);
+            if (!thread.Held)
+            {
+                await new EfForumReadStatsWriter(dbContext).ApplyCreateThreadStatsAsync(forumThread, now, innerCt);
+            }
             return new ForumThreadCreateResult(topicId, postId);
         },
             cancellationToken);
@@ -85,6 +91,8 @@ public sealed class EfForumWriteRepository(QueenZoneDbContext dbContext) : IForu
             StarterAttachCount = 0,
             ImportedAt = now,
             UpdatedAt = now,
+            IsHidden = thread.Held,
+            HeldAt = thread.Held ? now : null,
         };
     }
 
@@ -107,6 +115,8 @@ public sealed class EfForumWriteRepository(QueenZoneDbContext dbContext) : IForu
             EditCount = 0,
             ImportedAt = now,
             UpdatedAt = now,
+            IsHidden = thread.Held,
+            HeldAt = thread.Held ? now : null,
         };
     }
 
@@ -144,20 +154,28 @@ public sealed class EfForumWriteRepository(QueenZoneDbContext dbContext) : IForu
                 EditCount = 0,
                 ImportedAt = now,
                 UpdatedAt = now,
+                IsHidden = post.Held,
+                HeldAt = post.Held ? now : null,
             });
 
-            thread.ReplyCount += 1;
-            thread.LastActivityAt = now;
-            thread.UpdatedAt = now;
-            if (thread.Category is not null)
+            if (!post.Held)
             {
-                thread.Category.LegacyPostCount += 1;
-                thread.Category.LastActivityAt = now;
-                thread.Category.UpdatedAt = now;
+                thread.ReplyCount += 1;
+                thread.LastActivityAt = now;
+                thread.UpdatedAt = now;
+                if (thread.Category is not null)
+                {
+                    thread.Category.LegacyPostCount += 1;
+                    thread.Category.LastActivityAt = now;
+                    thread.Category.UpdatedAt = now;
+                }
             }
 
             await dbContext.SaveChangesAsync(innerCt);
-            await new EfForumReadStatsWriter(dbContext).ApplyCreatePostStatsAsync(thread.Id, thread.LegacyTopicId, now, innerCt);
+            if (!post.Held)
+            {
+                await new EfForumReadStatsWriter(dbContext).ApplyCreatePostStatsAsync(thread.Id, thread.LegacyTopicId, now, innerCt);
+            }
             return postId;
         },
             cancellationToken);
@@ -392,11 +410,11 @@ public sealed class EfForumWriteRepository(QueenZoneDbContext dbContext) : IForu
         var name = displayName.Trim();
 
         await StartedAuthorThreads(memberId, name)
-            .Where(thread => thread.IsHidden)
+            .Where(thread => thread.IsHidden && thread.HeldAt == null)
             .ExecuteUpdateAsync(setters => setters.SetProperty(thread => thread.IsHidden, false), cancellationToken);
 
         await AuthorPosts(memberId, name)
-            .Where(post => post.IsHidden)
+            .Where(post => post.IsHidden && post.HeldAt == null)
             .ExecuteUpdateAsync(setters => setters.SetProperty(post => post.IsHidden, false), cancellationToken);
     }
 

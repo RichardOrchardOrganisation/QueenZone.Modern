@@ -67,6 +67,8 @@ public static class ModernForumSqlServerSchema
             LegacyDiscography tinyint NOT NULL,
             StartedByUserValidated bit NULL,
             IsHidden bit NOT NULL CONSTRAINT DF_ModernForumThread_IsHidden DEFAULT (0),
+            HeldAt datetime2(0) NULL,
+            RejectedAt datetime2(0) NULL,
             StarterAttachment varchar(120) NULL,
             StarterFileSize varchar(12) NULL,
             StarterAttachCount int NOT NULL,
@@ -101,6 +103,8 @@ public static class ModernForumSqlServerSchema
             FileSize varchar(12) NULL,
             AttachCount int NOT NULL,
             IsHidden bit NOT NULL CONSTRAINT DF_ModernForumPost_IsHidden DEFAULT (0),
+            HeldAt datetime2(0) NULL,
+            RejectedAt datetime2(0) NULL,
             ImportedAt datetime2(0) NOT NULL CONSTRAINT DF_ModernForumPost_ImportedAt DEFAULT (sysutcdatetime()),
             UpdatedAt datetime2(0) NOT NULL CONSTRAINT DF_ModernForumPost_UpdatedAt DEFAULT (sysutcdatetime()),
             CONSTRAINT UQ_ModernForumPost_LegacyPostId UNIQUE (LegacyPostId),
@@ -213,6 +217,11 @@ public static class ModernForumSqlServerSchema
         CREATE INDEX IX_ModernForumThread_Sitemap
         ON dbo.ModernForumThread (LegacyTopicId ASC)
         INCLUDE (Title, LastActivityAt);
+        """,
+        """
+        CREATE INDEX IX_ModernForumPost_Held
+        ON dbo.ModernForumPost (HeldAt)
+        WHERE HeldAt IS NOT NULL AND RejectedAt IS NULL;
         """,
         """
         CREATE INDEX IX_ModernForumPost_Thread_Posted

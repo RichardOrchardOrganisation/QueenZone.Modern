@@ -163,6 +163,52 @@ public sealed class EfForumWriteReadStatsSqlServerTests : IAsyncLifetime
         Assert.Equal(0, await fresh.ModernForumCategories.Select(category => category.LegacyPostCount).SingleAsync());
     }
 
+    [Fact]
+    public async Task Held_content_only_updates_read_stats_once_approved_and_unhide_skips_holds()
+    {
+        await SeedWritableCategoryAsync();
+        await database.SeedCategoryStatsAsync(1, 10, 0, 0);
+        await database.SeedArchiveStatsAsync(0, 0);
+        await database.InstallSequencesAsync();
+        var holds = new EfForumHoldRepository(dbContext);
+
+        var created = await repository.CreateThreadAsync(NewThread("Held starter") with { Held = true });
+        await repository.UnhideAuthorForumContentAsync(AuthorId, "Freddie");
+        dbContext.ChangeTracker.Clear();
+        Assert.True((await dbContext.ModernForumThreads.SingleAsync()).IsHidden);
+        Assert.True((await dbContext.ModernForumPosts.SingleAsync()).IsHidden);
+        Assert.Equal(0, await ScalarIntAsync("SELECT COUNT(*) FROM dbo.ModernForumThreadReadStats"));
+        Assert.Equal((0, 0), await CategoryStatsAsync(1));
+        Assert.Equal((0, 0), await ArchiveStatsAsync());
+
+        var approvedAt = CreatedAt.AddHours(1);
+        Assert.Equal(ForumHoldDecisionStatus.Success,
+            (await holds.ApproveAsync(created.StarterPostId, approvedAt)).Status);
+        Assert.Equal(ForumHoldDecisionStatus.NotHeld,
+            (await holds.ApproveAsync(created.StarterPostId, approvedAt)).Status);
+        Assert.Equal(1, await ScalarIntAsync("SELECT PostCount FROM dbo.ModernForumThreadReadStats"));
+        Assert.Equal((1, 1), await CategoryStatsAsync(1));
+        Assert.Equal((1, 1), await ArchiveStatsAsync());
+
+        var reply = await repository.CreatePostAsync(new NewForumPost(
+            created.TopicId, AuthorId, "Freddie", "Held reply", CreatedAt.AddHours(2), Held: true));
+        await repository.UnhideAuthorForumContentAsync(AuthorId, "Freddie");
+        dbContext.ChangeTracker.Clear();
+        Assert.True((await dbContext.ModernForumPosts.SingleAsync(post => post.LegacyPostId == reply)).IsHidden);
+        Assert.Equal(1, await ScalarIntAsync("SELECT PostCount FROM dbo.ModernForumThreadReadStats"));
+        Assert.Equal((1, 1), await CategoryStatsAsync(1));
+
+        Assert.Equal(ForumHoldDecisionStatus.Success,
+            (await holds.ApproveAsync(reply, CreatedAt.AddHours(3))).Status);
+        Assert.Equal(ForumHoldDecisionStatus.NotHeld,
+            (await holds.ApproveAsync(reply, CreatedAt.AddHours(3))).Status);
+        Assert.Equal(2, await ScalarIntAsync("SELECT PostCount FROM dbo.ModernForumThreadReadStats"));
+        Assert.Equal(CreatedAt.AddHours(3).UtcDateTime,
+            await ScalarDateAsync("SELECT UpdatedAt FROM dbo.ModernForumThreadReadStats"));
+        Assert.Equal((1, 1), await CategoryStatsAsync(1));
+        Assert.Equal((1, 1), await ArchiveStatsAsync());
+    }
+
     private Task SeedWritableCategoryAsync() =>
         database.SeedCategoryAsync(1, 10, "General", sortOrder: 1);
 

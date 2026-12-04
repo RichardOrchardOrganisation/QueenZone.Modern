@@ -39,6 +39,12 @@ public sealed class ModernForumThreadEntity
     /// </summary>
     public bool IsHidden { get; set; }
 
+    /// <summary>UTC time the content was held for moderation.</summary>
+    public DateTime? HeldAt { get; set; }
+
+    /// <summary>UTC time the held content was rejected.</summary>
+    public DateTime? RejectedAt { get; set; }
+
     public string? StarterAttachment { get; set; }
 
     public string? StarterFileSize { get; set; }

@@ -7,14 +7,16 @@ public sealed record NewForumThread(
     string Subject,
     string Body,
     DateTimeOffset CreatedAt,
-    NewForumPoll? Poll = null);
+    NewForumPoll? Poll = null,
+    bool Held = false);
 
 public sealed record NewForumPost(
     int TopicId,
     Guid AuthorMemberId,
     string AuthorDisplayName,
     string Body,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    bool Held = false);
 
 public sealed record ForumWriteThread(
     int TopicId,
