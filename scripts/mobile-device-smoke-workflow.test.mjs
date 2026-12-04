@@ -80,20 +80,48 @@ test('self-hosted Android jobs skip GitHub dependency caches and bound leftover-
     assert.match(setupDotnet, /timeout-minutes: 5/, `${name} Setup .NET must have a step timeout`);
     assert.doesNotMatch(setupDotnet, /cache: true/, `${name} must not enable setup-dotnet cache`);
     assert.doesNotMatch(setupNode, /cache: npm/, `${name} must not enable setup-node cache`);
+    assert.match(setupNode, /package-manager-cache: false/, `${name} must disable setup-node package-manager cache`);
     assert.match(setupNode, /timeout-minutes: 5/, `${name} Setup Node.js must have a step timeout`);
     const cleanupStart = block.indexOf('- name: Stop leftover build daemons');
     assert.notEqual(cleanupStart, -1, `${name} must stop leftover daemons before post-steps`);
     const cleanup = block.slice(cleanupStart);
     assert.match(cleanup, /if: always\(\)/);
     assert.match(cleanup, /timeout-minutes: 2/);
-    assert.match(cleanup, /dotnet build-server shutdown/);
-    assert.match(cleanup, /\.\/gradlew --stop/);
-    assert.match(cleanup, /adb kill-server/);
+    assert.match(cleanup, /scripts\/run-with-timeout\.sh/);
+    assert.match(cleanup, /run_with_timeout 30 dotnet build-server shutdown/);
+    assert.match(cleanup, /run_with_timeout 30 \.\/gradlew --stop/);
+    assert.doesNotMatch(cleanup, /^\s+timeout /m);
+    assert.doesNotMatch(cleanup, /adb kill-server/);
   }
 
   assert.match(androidJourneys, /cache: true/);
   assert.match(androidJourneys, /cache: npm/);
   assert.doesNotMatch(androidJourneys, /Stop leftover build daemons/);
+  assert.doesNotMatch(androidJourneys, /package-manager-cache: false/);
+});
+
+test('self-hosted iOS smoke and journeys skip GitHub npm, NuGet and CocoaPods caches', () => {
+  for (const [name, block] of [
+    ['mobile-ios-smoke', iosSmoke],
+    ['mobile-ios-journeys', iosJourneys],
+  ]) {
+    const setupDotnet = block.slice(block.indexOf('- name: Setup .NET'), block.indexOf('- name: Setup Node.js'));
+    const setupNode = block.slice(block.indexOf('- name: Setup Node.js'), block.indexOf('- name: Install mobile JS'));
+    const cocoapods = block.slice(block.indexOf('- name: Cache CocoaPods'), block.indexOf('- name: Build Testing web host'));
+    assert.match(setupDotnet, /timeout-minutes: 5/, `${name} Setup .NET must have a step timeout`);
+    assert.ok(
+      setupDotnet.includes("cache: ${{ runner.environment != 'self-hosted' }}"),
+      `${name} must cache NuGet only on hosted runners`,
+    );
+    assert.match(setupNode, /timeout-minutes: 5/, `${name} Setup Node.js must have a step timeout`);
+    assert.match(setupNode, /if: runner\.environment != 'self-hosted'/);
+    assert.match(setupNode, /if: runner\.environment == 'self-hosted'/);
+    assert.match(setupNode, /cache: npm/, `${name} hosted Setup Node.js must keep npm cache`);
+    assert.match(setupNode, /package-manager-cache: false/, `${name} self-hosted Setup Node.js must disable npm cache`);
+    assert.match(cocoapods, /if: runner\.environment != 'self-hosted'/, `${name} must skip CocoaPods GitHub cache on the Mac`);
+  }
+
+  assert.doesNotMatch(androidJourneys, /if: runner\.environment != 'self-hosted'/);
 });
 
 test('both iOS jobs are self-hosted safe for Xcode, simulators, and caches', () => {
