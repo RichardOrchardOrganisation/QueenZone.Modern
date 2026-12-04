@@ -413,6 +413,11 @@ jobs:
       # session (#2622). Step timeout-minutes bounds the whole cleanup; each
       # command still uses run-with-timeout.sh because stock macOS has no GNU
       # timeout and `timeout … || true` would hide a missing binary.
+      # ./gradlew --stop and `dotnet build-server shutdown` are account-wide on
+      # this shared Mac (#2624). A per-job GRADLE_USER_HOME / DOTNET_CLI_HOME
+      # would throw away the persistent local caches this runner exists for.
+      # Stopping a sibling's idle daemon is lower risk than adb kill-server:
+      # Gradle and the .NET build server restart on the next compile.
       - name: Stop leftover build daemons
         if: always()
         timeout-minutes: 2
@@ -1240,6 +1245,10 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      # Account-wide on this shared Mac (#2624): a per-job GRADLE_USER_HOME /
+      # DOTNET_CLI_HOME would throw away the persistent local caches this
+      # runner exists for. Stopping a sibling's idle daemon is lower risk than
+      # adb kill-server; both tools restart on the next compile.
       - name: Stop leftover build daemons
         if: always()
         timeout-minutes: 2
