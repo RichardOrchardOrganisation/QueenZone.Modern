@@ -83,6 +83,11 @@ internal static class QueenZoneWebOptionsExtensions
             .ValidateOnStart();
         services.AddSingleton<IValidateOptions<ForumDataOptions>, ForumDataOptionsValidator>();
 
+        services.AddOptions<ForumAntiSpamOptions>()
+            .Bind(configuration.GetSection(ForumAntiSpamOptions.SectionName))
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<ForumAntiSpamOptions>, ForumAntiSpamOptionsValidator>();
+
         services.AddOptions<ForumOptions>()
             .Bind(configuration.GetSection(ForumOptions.SectionName))
             .ValidateOnStart();

@@ -19,7 +19,7 @@ public interface IForumWriteRepository
 
     Task<ForumWriteThread?> GetThreadAsync(int topicId, CancellationToken cancellationToken = default);
 
-    /// <summary>Counts visible member posts, excluding imported legacy posts with null AuthorMemberId.</summary>
+    /// <summary>Counts member posts including hidden posts, excluding imported legacy posts with null AuthorMemberId.</summary>
     Task<int> CountPostsByMemberSinceAsync(Guid memberId, DateTimeOffset since, CancellationToken cancellationToken = default);
 
     /// <summary>Counts visible member posts, excluding imported legacy posts with null AuthorMemberId.</summary>

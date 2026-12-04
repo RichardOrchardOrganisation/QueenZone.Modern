@@ -315,6 +315,8 @@ public sealed class ForumApiWriteTests :
     public async Task Writes_return_too_many_requests_after_shared_rate_limit()
     {
         var memberId = Guid.NewGuid();
+        using var scope = factory.Services.CreateScope();
+        await ForumEstablishedMemberFixture.SeedAsync(scope.ServiceProvider, memberId);
         using var client = CreateBearerClient(memberId);
 
         HttpResponseMessage? response = null;

@@ -1,0 +1,120 @@
+using Microsoft.Extensions.Configuration;
+
+namespace QueenZone.Web.Tests;
+
+public sealed class ForumAntiSpamOptionsTests
+{
+    [Fact]
+    public void Defaults_are_valid()
+    {
+        Assert.True(new ForumAntiSpamOptionsValidator().Validate(null, new ForumAntiSpamOptions()).Succeeded);
+    }
+
+    [Theory]
+    [InlineData("NewMember", "MaxPostsPerMinute", 0)]
+    [InlineData("NewMember", "MaxPostsPer10Minutes", 0)]
+    [InlineData("NewMember", "MaxPostsPerHour", 0)]
+    [InlineData("NewMember", "MaxPostsPerIp10Minutes", 0)]
+    [InlineData("Established", "MaxPostsPerMinute", 0)]
+    [InlineData("Established", "MaxPostsPer10Minutes", 0)]
+    [InlineData("Established", "MaxPostsPerHour", 0)]
+    [InlineData("Established", "MaxPostsPerIp10Minutes", 0)]
+    [InlineData("NewMember", "MaxPostsPerMinute", 10001)]
+    [InlineData("NewMember", "MaxPostsPer10Minutes", 10001)]
+    [InlineData("NewMember", "MaxPostsPerHour", 10001)]
+    [InlineData("NewMember", "MaxPostsPerIp10Minutes", 10001)]
+    [InlineData("Established", "MaxPostsPerMinute", 10001)]
+    [InlineData("Established", "MaxPostsPer10Minutes", 10001)]
+    [InlineData("Established", "MaxPostsPerHour", 10001)]
+    [InlineData("Established", "MaxPostsPerIp10Minutes", 10001)]
+    [InlineData("NewMember", "AccountAgeDays", 0)]
+    [InlineData("NewMember", "AccountAgeDays", 366)]
+    [InlineData("NewMember", "MinApprovedPosts", -1)]
+    [InlineData("NewMember", "MinApprovedPosts", 1001)]
+    [InlineData("NewMember", "HoldMode", 99)]
+    public void Invalid_values_are_rejected_with_config_path(string tier, string property, int value)
+    {
+        var key = $"{ForumAntiSpamOptions.SectionName}:{tier}:{property}";
+        var config = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { [key] = value.ToString(System.Globalization.CultureInfo.InvariantCulture) }).Build();
+        var options = config.GetSection(ForumAntiSpamOptions.SectionName).Get<ForumAntiSpamOptions>()!;
+        var result = new ForumAntiSpamOptionsValidator().Validate(null, options);
+        Assert.True(result.Failed);
+        Assert.Contains(key, string.Join(" ", result.Failures));
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void Descending_windows_are_rejected(bool newMember, bool minute)
+    {
+        var options = new ForumAntiSpamOptions();
+        ForumMemberLimits limits = newMember ? options.NewMember : options.Established;
+        if (minute)
+        {
+            limits.MaxPostsPerMinute = limits.MaxPostsPer10Minutes + 1;
+        }
+        else
+        {
+            limits.MaxPostsPer10Minutes = limits.MaxPostsPerHour + 1;
+        }
+
+        Assert.True(new ForumAntiSpamOptionsValidator().Validate(null, options).Failed);
+    }
+
+    [Theory]
+    [InlineData("Links", ForumHoldMode.Links)]
+    [InlineData("All", ForumHoldMode.All)]
+    [InlineData("Off", ForumHoldMode.Off)]
+    public void Hold_mode_binds_strings(string value, ForumHoldMode expected)
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["Forum:AntiSpam:NewMember:HoldMode"] = value }).Build();
+        var options = config.GetSection(ForumAntiSpamOptions.SectionName).Get<ForumAntiSpamOptions>()!;
+        Assert.Equal(expected, options.NewMember.HoldMode);
+        Assert.True(new ForumAntiSpamOptionsValidator().Validate(null, options).Succeeded);
+    }
+
+    [Fact]
+    public void Invalid_hold_string_fails_binding()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["Forum:AntiSpam:NewMember:HoldMode"] = "Invalid" }).Build();
+        Assert.Throws<InvalidOperationException>(() =>
+            config.GetSection(ForumAntiSpamOptions.SectionName).Get<ForumAntiSpamOptions>());
+    }
+
+    [Fact]
+    public void Appsettings_binds_exact_defaults()
+    {
+        var config = new ConfigurationBuilder()
+            .AddJsonFile(RepoPaths.Combine("src", "QueenZone.Web", "appsettings.json"))
+            .Build();
+        var options = config.GetSection(ForumAntiSpamOptions.SectionName).Get<ForumAntiSpamOptions>()!;
+        Assert.Equal(7, options.NewMember.AccountAgeDays);
+        Assert.Equal(3, options.NewMember.MinApprovedPosts);
+        Assert.Equal(2, options.NewMember.MaxPostsPerMinute);
+        Assert.Equal(4, options.NewMember.MaxPostsPer10Minutes);
+        Assert.Equal(10, options.NewMember.MaxPostsPerHour);
+        Assert.Equal(10, options.NewMember.MaxPostsPerIp10Minutes);
+        Assert.Equal(ForumHoldMode.Links, options.NewMember.HoldMode);
+        Assert.Equal(5, options.Established.MaxPostsPerMinute);
+        Assert.Equal(30, options.Established.MaxPostsPer10Minutes);
+        Assert.Equal(120, options.Established.MaxPostsPerHour);
+        Assert.Equal(30, options.Established.MaxPostsPerIp10Minutes);
+        Assert.True(new ForumAntiSpamOptionsValidator().Validate(null, options).Succeeded);
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(365, 1000)]
+    public void Age_and_history_boundaries_are_valid(int age, int history)
+    {
+        var options = new ForumAntiSpamOptions();
+        options.NewMember.AccountAgeDays = age;
+        options.NewMember.MinApprovedPosts = history;
+        Assert.True(new ForumAntiSpamOptionsValidator().Validate(null, options).Succeeded);
+    }
+}

@@ -79,7 +79,7 @@ public sealed class TopicModel : ForumTopicPageModel
             topicId,
             Body,
             Attachments,
-            cancellationToken);
+            new(HttpContext.Connection.RemoteIpAddress, ForumWriteRoute.Web), cancellationToken);
 
         return await MapOutcomeAsync(outcome, topicId, slug, cancellationToken);
     }

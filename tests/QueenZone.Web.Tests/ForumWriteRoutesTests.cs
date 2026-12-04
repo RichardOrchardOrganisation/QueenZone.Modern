@@ -259,6 +259,8 @@ public sealed class ForumWriteRoutesTests :
     public async Task ExistingTopicPost_ReturnsTooManyRequestsAfterRateLimit()
     {
         var memberId = Guid.NewGuid();
+        using var scope = factory.Services.CreateScope();
+        await ForumEstablishedMemberFixture.SeedAsync(scope.ServiceProvider, memberId);
         var client = CreateMemberClient(factory, memberId);
 
         HttpResponseMessage? response = null;
