@@ -1,8 +1,8 @@
 using System.Net;
 using Microsoft.AspNetCore.Hosting.Server;
-using Microsoft.AspNetCore.Hosting.Server.Features;
-using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -11,25 +11,25 @@ namespace QueenZone.Web.Tests;
 
 public sealed class StartupWarmupHostedServiceTests
 {
-    [Theory]
-    [InlineData("http://[::]:8080", "http://127.0.0.1:8080/")]
-    [InlineData("http://+:8080", "http://127.0.0.1:8080/")]
-    [InlineData("http://*:5000", "http://127.0.0.1:5000/")]
-    [InlineData("http://0.0.0.0:80", "http://127.0.0.1/")]
-    [InlineData("http://localhost:5100", "http://localhost:5100/")]
-    public void ResolveLoopbackAddress_maps_wildcard_hosts_to_loopback(string address, string expected) =>
-        Assert.Equal(new Uri(expected), StartupWarmupHostedService.ResolveLoopbackAddress([address]));
+    [Fact]
+    public void Hosted_service_constructor_has_no_http_or_server_dependencies()
+    {
+        var parameterTypes = typeof(StartupWarmupHostedService)
+            .GetConstructors()
+            .SelectMany(constructor => constructor.GetParameters())
+            .Select(parameter => parameter.ParameterType)
+            .ToHashSet();
+
+        Assert.DoesNotContain(typeof(HttpMessageHandler), parameterTypes);
+        Assert.DoesNotContain(typeof(HttpClient), parameterTypes);
+        Assert.DoesNotContain(typeof(IHttpClientFactory), parameterTypes);
+        Assert.DoesNotContain(typeof(IServer), parameterTypes);
+        Assert.DoesNotContain(typeof(IOptions<SiteOptions>), parameterTypes);
+    }
 
     [Fact]
-    public void ResolveLoopbackAddress_skips_https_unbound_ports_and_garbage()
-    {
-        Assert.Null(StartupWarmupHostedService.ResolveLoopbackAddress([]));
-        Assert.Null(StartupWarmupHostedService.ResolveLoopbackAddress(
-            ["https://localhost:5001", "http://127.0.0.1:0", "not a url"]));
-        Assert.Equal(
-            new Uri("http://127.0.0.1:8080/"),
-            StartupWarmupHostedService.ResolveLoopbackAddress(["https://localhost:5001", "http://*:8080"]));
-    }
+    public void PrimingBudgetSeconds_defaults_to_20() =>
+        Assert.Equal(20, new StartupWarmupOptions().PrimingBudgetSeconds);
 
     [Theory]
     [InlineData("Production", true, true)]
@@ -42,7 +42,7 @@ public sealed class StartupWarmupHostedServiceTests
         bool expectScheduled)
     {
         var lifetime = new FakeLifetime();
-        var service = CreateService(lifetime, environmentName, enabled, new RecordingHandler());
+        var service = CreateService(lifetime, environmentName, enabled);
 
         await service.StartAsync(CancellationToken.None);
         lifetime.Start();
@@ -52,47 +52,99 @@ public sealed class StartupWarmupHostedServiceTests
     }
 
     [Fact]
-    public async Task RunAsync_primes_caches_then_renders_each_path_as_the_public_host_over_loopback()
+    public async Task StartAsync_returns_before_priming_completes()
     {
-        var handler = new RecordingHandler();
-        var service = CreateService(new FakeLifetime(), "Production", true, handler, paths: ["/", "/news"]);
-
-        await service.RunAsync(CancellationToken.None);
-
-        Assert.Equal(1, service.CacheWarms);
-        Assert.Equal(["/", "/news"], handler.Requests.Select(request => request.RequestUri!.AbsolutePath));
-        Assert.All(handler.Requests, request =>
+        var primingStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releasePriming = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var lifetime = new FakeLifetime();
+        var service = CreateService(lifetime, "Production", true);
+        service.OnPrime = async cancellationToken =>
         {
-            Assert.Equal("127.0.0.1", request.RequestUri!.Host);
-            Assert.Equal(8080, request.RequestUri.Port);
-            Assert.Equal("www.example.test", request.Headers.Host);
-            Assert.Equal("https", Assert.Single(request.Headers.GetValues("X-Forwarded-Proto")));
-        });
+            primingStarted.TrySetResult();
+            await releasePriming.Task.WaitAsync(cancellationToken);
+        };
+
+        var start = service.StartAsync(CancellationToken.None);
+        await start.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.True(start.IsCompletedSuccessfully);
+        Assert.False(primingStarted.Task.IsCompleted);
+
+        lifetime.Start();
+        await primingStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.False(releasePriming.Task.IsCompleted);
+
+        releasePriming.SetResult();
+        await service.StopAsync(CancellationToken.None);
     }
 
     [Fact]
-    public async Task RunAsync_keeps_going_when_a_page_fails_or_the_cache_warm_throws()
-    {
-        var handler = new RecordingHandler { FailPath = "/forum" };
-        var service = CreateService(
-            new FakeLifetime(), "Production", true, handler, paths: ["/", "/forum", "/news"]);
-        service.ThrowOnCacheWarm = true;
-
-        await service.RunAsync(CancellationToken.None);
-
-        Assert.Equal(["/", "/forum", "/news"], handler.Requests.Select(request => request.RequestUri!.AbsolutePath));
-    }
-
-    [Fact]
-    public async Task RunAsync_skips_page_renders_when_the_server_has_no_loopback_address()
+    public async Task RunAsync_primes_caches_without_http_requests()
     {
         var handler = new RecordingHandler();
-        var service = CreateService(new FakeLifetime(), "Production", true, handler, addresses: []);
+        var service = CreateService(new FakeLifetime(), "Production", true);
 
         await service.RunAsync(CancellationToken.None);
 
         Assert.Equal(1, service.CacheWarms);
         Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task RunAsync_primes_cache_steps_serially()
+    {
+        var gate = new ConcurrentEntryGate();
+        using var fixture = new PublicQueryCacheFixture
+        {
+            News = new BarrierNewsRepository(gate),
+            Articles = new BarrierArticlesRepository(gate),
+            Forum = new BarrierForumRepository(gate),
+            History = new BarrierQueenHistoryRepository(gate),
+            Photo = new BarrierPhotoRepository(gate),
+        };
+        var cache = fixture.Build();
+        await using var provider = new ServiceCollection()
+            .AddSingleton(cache)
+            .AddSingleton(TimeProvider.System)
+            .AddLogging()
+            .AddScoped<PublicWarmupService>()
+            .BuildServiceProvider();
+
+        var service = new StartupWarmupHostedService(
+            new FakeLifetime(),
+            new FakeEnvironment("Production"),
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            Options.Create(new StartupWarmupOptions { Enabled = true, PrimingBudgetSeconds = 20 }),
+            NullLogger<StartupWarmupHostedService>.Instance);
+
+        await service.RunAsync(CancellationToken.None);
+
+        Assert.Equal(1, gate.MaxInFlight);
+        Assert.Equal(PublicWarmupService.StepCount, gate.Entered);
+    }
+
+    [Fact]
+    public async Task RunAsync_cancels_remaining_priming_when_the_budget_elapses()
+    {
+        var service = CreateService(
+            new FakeLifetime(), "Production", true, primingBudgetSeconds: 1);
+        service.StepCount = 8;
+        service.StepDelay = TimeSpan.FromMilliseconds(400);
+
+        await service.RunAsync(CancellationToken.None);
+
+        Assert.InRange(service.StepsStarted, 1, 7);
+        Assert.True(service.SawCancellation);
+    }
+
+    [Fact]
+    public async Task RunAsync_swallows_cache_warm_failures()
+    {
+        var service = CreateService(new FakeLifetime(), "Production", true);
+        service.ThrowOnCacheWarm = true;
+
+        await service.RunAsync(CancellationToken.None);
+
+        Assert.Equal(1, service.CacheWarms);
     }
 
     [Fact]
@@ -102,7 +154,7 @@ public sealed class StartupWarmupHostedServiceTests
         using var loggerFactory = LoggerFactory.Create(builder => builder.AddProvider(provider));
         var logger = loggerFactory.CreateLogger<StartupWarmupHostedService>();
         var service = CreateService(
-            new FakeLifetime(), "Production", true, new RecordingHandler(), logger: logger);
+            new FakeLifetime(), "Production", true, logger: logger);
 
         await service.RunAsync(CancellationToken.None);
 
@@ -111,40 +163,38 @@ public sealed class StartupWarmupHostedServiceTests
         Assert.Equal(LogLevel.Information, summary.Level);
         Assert.Contains(summary.State, pair => pair.Key == "TotalMs");
         Assert.Contains(summary.State, pair => pair.Key == "CachesMs");
-        Assert.Contains(summary.State, pair => pair.Key == "Pages" && Equals(pair.Value, 1));
+        Assert.DoesNotContain(summary.State, pair => pair.Key == "Pages");
         var startedAfter = Assert.Single(summary.State, pair => pair.Key == "StartedAfterMs");
         Assert.True(Convert.ToInt64(startedAfter.Value) > 0);
-        Assert.Contains(provider.Entries, entry => entry.Message.StartsWith("Startup warmup rendered /", StringComparison.Ordinal));
+        Assert.DoesNotContain(provider.Entries, entry => entry.Message.Contains("rendered", StringComparison.Ordinal));
     }
 
     [Fact]
     public async Task RunAsync_stops_quietly_when_shutdown_is_requested()
     {
-        var handler = new RecordingHandler();
-        var service = CreateService(new FakeLifetime(), "Production", true, handler);
+        var service = CreateService(new FakeLifetime(), "Production", true);
         using var cancelled = new CancellationTokenSource();
         await cancelled.CancelAsync();
 
         await service.RunAsync(cancelled.Token);
 
-        Assert.Empty(handler.Requests);
+        Assert.Equal(0, service.CacheWarms);
     }
 
     private static TestableWarmup CreateService(
         FakeLifetime lifetime,
         string environmentName,
         bool enabled,
-        RecordingHandler handler,
-        string[]? paths = null,
-        string[]? addresses = null,
+        int primingBudgetSeconds = 20,
         ILogger<StartupWarmupHostedService>? logger = null) =>
         new(
             lifetime,
             new FakeEnvironment(environmentName),
-            new FakeServer(addresses ?? ["http://[::]:8080"]),
-            Options.Create(new StartupWarmupOptions { Enabled = enabled, Paths = paths ?? ["/"] }),
-            Options.Create(new SiteOptions { PublicBaseUrl = "https://www.example.test" }),
-            handler,
+            Options.Create(new StartupWarmupOptions
+            {
+                Enabled = enabled,
+                PrimingBudgetSeconds = primingBudgetSeconds,
+            }),
             logger ?? NullLogger<StartupWarmupHostedService>.Instance);
 
     private sealed class CapturingLoggerProvider : ILoggerProvider
@@ -183,31 +233,60 @@ public sealed class StartupWarmupHostedServiceTests
     private sealed class TestableWarmup(
         FakeLifetime lifetime,
         IHostEnvironment environment,
-        IServer server,
         IOptions<StartupWarmupOptions> options,
-        IOptions<SiteOptions> siteOptions,
-        HttpMessageHandler handler,
         ILogger<StartupWarmupHostedService> logger)
         : StartupWarmupHostedService(
             lifetime,
             environment,
-            server,
             null!,
             options,
-            siteOptions,
-            logger,
-            handler)
+            logger)
     {
         public int CacheWarms { get; private set; }
 
+        public int StepsStarted { get; private set; }
+
+        public int StepCount { get; set; } = 1;
+
+        public TimeSpan StepDelay { get; set; } = TimeSpan.Zero;
+
+        public bool SawCancellation { get; private set; }
+
         public bool ThrowOnCacheWarm { get; set; }
 
-        protected override Task PrimeCachesAsync(CancellationToken cancellationToken)
+        public Func<CancellationToken, Task>? OnPrime { get; set; }
+
+        protected override async Task PrimeCachesAsync(CancellationToken cancellationToken)
         {
-            CacheWarms++;
-            return ThrowOnCacheWarm
-                ? Task.FromException(new InvalidOperationException("cache warm failed"))
-                : Task.CompletedTask;
+            try
+            {
+                CacheWarms++;
+                if (ThrowOnCacheWarm)
+                {
+                    throw new InvalidOperationException("cache warm failed");
+                }
+
+                if (OnPrime is { } onPrime)
+                {
+                    await onPrime(cancellationToken);
+                    return;
+                }
+
+                for (var step = 0; step < StepCount; step++)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    StepsStarted++;
+                    if (StepDelay > TimeSpan.Zero)
+                    {
+                        await Task.Delay(StepDelay, cancellationToken);
+                    }
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                SawCancellation = true;
+                throw;
+            }
         }
     }
 
@@ -215,16 +294,12 @@ public sealed class StartupWarmupHostedServiceTests
     {
         public List<HttpRequestMessage> Requests { get; } = [];
 
-        public string? FailPath { get; init; }
-
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
             CancellationToken cancellationToken)
         {
             Requests.Add(request);
-            return request.RequestUri!.AbsolutePath == FailPath
-                ? Task.FromException<HttpResponseMessage>(new HttpRequestException("boom"))
-                : Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("ok") });
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("ok") });
         }
     }
 
@@ -255,37 +330,5 @@ public sealed class StartupWarmupHostedServiceTests
 
         public Microsoft.Extensions.FileProviders.IFileProvider ContentRootFileProvider { get; set; } =
             new Microsoft.Extensions.FileProviders.NullFileProvider();
-    }
-
-    private sealed class FakeServer : IServer
-    {
-        public FakeServer(IEnumerable<string> addresses)
-        {
-            var feature = new ServerAddressesFeature();
-            foreach (var address in addresses)
-            {
-                feature.Addresses.Add(address);
-            }
-
-            Features.Set<IServerAddressesFeature>(feature);
-        }
-
-        public IFeatureCollection Features { get; } = new FeatureCollection();
-
-        public Task StartAsync<TContext>(IHttpApplication<TContext> application, CancellationToken cancellationToken)
-            where TContext : notnull => Task.CompletedTask;
-
-        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public void Dispose()
-        {
-        }
-
-        private sealed class ServerAddressesFeature : IServerAddressesFeature
-        {
-            public ICollection<string> Addresses { get; } = new List<string>();
-
-            public bool PreferHostingUrls { get; set; }
-        }
     }
 }

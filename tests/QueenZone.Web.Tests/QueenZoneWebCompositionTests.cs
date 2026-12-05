@@ -51,6 +51,10 @@ public sealed class QueenZoneWebCompositionTests
             Assert.NotNull(scope.ServiceProvider.GetRequiredService<CoreSitemapService>());
             Assert.NotNull(scope.ServiceProvider.GetRequiredService<PublicQueryCacheService>());
             Assert.NotNull(scope.ServiceProvider.GetRequiredService<PublicWarmupService>());
+            Assert.Equal(
+                20,
+                provider.GetRequiredService<IOptions<StartupWarmupOptions>>().Value.PrimingBudgetSeconds);
+            Assert.True(provider.GetRequiredService<IOptions<StartupWarmupOptions>>().Value.Enabled);
             Assert.NotNull(scope.ServiceProvider.GetRequiredService<MemberAuthenticationService>());
             Assert.NotNull(scope.ServiceProvider.GetRequiredService<ILinksRepository>());
             Assert.NotNull(scope.ServiceProvider.GetRequiredService<IHelpRequestRepository>());

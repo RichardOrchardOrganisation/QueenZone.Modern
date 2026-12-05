@@ -342,9 +342,9 @@ public sealed class PublicQueryCacheCoordinationTests
     }
 
     [Fact]
-    public async Task PublicWarmupService_primes_cache_steps_concurrently()
+    public async Task PublicWarmupService_primes_cache_steps_serially()
     {
-        var gate = new ConcurrentEntryGate(PublicWarmupService.StepCount);
+        var gate = new ConcurrentEntryGate();
         using var fixture = new PublicQueryCacheFixture
         {
             News = new BarrierNewsRepository(gate),
@@ -363,7 +363,36 @@ public sealed class PublicQueryCacheCoordinationTests
 
         await warmup.WarmPublicCachesAsync();
 
+        Assert.Equal(1, gate.MaxInFlight);
         Assert.Equal(PublicWarmupService.StepCount, gate.Entered);
+    }
+
+    [Fact]
+    public async Task PublicWarmupService_stops_remaining_steps_when_cancelled()
+    {
+        var newsRepository = new CancellationBlockingNewsRepository();
+        var articlesRepository = new CacheCountingArticlesRepository();
+        using var fixture = new PublicQueryCacheFixture
+        {
+            News = newsRepository,
+            Articles = articlesRepository,
+        };
+        var cache = fixture.Build();
+        await using var provider = CreateWarmupProvider(cache);
+        var warmup = new PublicWarmupService(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            TimeProvider.System,
+            NullLogger<PublicWarmupService>.Instance,
+            TimeSpan.FromSeconds(2));
+        using var cancelled = new CancellationTokenSource();
+        var priming = warmup.WarmPublicCachesAsync(cancelled.Token);
+
+        await newsRepository.WaitUntilEnteredAsync();
+        await cancelled.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => priming);
+        Assert.Equal(0, articlesRepository.PublishedCountCallCount);
+        Assert.Equal(0, articlesRepository.LatestCallCount);
     }
 
     [Fact]

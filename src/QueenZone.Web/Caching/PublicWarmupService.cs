@@ -1,16 +1,31 @@
 namespace QueenZone.Web;
 
 /// <summary>
-/// Primes process-local public query caches for <c>/warmup</c>.
-/// Each step runs in its own DI scope so EF repositories do not share a
-/// <c>QueenZoneDbContext</c> under <see cref="Task.WhenAll"/> (same pattern as
-/// <see cref="AdminDashboardService"/>; issues #322 / #335).
+/// Primes process-local public query caches for <c>/warmup</c> and Production startup.
+/// Steps run one after another on a single B1 vCPU (#2629). Each step keeps its own DI
+/// scope and 8s timeout so a cancelled EF <c>QueenZoneDbContext</c> is not reused
+/// (issues #322 / #335).
 /// </summary>
 public sealed class PublicWarmupService
 {
     internal static readonly TimeSpan DefaultStepTimeout = TimeSpan.FromSeconds(8);
 
-    internal const int StepCount = 10;
+    private static readonly WarmupStep[] Steps =
+    [
+        new("latest-news", (cache, _, token) => cache.GetLatestNewsAsync(5, token)),
+        new("news-count", (cache, _, token) => cache.GetNewsPublishedCountAsync(token)),
+        new("article-count", (cache, _, token) => cache.GetArticlePublishedCountAsync(token)),
+        new("latest-articles", (cache, _, token) => cache.GetLatestArticlesAsync(ArticlesRoutes.HomeFeaturedCount, token)),
+        new("forum-categories", (cache, _, token) => cache.GetForumCategoriesAsync(token)),
+        new("forum-thread-count", (cache, _, token) => cache.GetForumThreadCountAsync(token)),
+        new("forum-recent-threads", (cache, _, token) => cache.GetForumRecentThreadsAsync(ForumRoutes.RecentThreadsCount, token)),
+        new("forum-legacy-discography-threads", (cache, _, token) => cache.GetForumLegacyDiscographyThreadsAsync(token)),
+        new("on-this-day", (cache, today, token) => cache.GetOnThisDayAsync(today, 3, token)),
+        new("around-this-day", (cache, today, token) => cache.GetAroundThisDayAsync(today, 7, 3, token)),
+        new("photo-categories", (cache, _, token) => cache.GetPhotoCategoriesAsync(token)),
+    ];
+
+    internal static int StepCount => Steps.Length;
 
     private readonly IServiceScopeFactory scopeFactory;
     private readonly TimeProvider timeProvider;
@@ -37,55 +52,18 @@ public sealed class PublicWarmupService
         this.stepTimeout = stepTimeout;
     }
 
-    public Task WarmPublicCachesAsync(CancellationToken cancellationToken = default)
+    public async Task WarmPublicCachesAsync(CancellationToken cancellationToken = default)
     {
         var today = DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime);
 
-        return Task.WhenAll(
-            WarmStepAsync(
-                "latest-news",
-                (cache, stepToken) => cache.GetLatestNewsAsync(5, stepToken),
-                cancellationToken),
-            WarmStepAsync(
-                "news-count",
-                (cache, stepToken) => cache.GetNewsPublishedCountAsync(stepToken),
-                cancellationToken),
-            WarmStepAsync(
-                "article-count",
-                (cache, stepToken) => cache.GetArticlePublishedCountAsync(stepToken),
-                cancellationToken),
-            WarmStepAsync(
-                "latest-articles",
-                (cache, stepToken) => cache.GetLatestArticlesAsync(ArticlesRoutes.HomeFeaturedCount, stepToken),
-                cancellationToken),
-            WarmStepAsync(
-                "forum-categories",
-                (cache, stepToken) => cache.GetForumCategoriesAsync(stepToken),
-                cancellationToken),
-            WarmStepAsync(
-                "forum-thread-count",
-                (cache, stepToken) => cache.GetForumThreadCountAsync(stepToken),
-                cancellationToken),
-            WarmStepAsync(
-                "forum-recent-threads",
-                (cache, stepToken) => cache.GetForumRecentThreadsAsync(ForumRoutes.RecentThreadsCount, stepToken),
-                cancellationToken),
-            WarmStepAsync(
-                "forum-legacy-discography-threads",
-                (cache, stepToken) => cache.GetForumLegacyDiscographyThreadsAsync(stepToken),
-                cancellationToken),
-            WarmStepAsync(
-                "on-this-day",
-                (cache, stepToken) => cache.GetOnThisDayAsync(today, 3, stepToken),
-                cancellationToken),
-            WarmStepAsync(
-                "around-this-day",
-                (cache, stepToken) => cache.GetAroundThisDayAsync(today, 7, 3, stepToken),
-                cancellationToken),
-            WarmStepAsync(
-                "photo-categories",
-                (cache, stepToken) => cache.GetPhotoCategoriesAsync(stepToken),
-                cancellationToken));
+        foreach (var step in Steps)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await WarmStepAsync(
+                step.Name,
+                (cache, stepToken) => step.Warm(cache, today, stepToken),
+                cancellationToken);
+        }
     }
 
     private async Task WarmStepAsync(
@@ -118,4 +96,8 @@ public sealed class PublicWarmupService
             throw;
         }
     }
+
+    private readonly record struct WarmupStep(
+        string Name,
+        Func<PublicQueryCacheService, DateOnly, CancellationToken, Task> Warm);
 }

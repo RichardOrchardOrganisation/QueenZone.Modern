@@ -170,8 +170,9 @@ Theoretical worst case when SQL and blob are configured. These are **timeout cei
 | --- | --- | --- |
 | Readiness — `SqlReadyHealthCheck` | **15s** | Explicit `CancelAfter` around `CanConnectAsync`, independent of EF `EnableRetryOnFailure` (5 retries, 20s max delay, 100s+ unbounded). Unconfigured SQL is immediate Healthy. |
 | Readiness — `BlobReadyHealthCheck` | **unbounded** | Still rides the Azure SDK call with no extra timeout. A hung blob probe can stall `/warmup`. Out of scope for #674. |
-| Cache priming — `PublicWarmupService` | **8s** | Nine independent public-query reads run concurrently (`Task.WhenAll`), each with an 8s `CancelAfter`. Each step uses its own DI scope so EF repositories do not share a `DbContext`. Worst case is the slowest step, not 9 × 8s. |
-| **SQL-healthy / blob-healthy total** | **~23s + overhead** | Readiness is `max(sql, blob)` (health checks run in parallel), then cache priming is `max(steps)`. |
+| Cache priming — `PublicWarmupService` | **8s per step, serial** | Eleven public-query reads run one after another, each with an 8s `CancelAfter` and its own DI scope. Concurrent `Task.WhenAll` saturated the single B1 vCPU with eleven EF cold starts (#2629). Worst case for `/warmup` is the sum of steps (each ≤ 8s), not `max(steps)`. |
+| Background startup priming — `StartupWarmupHostedService` | **20s overall** | Production-only, after `ApplicationStarted`. Same serial cache steps, capped by `StartupWarmup:PrimingBudgetSeconds` (default 20). Makes **no** loopback HTTP calls to `/`, `/forum`, or `/news`. `StartAsync` returns without waiting so Kestrel can listen. |
+| **SQL-healthy / blob-healthy `/warmup` total** | **readiness + serial cache steps** | Readiness is `max(sql, blob)` (health checks run in parallel), then cache priming is the sum of steps. |
 
 Local sample-data (no SQL/blob) on this change: **287ms** cold `/warmup`, **11ms** warm. That is a lower bound only — it does not include Azure SQL connect or real cache queries.
 
@@ -204,6 +205,8 @@ artifact); post-deploy smoke repeats the stamp check on the content-route
 suite.
 
 Enable **Always On** for the App Service when available on the active SKU so the single B1 worker is not unloaded after idle periods. Always On prevents idle cold starts; `WEBSITE_WARMUP_PATH` controls the platform startup ping when the app process/container starts. Keep the GitHub Actions post-deploy smoke route suite in place after `/warmup` passes, because real public pages still prove routing, Razor rendering, and output-cache behavior on the custom domain.
+
+`/health` stays **liveness** (ADR 0008, #673, #684): it must not wait on cache priming or SQL. Kestrel already listens only after `NewsColumnAvailabilityWarmupService` has finished its `NEWS_T` column probe in `StartAsync`. Background `StartupWarmupHostedService` priming runs after that, serially, with a 20s budget, and does not self-GET public pages (#2629).
 
 ### SQL Server EF options (runtime)
 
