@@ -4,7 +4,8 @@ namespace QueenZone.Web;
 /// Primes process-local public query caches for <c>/warmup</c> and Production startup.
 /// Steps run one after another on a single B1 vCPU (#2629). Each step keeps its own DI
 /// scope and 8s timeout so a cancelled EF <c>QueenZoneDbContext</c> is not reused
-/// (issues #322 / #335).
+/// (issues #322 / #335). A step timeout or failure is logged and the remaining steps
+/// still run unless the caller cancels (startup budget or shutdown).
 /// </summary>
 public sealed class PublicWarmupService
 {
@@ -55,15 +56,56 @@ public sealed class PublicWarmupService
     public async Task WarmPublicCachesAsync(CancellationToken cancellationToken = default)
     {
         var today = DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime);
+        var failures = new List<Exception>();
+        var succeeded = 0;
 
         foreach (var step in Steps)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            await WarmStepAsync(
-                step.Name,
-                (cache, stepToken) => step.Warm(cache, today, stepToken),
-                cancellationToken);
+            if (cancellationToken.IsCancellationRequested)
+            {
+                LogCancellationSkip(step.Name, succeeded, failures.Count);
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            try
+            {
+                await WarmStepAsync(
+                    step.Name,
+                    (cache, stepToken) => step.Warm(cache, today, stepToken),
+                    cancellationToken);
+                succeeded++;
+            }
+            catch (Exception exception) when (cancellationToken.IsCancellationRequested)
+            {
+                LogCancellationSkip(step.Name, succeeded, failures.Count);
+                if (exception is OperationCanceledException)
+                {
+                    throw;
+                }
+
+                throw new OperationCanceledException("Public warmup cancelled.", exception, cancellationToken);
+            }
+            catch (Exception exception)
+            {
+                failures.Add(exception);
+            }
         }
+
+        if (failures.Count > 0)
+        {
+            throw new PublicWarmupException(succeeded, skipped: 0, failures);
+        }
+    }
+
+    private void LogCancellationSkip(string currentStep, int succeeded, int failed)
+    {
+        var skipped = StepCount - succeeded - failed;
+        logger.LogInformation(
+            "Public warmup cancelled while priming {WarmupStep}; skipped {SkippedSteps} remaining steps ({SucceededSteps} succeeded, {FailedSteps} failed).",
+            currentStep,
+            skipped,
+            succeeded,
+            failed);
     }
 
     private async Task WarmStepAsync(
@@ -81,13 +123,13 @@ public sealed class PublicWarmupService
         {
             await warmStep(publicQueryCache, timeout.Token);
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception) when (cancellationToken.IsCancellationRequested)
         {
-            logger.LogWarning("Public warmup timed out while priming {WarmupStep}.", stepName);
             throw;
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException)
         {
+            logger.LogWarning("Public warmup timed out while priming {WarmupStep}.", stepName);
             throw;
         }
         catch
@@ -100,4 +142,28 @@ public sealed class PublicWarmupService
     private readonly record struct WarmupStep(
         string Name,
         Func<PublicQueryCacheService, DateOnly, CancellationToken, Task> Warm);
+}
+
+/// <summary>
+/// Thrown when one or more serial warmup steps failed or timed out after the remaining
+/// steps were still attempted. <c>/warmup</c> maps this to 503.
+/// </summary>
+internal sealed class PublicWarmupException : AggregateException
+{
+    public PublicWarmupException(int succeeded, int skipped, IReadOnlyCollection<Exception> failures)
+        : base(
+            $"Public warmup failed {failures.Count} cache step(s) ({succeeded} succeeded, {skipped} skipped).",
+            failures)
+    {
+        Succeeded = succeeded;
+        Skipped = skipped;
+    }
+
+    public int Succeeded { get; }
+
+    public int Skipped { get; }
+
+    public int Failed => InnerExceptions.Count;
+
+    public bool Partial => Failed > 0 || Skipped > 0;
 }

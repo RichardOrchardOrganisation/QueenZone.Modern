@@ -10,6 +10,39 @@ namespace QueenZone.Web.Tests;
 public sealed class StartupOptionsValidatorTests
 {
     [Fact]
+    public void StartupWarmupOptionsValidator_accepts_defaults()
+    {
+        var result = new StartupWarmupOptionsValidator().Validate(null, new StartupWarmupOptions());
+        Assert.False(result.Failed);
+        Assert.Equal(20, new StartupWarmupOptions().PrimingBudgetSeconds);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(20)]
+    [InlineData(StartupWarmupOptionsValidator.MaximumPrimingBudgetSeconds)]
+    public void StartupWarmupOptionsValidator_accepts_budget_in_range(int seconds)
+    {
+        var result = new StartupWarmupOptionsValidator().Validate(
+            null,
+            new StartupWarmupOptions { PrimingBudgetSeconds = seconds });
+        Assert.False(result.Failed);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(StartupWarmupOptionsValidator.MaximumPrimingBudgetSeconds + 1)]
+    public void StartupWarmupOptionsValidator_rejects_budget_outside_range(int seconds)
+    {
+        var result = new StartupWarmupOptionsValidator().Validate(
+            null,
+            new StartupWarmupOptions { PrimingBudgetSeconds = seconds });
+        Assert.True(result.Failed);
+        Assert.Contains(nameof(StartupWarmupOptions.PrimingBudgetSeconds), result.FailureMessage);
+    }
+
+    [Fact]
     public void UploadQuotaOptionsValidator_accepts_defaults()
     {
         var result = new UploadQuotaOptionsValidator().Validate(null, new UploadQuotaOptions());

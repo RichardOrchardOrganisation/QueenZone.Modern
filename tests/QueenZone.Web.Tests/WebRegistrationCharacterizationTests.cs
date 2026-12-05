@@ -110,6 +110,7 @@ public sealed class WebRegistrationCharacterizationTests
             typeof(IValidateOptions<ForumOptions>),
             typeof(IValidateOptions<NewsForumOptions>),
             typeof(IValidateOptions<PublicQueryCacheOptions>),
+            typeof(IValidateOptions<StartupWarmupOptions>),
             typeof(IValidateOptions<ForumAttachmentOptions>),
             typeof(IValidateOptions<UploadQuotaOptions>),
             typeof(IValidateOptions<BlobUploadOptions>),

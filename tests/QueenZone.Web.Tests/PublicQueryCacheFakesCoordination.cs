@@ -57,6 +57,14 @@ internal sealed class CancellationBlockingNewsRepository : CountingNewsRepositor
     }
 }
 
+internal sealed class ImmediateTimeoutNewsRepository : CountingNewsRepository
+{
+    public override Task<IReadOnlyList<NewsItem>> GetLatestAsync(
+        int count,
+        CancellationToken cancellationToken = default) =>
+        Task.FromException<IReadOnlyList<NewsItem>>(new OperationCanceledException());
+}
+
 internal sealed class SlowCountingQuoteRepository(TimeSpan delay, params QuoteItem[] quotes)
     : CountingQuoteRepository(quotes)
 {

@@ -107,7 +107,9 @@ internal static class QueenZoneWebOptionsExtensions
         services.AddSingleton<IValidateOptions<PublicQueryCacheOptions>, PublicQueryCacheOptionsValidator>();
 
         services.AddOptions<StartupWarmupOptions>()
-            .Bind(configuration.GetSection(StartupWarmupOptions.SectionName));
+            .Bind(configuration.GetSection(StartupWarmupOptions.SectionName))
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<StartupWarmupOptions>, StartupWarmupOptionsValidator>();
     }
 
     private static void AddUploadOptions(this IServiceCollection services, IConfiguration configuration)

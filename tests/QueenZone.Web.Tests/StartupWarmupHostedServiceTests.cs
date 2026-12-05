@@ -1,4 +1,3 @@
-using System.Net;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -78,15 +77,34 @@ public sealed class StartupWarmupHostedServiceTests
     }
 
     [Fact]
-    public async Task RunAsync_primes_caches_without_http_requests()
+    public async Task StartAsync_stops_priming_when_the_host_is_stopping()
     {
-        var handler = new RecordingHandler();
+        var primingStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var lifetime = new FakeLifetime();
+        var service = CreateService(lifetime, "Production", true);
+        service.OnPrime = async cancellationToken =>
+        {
+            primingStarted.TrySetResult();
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+        };
+
+        await service.StartAsync(CancellationToken.None);
+        lifetime.Start();
+        await primingStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        lifetime.Stop();
+        await service.StopAsync(CancellationToken.None);
+
+        Assert.True(service.SawCancellation);
+    }
+
+    [Fact]
+    public async Task RunAsync_primes_caches_without_http_client_dependencies()
+    {
         var service = CreateService(new FakeLifetime(), "Production", true);
 
         await service.RunAsync(CancellationToken.None);
 
         Assert.Equal(1, service.CacheWarms);
-        Assert.Empty(handler.Requests);
     }
 
     [Fact]
@@ -114,6 +132,7 @@ public sealed class StartupWarmupHostedServiceTests
             new FakeEnvironment("Production"),
             provider.GetRequiredService<IServiceScopeFactory>(),
             Options.Create(new StartupWarmupOptions { Enabled = true, PrimingBudgetSeconds = 20 }),
+            TimeProvider.System,
             NullLogger<StartupWarmupHostedService>.Instance);
 
         await service.RunAsync(CancellationToken.None);
@@ -125,26 +144,91 @@ public sealed class StartupWarmupHostedServiceTests
     [Fact]
     public async Task RunAsync_cancels_remaining_priming_when_the_budget_elapses()
     {
+        var clock = new TimerAwareFakeTimeProvider();
+        var primingStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var loggerProvider = new CapturingLoggerProvider();
+        using var loggerFactory = LoggerFactory.Create(builder => builder.AddProvider(loggerProvider));
         var service = CreateService(
-            new FakeLifetime(), "Production", true, primingBudgetSeconds: 1);
-        service.StepCount = 8;
-        service.StepDelay = TimeSpan.FromMilliseconds(400);
+            new FakeLifetime(),
+            "Production",
+            true,
+            timeProvider: clock,
+            logger: loggerFactory.CreateLogger<StartupWarmupHostedService>());
+        service.OnPrime = async cancellationToken =>
+        {
+            primingStarted.TrySetResult();
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+        };
 
-        await service.RunAsync(CancellationToken.None);
+        var run = service.RunAsync(CancellationToken.None);
+        await primingStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await clock.WaitForTimersCreatedAsync(1);
+        clock.Advance(TimeSpan.FromSeconds(20));
+        await run.WaitAsync(TimeSpan.FromSeconds(2));
 
-        Assert.InRange(service.StepsStarted, 1, 7);
         Assert.True(service.SawCancellation);
+        Assert.Contains(
+            loggerProvider.Entries,
+            entry => entry.Message.Contains("remaining cache steps were skipped", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task RunAsync_passes_the_budget_token_to_public_warmup_steps()
+    {
+        var clock = new TimerAwareFakeTimeProvider();
+        var newsRepository = new CancellationBlockingNewsRepository();
+        var articlesRepository = new CacheCountingArticlesRepository();
+        using var fixture = new PublicQueryCacheFixture
+        {
+            News = newsRepository,
+            Articles = articlesRepository,
+        };
+        var cache = fixture.Build();
+        await using var provider = new ServiceCollection()
+            .AddSingleton(cache)
+            .AddSingleton<TimeProvider>(clock)
+            .AddLogging()
+            .AddScoped<PublicWarmupService>()
+            .BuildServiceProvider();
+
+        var service = new StartupWarmupHostedService(
+            new FakeLifetime(),
+            new FakeEnvironment("Production"),
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            Options.Create(new StartupWarmupOptions { Enabled = true, PrimingBudgetSeconds = 20 }),
+            clock,
+            NullLogger<StartupWarmupHostedService>.Instance);
+
+        var run = service.RunAsync(CancellationToken.None);
+        await newsRepository.WaitUntilEnteredAsync().WaitAsync(TimeSpan.FromSeconds(2));
+        await clock.WaitForTimersCreatedAsync(1);
+        clock.Advance(TimeSpan.FromSeconds(20));
+        await run.WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.Equal(0, articlesRepository.PublishedCountCallCount);
+        Assert.Equal(0, articlesRepository.LatestCallCount);
     }
 
     [Fact]
     public async Task RunAsync_swallows_cache_warm_failures()
     {
-        var service = CreateService(new FakeLifetime(), "Production", true);
+        var loggerProvider = new CapturingLoggerProvider();
+        using var loggerFactory = LoggerFactory.Create(builder => builder.AddProvider(loggerProvider));
+        var service = CreateService(
+            new FakeLifetime(),
+            "Production",
+            true,
+            logger: loggerFactory.CreateLogger<StartupWarmupHostedService>());
         service.ThrowOnCacheWarm = true;
 
         await service.RunAsync(CancellationToken.None);
 
         Assert.Equal(1, service.CacheWarms);
+        var summary = Assert.Single(
+            loggerProvider.Entries,
+            entry => entry.Message.StartsWith("Startup warmup finished in", StringComparison.Ordinal));
+        Assert.Contains(summary.State, pair => pair.Key == "Failed" && Equals(pair.Value, 1));
+        Assert.Contains(summary.State, pair => pair.Key == "Partial" && Equals(pair.Value, true));
     }
 
     [Fact]
@@ -163,6 +247,10 @@ public sealed class StartupWarmupHostedServiceTests
         Assert.Equal(LogLevel.Information, summary.Level);
         Assert.Contains(summary.State, pair => pair.Key == "TotalMs");
         Assert.Contains(summary.State, pair => pair.Key == "CachesMs");
+        Assert.Contains(summary.State, pair => pair.Key == "Succeeded");
+        Assert.Contains(summary.State, pair => pair.Key == "Failed" && Equals(pair.Value, 0));
+        Assert.Contains(summary.State, pair => pair.Key == "Skipped" && Equals(pair.Value, 0));
+        Assert.Contains(summary.State, pair => pair.Key == "Partial" && Equals(pair.Value, false));
         Assert.DoesNotContain(summary.State, pair => pair.Key == "Pages");
         var startedAfter = Assert.Single(summary.State, pair => pair.Key == "StartedAfterMs");
         Assert.True(Convert.ToInt64(startedAfter.Value) > 0);
@@ -186,6 +274,7 @@ public sealed class StartupWarmupHostedServiceTests
         string environmentName,
         bool enabled,
         int primingBudgetSeconds = 20,
+        TimeProvider? timeProvider = null,
         ILogger<StartupWarmupHostedService>? logger = null) =>
         new(
             lifetime,
@@ -195,6 +284,7 @@ public sealed class StartupWarmupHostedServiceTests
                 Enabled = enabled,
                 PrimingBudgetSeconds = primingBudgetSeconds,
             }),
+            timeProvider ?? TimeProvider.System,
             logger ?? NullLogger<StartupWarmupHostedService>.Instance);
 
     private sealed class CapturingLoggerProvider : ILoggerProvider
@@ -234,21 +324,17 @@ public sealed class StartupWarmupHostedServiceTests
         FakeLifetime lifetime,
         IHostEnvironment environment,
         IOptions<StartupWarmupOptions> options,
+        TimeProvider timeProvider,
         ILogger<StartupWarmupHostedService> logger)
         : StartupWarmupHostedService(
             lifetime,
             environment,
             null!,
             options,
+            timeProvider,
             logger)
     {
         public int CacheWarms { get; private set; }
-
-        public int StepsStarted { get; private set; }
-
-        public int StepCount { get; set; } = 1;
-
-        public TimeSpan StepDelay { get; set; } = TimeSpan.Zero;
 
         public bool SawCancellation { get; private set; }
 
@@ -269,17 +355,6 @@ public sealed class StartupWarmupHostedServiceTests
                 if (OnPrime is { } onPrime)
                 {
                     await onPrime(cancellationToken);
-                    return;
-                }
-
-                for (var step = 0; step < StepCount; step++)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    StepsStarted++;
-                    if (StepDelay > TimeSpan.Zero)
-                    {
-                        await Task.Delay(StepDelay, cancellationToken);
-                    }
                 }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -290,34 +365,22 @@ public sealed class StartupWarmupHostedServiceTests
         }
     }
 
-    private sealed class RecordingHandler : HttpMessageHandler
-    {
-        public List<HttpRequestMessage> Requests { get; } = [];
-
-        protected override Task<HttpResponseMessage> SendAsync(
-            HttpRequestMessage request,
-            CancellationToken cancellationToken)
-        {
-            Requests.Add(request);
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("ok") });
-        }
-    }
-
     private sealed class FakeLifetime : IHostApplicationLifetime
     {
         private readonly CancellationTokenSource started = new();
+        private readonly CancellationTokenSource stopping = new();
 
         public CancellationToken ApplicationStarted => started.Token;
 
-        public CancellationToken ApplicationStopping => CancellationToken.None;
+        public CancellationToken ApplicationStopping => stopping.Token;
 
         public CancellationToken ApplicationStopped => CancellationToken.None;
 
         public void Start() => started.Cancel();
 
-        public void StopApplication()
-        {
-        }
+        public void Stop() => stopping.Cancel();
+
+        public void StopApplication() => stopping.Cancel();
     }
 
     private sealed class FakeEnvironment(string name) : IHostEnvironment
