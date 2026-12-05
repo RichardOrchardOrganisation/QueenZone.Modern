@@ -17,7 +17,7 @@ This cache is intentionally limited to shared public data:
 
 Admin, personalized, authenticated, preview, and edit workflows must not read from this cache.
 
-`/warmup` primes the homepage-shaped entries (latest news, published counts, forum stats, on-this-day, photo categories) after deploy. The nine reads run concurrently, each in its own DI scope so EF repositories do not share a `DbContext`. See [`azure-hosting-plan.md`](azure-hosting-plan.md) for the duration budget.
+`/warmup` primes the homepage-shaped entries (latest news, published counts, forum stats, on-this-day, photo categories) after deploy. The eleven reads run serially, each in its own DI scope with an 8s timeout, so a single B1 vCPU is not saturated by concurrent EF cold starts (#2629). A step timeout or failure is logged and the remaining steps still run; `/warmup` then returns 503. Production also primes the same steps in the background after listen (`StartupWarmupHostedService`) with a 20s overall budget (`StartupWarmup:PrimingBudgetSeconds`) and no self-HTTP calls. See [`azure-hosting-plan.md`](azure-hosting-plan.md) for the duration budget.
 
 ## Freshness
 

@@ -57,6 +57,14 @@ internal sealed class CancellationBlockingNewsRepository : CountingNewsRepositor
     }
 }
 
+internal sealed class ImmediateTimeoutNewsRepository : CountingNewsRepository
+{
+    public override Task<IReadOnlyList<NewsItem>> GetLatestAsync(
+        int count,
+        CancellationToken cancellationToken = default) =>
+        Task.FromException<IReadOnlyList<NewsItem>>(new OperationCanceledException());
+}
+
 internal sealed class SlowCountingQuoteRepository(TimeSpan delay, params QuoteItem[] quotes)
     : CountingQuoteRepository(quotes)
 {
@@ -67,21 +75,39 @@ internal sealed class SlowCountingQuoteRepository(TimeSpan delay, params QuoteIt
     }
 }
 
-internal sealed class ConcurrentEntryGate(int expected)
+internal sealed class ConcurrentEntryGate
 {
-    private readonly TaskCompletionSource allEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private int inFlight;
+    private int maxInFlight;
     private int entered;
 
     public int Entered => Volatile.Read(ref entered);
 
+    public int MaxInFlight => Volatile.Read(ref maxInFlight);
+
     public async Task EnterAsync(CancellationToken cancellationToken)
     {
-        if (Interlocked.Increment(ref entered) == expected)
+        var current = Interlocked.Increment(ref inFlight);
+        Interlocked.Increment(ref entered);
+        UpdateMax(current);
+        try
         {
-            allEntered.TrySetResult();
+            // Yield so a WhenAll sibling could overlap if priming were still concurrent.
+            await Task.Delay(25, cancellationToken);
         }
+        finally
+        {
+            Interlocked.Decrement(ref inFlight);
+        }
+    }
 
-        await allEntered.Task.WaitAsync(cancellationToken);
+    private void UpdateMax(int current)
+    {
+        int snapshot;
+        while (current > (snapshot = Volatile.Read(ref maxInFlight))
+            && Interlocked.CompareExchange(ref maxInFlight, current, snapshot) != snapshot)
+        {
+        }
     }
 }
 
@@ -138,6 +164,13 @@ internal sealed class BarrierForumRepository(ConcurrentEntryGate gate) : Countin
     {
         await gate.EnterAsync(cancellationToken);
         return await base.GetRecentThreadsAsync(count, cancellationToken);
+    }
+
+    public override async Task<IReadOnlyList<ForumRecentThreadItem>> GetLegacyDiscographyThreadsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        await gate.EnterAsync(cancellationToken);
+        return await base.GetLegacyDiscographyThreadsAsync(cancellationToken);
     }
 }
 

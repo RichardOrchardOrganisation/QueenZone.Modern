@@ -323,9 +323,11 @@ public sealed class PublicQueryCacheCoordinationTests
     public async Task PublicWarmupService_times_out_slow_cache_prime()
     {
         var newsRepository = new CancellationBlockingNewsRepository();
+        var articlesRepository = new CacheCountingArticlesRepository();
         using var fixture = new PublicQueryCacheFixture
         {
             News = newsRepository,
+            Articles = articlesRepository,
         };
         var cache = fixture.Build();
         await using var provider = CreateWarmupProvider(cache);
@@ -335,16 +337,63 @@ public sealed class PublicQueryCacheCoordinationTests
             NullLogger<PublicWarmupService>.Instance,
             TimeSpan.FromMilliseconds(50));
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+        var failure = await Assert.ThrowsAsync<PublicWarmupException>(() =>
             warmup.WarmPublicCachesAsync());
 
         await newsRepository.WaitUntilEnteredAsync();
+        Assert.Single(failure.InnerExceptions);
+        Assert.IsAssignableFrom<OperationCanceledException>(failure.InnerExceptions[0]);
+        Assert.Equal(PublicWarmupService.StepCount - 1, failure.Succeeded);
+        Assert.Equal(1, articlesRepository.PublishedCountCallCount);
+        Assert.Equal(1, articlesRepository.LatestCallCount);
     }
 
     [Fact]
-    public async Task PublicWarmupService_primes_cache_steps_concurrently()
+    public async Task PublicWarmupService_continues_after_first_step_timeout()
     {
-        var gate = new ConcurrentEntryGate(PublicWarmupService.StepCount);
+        var newsRepository = new ImmediateTimeoutNewsRepository();
+        var articlesRepository = new CacheCountingArticlesRepository();
+        var forumRepository = new CountingForumRepository();
+        var historyRepository = new CountingQueenHistoryRepository();
+        var photoRepository = new CountingPhotoRepository();
+        using var fixture = new PublicQueryCacheFixture
+        {
+            News = newsRepository,
+            Articles = articlesRepository,
+            Forum = forumRepository,
+            History = historyRepository,
+            Photo = photoRepository,
+        };
+        var cache = fixture.Build();
+        await using var provider = CreateWarmupProvider(cache);
+        var warmup = new PublicWarmupService(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            TimeProvider.System,
+            NullLogger<PublicWarmupService>.Instance,
+            TimeSpan.FromSeconds(2));
+
+        var failure = await Assert.ThrowsAsync<PublicWarmupException>(() =>
+            warmup.WarmPublicCachesAsync());
+
+        Assert.Equal(PublicWarmupService.StepCount - 1, failure.Succeeded);
+        Assert.Equal(1, failure.Failed);
+        Assert.Equal(0, failure.Skipped);
+        Assert.True(failure.Partial);
+        Assert.Equal(1, newsRepository.PublishedCountCallCount);
+        Assert.Equal(1, articlesRepository.PublishedCountCallCount);
+        Assert.Equal(1, articlesRepository.LatestCallCount);
+        Assert.Equal(1, forumRepository.CategoriesCallCount);
+        Assert.Equal(1, forumRepository.ThreadCountCallCount);
+        Assert.Equal(1, forumRepository.RecentThreadsCallCount);
+        Assert.Equal(1, historyRepository.OnThisDayCallCount);
+        Assert.Equal(1, historyRepository.AroundThisDayCallCount);
+        Assert.Equal(1, photoRepository.CategoriesCallCount);
+    }
+
+    [Fact]
+    public async Task PublicWarmupService_primes_cache_steps_serially()
+    {
+        var gate = new ConcurrentEntryGate();
         using var fixture = new PublicQueryCacheFixture
         {
             News = new BarrierNewsRepository(gate),
@@ -363,7 +412,36 @@ public sealed class PublicQueryCacheCoordinationTests
 
         await warmup.WarmPublicCachesAsync();
 
+        Assert.Equal(1, gate.MaxInFlight);
         Assert.Equal(PublicWarmupService.StepCount, gate.Entered);
+    }
+
+    [Fact]
+    public async Task PublicWarmupService_stops_remaining_steps_when_cancelled()
+    {
+        var newsRepository = new CancellationBlockingNewsRepository();
+        var articlesRepository = new CacheCountingArticlesRepository();
+        using var fixture = new PublicQueryCacheFixture
+        {
+            News = newsRepository,
+            Articles = articlesRepository,
+        };
+        var cache = fixture.Build();
+        await using var provider = CreateWarmupProvider(cache);
+        var warmup = new PublicWarmupService(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            TimeProvider.System,
+            NullLogger<PublicWarmupService>.Instance,
+            TimeSpan.FromSeconds(2));
+        using var cancelled = new CancellationTokenSource();
+        var priming = warmup.WarmPublicCachesAsync(cancelled.Token);
+
+        await newsRepository.WaitUntilEnteredAsync();
+        await cancelled.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => priming);
+        Assert.Equal(0, articlesRepository.PublishedCountCallCount);
+        Assert.Equal(0, articlesRepository.LatestCallCount);
     }
 
     [Fact]

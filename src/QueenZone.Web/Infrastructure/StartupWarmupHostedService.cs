@@ -1,6 +1,4 @@
 using System.Diagnostics;
-using Microsoft.AspNetCore.Hosting.Server;
-using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.Options;
 
 namespace QueenZone.Web;
@@ -12,39 +10,30 @@ public sealed class StartupWarmupOptions
     /// <summary>Master switch. The service also only runs in the Production environment.</summary>
     public bool Enabled { get; init; } = true;
 
-    /// <summary>Per-page budget for the loopback requests, in seconds.</summary>
-    public int PageTimeoutSeconds { get; init; } = 30;
-
     /// <summary>
-    /// Anonymous public pages rendered once after startup so the first visitor does not pay for
-    /// JIT, Razor view activation and first-use EF queries. Each must be a cheap, cacheable GET.
+    /// Wall-clock budget for background cache priming after the server is listening, in seconds.
+    /// Remaining steps are cancelled when the budget elapses so a single B1 vCPU can serve traffic.
+    /// Must be greater than 0 and at most <see cref="StartupWarmupOptionsValidator.MaximumPrimingBudgetSeconds"/>.
     /// </summary>
-    public string[] Paths { get; init; } = ["/", "/forum", "/news"];
+    public int PrimingBudgetSeconds { get; init; } = 20;
 }
 
 /// <summary>
-/// After the server is listening, primes the process in the background: the same public query
-/// caches as <c>/warmup</c>, then a few real page renders over loopback. A restart (deploy or
-/// platform) otherwise leaves the first visitors waiting 5 to 60 seconds on a B1 instance (#2391).
-/// Everything is best-effort; a failure is logged and never affects startup or readiness.
+/// After the server is listening, primes public query caches in the background (the same steps as
+/// <c>/warmup</c>). A restart otherwise leaves the first visitors waiting on a B1 instance (#2391,
+/// #2629). Priming is serial, bounded by <see cref="StartupWarmupOptions.PrimingBudgetSeconds"/>,
+/// and makes no self-HTTP calls. Everything is best-effort; a failure is logged and never affects
+/// startup or readiness. <c>/health</c> stays liveness (#673, #684; <c>deploy.yml</c> still gates
+/// on <c>/warmup</c>).
 /// </summary>
-/// <remarks>
-/// Loopback is a trusted forwarding peer (<see cref="QueenZoneForwardedHeaders"/>), so
-/// <c>X-Forwarded-Proto: https</c> avoids the HTTPS redirect and the canonical host from
-/// <c>Site:PublicBaseUrl</c> passes host filtering and the canonical-host redirect.
-/// </remarks>
 public class StartupWarmupHostedService(
     IHostApplicationLifetime lifetime,
     IHostEnvironment environment,
-    IServer server,
     IServiceScopeFactory scopeFactory,
     IOptions<StartupWarmupOptions> options,
-    IOptions<SiteOptions> siteOptions,
-    ILogger<StartupWarmupHostedService> logger,
-    HttpMessageHandler? handler = null) : IHostedService
+    TimeProvider timeProvider,
+    ILogger<StartupWarmupHostedService> logger) : IHostedService
 {
-    private const string Loopback = "127.0.0.1";
-
     /// <summary>
     /// Logger category of this service. <c>AddQueenZoneApplicationInsights</c> exports this category
     /// at Information so the warm-up summary survives the global warning-only log export (#2391).
@@ -60,7 +49,8 @@ public class StartupWarmupHostedService(
             return Task.CompletedTask;
         }
 
-        // Host shutdown (ApplicationStopping) cancels the warm-up; no token source of our own to dispose.
+        // Host shutdown (ApplicationStopping) cancels the warm-up; the priming budget CTS lives
+        // inside RunAsync. StartAsync must return without waiting on priming so Kestrel can listen.
         var stopping = lifetime.ApplicationStopping;
         lifetime.ApplicationStarted.Register(() => running = Task.Run(() => RunAsync(stopping), stopping));
         return Task.CompletedTask;
@@ -78,24 +68,66 @@ public class StartupWarmupHostedService(
     {
         var startedAfterMs = ProcessUptimeMs();
         var total = Stopwatch.StartNew();
+        var budgetSeconds = options.Value.PrimingBudgetSeconds;
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        using var budgetTimer = timeProvider.CreateTimer(
+            state =>
+            {
+                if (state is CancellationTokenSource source)
+                {
+                    TryCancelBudget(source, logger);
+                }
+            },
+            budget,
+            TimeSpan.FromSeconds(budgetSeconds),
+            Timeout.InfiniteTimeSpan);
         try
         {
-            var cachesMs = await WarmCachesAsync(cancellationToken);
-            var pages = await WarmPagesAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            var caches = await WarmCachesAsync(budget.Token);
             logger.LogInformation(
-                "Startup warmup finished in {TotalMs}ms (started {StartedAfterMs}ms after process start, public caches {CachesMs}ms, {Pages} pages).",
+                "Startup warmup finished in {TotalMs}ms (started {StartedAfterMs}ms after process start, public caches {CachesMs}ms, {Succeeded} succeeded, {Failed} failed, {Skipped} skipped, partial {Partial}).",
                 total.ElapsedMilliseconds,
                 startedAfterMs,
-                cachesMs,
-                pages);
+                caches.CachesMs,
+                caches.Succeeded,
+                caches.Failed,
+                caches.Skipped,
+                caches.Partial);
         }
         catch (OperationCanceledException exception) when (cancellationToken.IsCancellationRequested)
         {
             logger.LogInformation(exception, "Startup warmup stopped by shutdown after {TotalMs}ms.", total.ElapsedMilliseconds);
         }
+        catch (OperationCanceledException exception) when (budget.IsCancellationRequested)
+        {
+            logger.LogInformation(
+                exception,
+                "Startup warmup reached the {BudgetSeconds}s priming budget after {TotalMs}ms; remaining cache steps were skipped.",
+                budgetSeconds,
+                total.ElapsedMilliseconds);
+        }
         catch (Exception exception)
         {
             logger.LogWarning(exception, "Startup warmup aborted after {TotalMs}ms.", total.ElapsedMilliseconds);
+        }
+    }
+
+    /// <summary>
+    /// Cancels the priming-budget CTS. The timer callback can still run after the timer is
+    /// disposed, so <see cref="ObjectDisposedException"/> is ignored.
+    /// </summary>
+    internal static void TryCancelBudget(CancellationTokenSource source, ILogger? logger = null)
+    {
+        try
+        {
+            source.Cancel();
+        }
+        catch (ObjectDisposedException exception)
+        {
+            logger?.LogTrace(
+                exception,
+                "Startup warmup budget timer fired after the budget CTS was disposed.");
         }
     }
 
@@ -113,92 +145,32 @@ public class StartupWarmupHostedService(
             .WarmPublicCachesAsync(cancellationToken);
     }
 
-    private async Task<long> WarmCachesAsync(CancellationToken cancellationToken)
+    private async Task<CacheWarmupRun> WarmCachesAsync(CancellationToken cancellationToken)
     {
         var timer = Stopwatch.StartNew();
         try
         {
             await PrimeCachesAsync(cancellationToken);
+            return new CacheWarmupRun(timer.ElapsedMilliseconds, PublicWarmupService.StepCount, 0, 0);
+        }
+        catch (PublicWarmupException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(exception, "Startup warmup could not prime every public cache.");
+            return new CacheWarmupRun(
+                timer.ElapsedMilliseconds,
+                exception.Succeeded,
+                exception.Failed,
+                exception.Skipped);
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
-            // PublicWarmupService already logged which step failed; keep warming pages anyway.
             logger.LogWarning(exception, "Startup warmup could not prime every public cache.");
+            return new CacheWarmupRun(timer.ElapsedMilliseconds, 0, 1, 0);
         }
-
-        return timer.ElapsedMilliseconds;
     }
 
-    private async Task<int> WarmPagesAsync(CancellationToken cancellationToken)
+    private readonly record struct CacheWarmupRun(long CachesMs, int Succeeded, int Failed, int Skipped)
     {
-        var baseAddress = ResolveLoopbackAddress(
-            server.Features.Get<IServerAddressesFeature>()?.Addresses ?? []);
-        if (baseAddress is null
-            || !Uri.TryCreate(siteOptions.Value.PublicBaseUrl, UriKind.Absolute, out var publicBase))
-        {
-            logger.LogInformation("Startup warmup found no loopback address; skipping page renders.");
-            return 0;
-        }
-
-        var timeout = TimeSpan.FromSeconds(Math.Max(options.Value.PageTimeoutSeconds, 1));
-        using var client = handler is null
-            ? new HttpClient { Timeout = timeout }
-            : new HttpClient(handler, disposeHandler: false) { Timeout = timeout };
-
-        var warmed = 0;
-        foreach (var path in options.Value.Paths)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var timer = Stopwatch.StartNew();
-            try
-            {
-                using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(baseAddress, path));
-                request.Headers.Host = publicBase.Authority;
-                request.Headers.TryAddWithoutValidation("X-Forwarded-Proto", "https");
-                request.Headers.UserAgent.ParseAdd("QueenZone-StartupWarmup");
-                using var response = await client.SendAsync(request, cancellationToken);
-                await response.Content.ReadAsByteArrayAsync(cancellationToken);
-                warmed++;
-                logger.LogInformation(
-                    "Startup warmup rendered {Path} with {StatusCode} in {DurationMs}ms.",
-                    path,
-                    (int)response.StatusCode,
-                    timer.ElapsedMilliseconds);
-            }
-            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
-            {
-                logger.LogWarning(
-                    exception,
-                    "Startup warmup could not render {Path} after {DurationMs}ms.",
-                    path,
-                    timer.ElapsedMilliseconds);
-            }
-        }
-
-        return warmed;
-    }
-
-    /// <summary>
-    /// The first plain-HTTP listener with a real port, with wildcard hosts mapped to loopback.
-    /// Null when the server reports none (for example an in-memory test server).
-    /// </summary>
-    internal static Uri? ResolveLoopbackAddress(IEnumerable<string> addresses)
-    {
-        foreach (var address in addresses)
-        {
-            var candidate = address
-                .Replace("[::]", Loopback, StringComparison.Ordinal)
-                .Replace("0.0.0.0", Loopback, StringComparison.Ordinal)
-                .Replace("*", Loopback, StringComparison.Ordinal)
-                .Replace("+", Loopback, StringComparison.Ordinal);
-            if (Uri.TryCreate(candidate, UriKind.Absolute, out var uri)
-                && uri.Scheme == Uri.UriSchemeHttp
-                && uri.Port > 0)
-            {
-                return uri;
-            }
-        }
-
-        return null;
+        public bool Partial => Failed > 0 || Skipped > 0;
     }
 }

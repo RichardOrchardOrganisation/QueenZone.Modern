@@ -61,7 +61,7 @@ internal class CountingForumRepository : IForumRepository
         ]);
     }
 
-    public Task<IReadOnlyList<ForumRecentThreadItem>> GetLegacyDiscographyThreadsAsync(
+    public virtual Task<IReadOnlyList<ForumRecentThreadItem>> GetLegacyDiscographyThreadsAsync(
         CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<ForumRecentThreadItem>>([]);
 
