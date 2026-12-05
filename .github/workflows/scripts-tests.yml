@@ -40,7 +40,9 @@ jobs:
           node --test tests/js/youtube-scheduler.test.cjs tests/js/youtube-video.test.cjs
 
       - name: Run node:test
-        run: node --test $(find scripts -name '*.test.mjs' | sort)
+        run: |
+          mapfile -t tests < <(find scripts -name '*.test.mjs' | sort)
+          node --test "${tests[@]}"
 
       - name: Check Maestro flow rules
         run: node scripts/check-maestro-flows.mjs

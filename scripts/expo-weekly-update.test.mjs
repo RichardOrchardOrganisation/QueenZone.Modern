@@ -423,7 +423,8 @@ test('the weekly workflow uses a PAT, remote doctor, the pin script, and is not 
   assert.doesNotMatch(workflow, /workflow_run:/);
   assert.doesNotMatch(ci, /expo-weekly-update/);
   assert.doesNotMatch(ci, /needs:[\s\S]*expo-weekly/);
-  assert.match(scriptsTests, /node --test \$\(find scripts -name '\*\.test\.mjs' \| sort\)/);
+  assert.match(scriptsTests, /mapfile -t tests < <\(find scripts -name '\*\.test\.mjs' \| sort\)/);
+  assert.match(scriptsTests, /node --test "\$\{tests\[@\]\}"/);
   assert.doesNotMatch(scriptsTests, /Test Expo weekly update helpers/);
   assert.doesNotMatch(scriptsTests, /node --test scripts\/expo-weekly-update\.test\.mjs/);
   const foundTests = execFileSync('find', ['scripts', '-name', '*.test.mjs'], {
