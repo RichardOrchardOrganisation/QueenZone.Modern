@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using QueenZone.Data;
 using QueenZone.Data.Entities;
 using QueenZone.Web;
+using QueenZone.Web.Pages.Admin.Forum.Moderation;
 
 namespace QueenZone.Web.Tests;
 
@@ -183,6 +184,85 @@ public sealed partial class AdminForumModerationRoutesTests : IClassFixture<Quee
         Assert.Null((await Members().FindByIdAsync(author.Id))!.ForumTrustedAt);
         Assert.Equal(nameof(ForumHoldDecisionStatus.AuthorSuspended),
             Assert.Single(await Logs().ListForPostAsync(created.StarterPostId)).Result);
+    }
+
+    [Fact]
+    public async Task Queue_ListsHeldReplyAndTrustedAuthor()
+    {
+        var author = await CreateMemberAsync("Trusted reply author");
+        await Members().MarkForumTrustedAsync(author.Id, HeldAt.UtcDateTime);
+        var created = await CreateHeldThreadAsync(author, "Trusted starter body");
+        var replyId = await Writes().CreatePostAsync(new NewForumPost(
+            created.TopicId, author.Id, author.DisplayName, "Trusted reply body", HeldAt.AddMinutes(1), Held: true));
+        using var admin = factory.CreateAdminClient(AdminEmail);
+        var queue = System.Net.WebUtility.HtmlDecode(await admin.GetStringAsync("/admin/forum/moderation"));
+        Assert.Contains("Trusted starter body", queue);
+        Assert.Contains("Trusted reply body", queue);
+        Assert.Contains("Trusted", queue);
+        Assert.Contains($"data-post-id=\"{created.StarterPostId}\"", queue);
+        Assert.Contains($"data-post-id=\"{replyId}\"", queue);
+        Assert.Contains($"/admin/forum/moderation/{replyId}/approve", queue);
+    }
+
+    [Fact]
+    public async Task Queue_PaginatesHeldPosts()
+    {
+        var holds = factory.Services.GetRequiredService<IForumHoldRepository>();
+        var createdIds = new List<int>();
+        try
+        {
+            for (var i = 0; i < ForumModerationService.PageSize + 1; i++)
+            {
+                var created = await CreateHeldThreadAsync(
+                    await CreateMemberAsync($"Paged author {i}"), $"Paged body {i}");
+                createdIds.Add(created.StarterPostId);
+            }
+
+            using var admin = factory.CreateAdminClient(AdminEmail);
+            var page1 = System.Net.WebUtility.HtmlDecode(await admin.GetStringAsync("/admin/forum/moderation"));
+            Assert.Contains("Page 1 of ", page1);
+            Assert.Contains("/admin/forum/moderation?pageNumber=2", page1);
+            Assert.DoesNotContain("/admin/forum/moderation?pageNumber=1", page1);
+
+            var last = System.Net.WebUtility.HtmlDecode(
+                await admin.GetStringAsync("/admin/forum/moderation?pageNumber=99"));
+            Assert.Contains($"Paged body {ForumModerationService.PageSize}", last);
+            Assert.Contains("/admin/forum/moderation?pageNumber=", last);
+        }
+        finally
+        {
+            foreach (var postId in createdIds)
+            {
+                await holds.RejectAsync(postId, HeldAt.AddHours(1));
+            }
+        }
+    }
+
+    [Fact]
+    public void QueueRow_ExposesActionFlagsFromAuthorState()
+    {
+        var memberId = Guid.NewGuid();
+        var memberPost = new ForumHeldPost(1, 2, "Topic", true, "Body", memberId, "Fan", HeldAt);
+        var suspended = new ForumModerationQueueRow(memberPost, null, true, false);
+        Assert.False(suspended.ShowApprove);
+        Assert.False(suspended.ShowApproveAndTrust);
+        Assert.False(suspended.ShowRejectAndSuspend);
+        Assert.Equal("Suspended", suspended.AuthorFlag);
+        Assert.Equal($"/admin/members/{memberId}", suspended.AuthorMemberHref);
+
+        var trusted = new ForumModerationQueueRow(memberPost, null, false, true);
+        Assert.True(trusted.ShowApprove);
+        Assert.True(trusted.ShowApproveAndTrust);
+        Assert.True(trusted.ShowRejectAndSuspend);
+        Assert.Equal("Trusted", trusted.AuthorFlag);
+
+        var legacy = new ForumModerationQueueRow(
+            new ForumHeldPost(3, 2, "Topic", false, "Body", null, "Archive", HeldAt), null, false, false);
+        Assert.True(legacy.ShowApprove);
+        Assert.False(legacy.ShowApproveAndTrust);
+        Assert.False(legacy.ShowRejectAndSuspend);
+        Assert.Null(legacy.AuthorMemberHref);
+        Assert.Null(legacy.AuthorFlag);
     }
 
     [Fact]

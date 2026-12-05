@@ -15,10 +15,17 @@ public sealed class IndexModel(
     public int TotalPages { get; private set; } = 1;
     public string? StatusMessage { get; private set; }
     public IReadOnlyList<BreadcrumbItem> Breadcrumbs { get; private set; } = [];
+    public bool HasItems => Items.Count > 0;
+    public bool HasStatusMessage => !string.IsNullOrWhiteSpace(StatusMessage);
+    public bool ShowPagination => TotalPages > 1;
+    public bool HasPreviousPage => PageNumber > 1;
+    public bool HasNextPage => PageNumber < TotalPages;
+    public string HeldCountLabel =>
+        $"{TotalCount} held {(TotalCount == 1 ? "item" : "items")}.";
 
-    public async Task<IActionResult> OnGetAsync(int page = 1, CancellationToken cancellationToken = default)
+    public async Task<IActionResult> OnGetAsync(int pageNumber = 1, CancellationToken cancellationToken = default)
     {
-        PageNumber = Math.Max(1, page);
+        PageNumber = Math.Max(1, pageNumber);
         TotalCount = await holds.CountHeldAsync(cancellationToken);
         TotalPages = Math.Max(1, (int)Math.Ceiling(TotalCount / (double)ForumModerationService.PageSize));
         if (PageNumber > TotalPages)
@@ -44,19 +51,27 @@ public sealed class IndexModel(
             }
         }
 
-        Items = held.Select(item =>
-        {
-            var author = item.AuthorMemberId is Guid id && authors.TryGetValue(id, out var match) ? match : null;
-            return new ForumModerationQueueRow(
-                item,
-                author,
-                author?.IsSuspended == true,
-                author?.ForumTrustedAt is not null);
-        }).ToList();
+        Items = held.Select(item => ToRow(item, authors)).ToList();
         StatusMessage = TempData["ForumModerationMessage"] as string;
         ViewData["Title"] = "Forum moderation";
         Breadcrumbs = AdminBreadcrumbs.Section("Forum moderation", "/admin/forum/moderation");
         return Page();
+    }
+
+    private static ForumModerationQueueRow ToRow(
+        ForumHeldPost item, IReadOnlyDictionary<Guid, MemberAccount> authors)
+    {
+        MemberAccount? author = null;
+        if (item.AuthorMemberId is Guid id)
+        {
+            authors.TryGetValue(id, out author);
+        }
+
+        return new ForumModerationQueueRow(
+            item,
+            author,
+            author?.IsSuspended == true,
+            author?.ForumTrustedAt is not null);
     }
 }
 
@@ -64,4 +79,16 @@ public sealed record ForumModerationQueueRow(
     ForumHeldPost Post,
     MemberAccount? Author,
     bool AuthorIsSuspended,
-    bool AuthorIsTrusted);
+    bool AuthorIsTrusted)
+{
+    public bool ShowApprove => !AuthorIsSuspended;
+
+    public bool ShowApproveAndTrust => ShowApprove && Post.AuthorMemberId is not null;
+
+    public bool ShowRejectAndSuspend => !AuthorIsSuspended && Post.AuthorMemberId is not null;
+
+    public string? AuthorMemberHref =>
+        Post.AuthorMemberId is Guid id ? $"/admin/members/{id}" : null;
+
+    public string? AuthorFlag => AuthorIsSuspended ? "Suspended" : AuthorIsTrusted ? "Trusted" : null;
+}
