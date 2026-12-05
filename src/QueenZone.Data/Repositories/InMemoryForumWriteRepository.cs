@@ -73,12 +73,13 @@ public sealed class InMemoryForumWriteRepository : IForumWriteRepository
             {
                 var header = SampleForumData.TryGetSeedTopicHeader(post.TopicId)
                     ?? throw new InvalidOperationException("Forum thread not found.");
+                var seedLastPostAt = SampleForumData.GetSeedTopicLastActivity(post.TopicId);
                 threads.Add(new ForumWriteThread(
                     post.TopicId,
                     header.ForumId,
                     header.Title,
-                    post.CreatedAt,
-                    post.Held ? DateTimeOffset.MinValue : post.CreatedAt,
+                    seedLastPostAt,
+                    post.Held ? seedLastPostAt : post.CreatedAt,
                     SampleForumData.CreateSeedPosts(post.TopicId).Count,
                     IsLocked: false));
                 index = threads.Count - 1;
@@ -234,8 +235,8 @@ public sealed class InMemoryForumWriteRepository : IForumWriteRepository
                     topicId,
                     header.ForumId,
                     header.Title,
-                    DateTimeOffset.MinValue,
-                    DateTimeOffset.MinValue,
+                    SampleForumData.GetSeedTopicLastActivity(topicId),
+                    SampleForumData.GetSeedTopicLastActivity(topicId),
                     SampleForumData.CreateSeedPosts(topicId).Count,
                     IsLocked: false));
         }
@@ -250,11 +251,20 @@ public sealed class InMemoryForumWriteRepository : IForumWriteRepository
         }
     }
 
-    public Task<int> CountApprovedPostsByMemberAsync(Guid memberId, CancellationToken cancellationToken = default)
+    public Task<int> CountApprovedPostsByMemberAsync(Guid memberId, CancellationToken cancellationToken = default) =>
+        CountApprovedPostsByMemberAsync(memberId, int.MaxValue, cancellationToken);
+
+    public Task<int> CountApprovedPostsByMemberAsync(
+        Guid memberId, int take, CancellationToken cancellationToken = default)
     {
         lock (sync)
         {
-            return Task.FromResult(posts.Count(post => post.MemberId == memberId && !post.IsHidden));
+            if (take <= 0)
+            {
+                return Task.FromResult(0);
+            }
+
+            return Task.FromResult(posts.Where(post => post.MemberId == memberId && !post.IsHidden).Take(take).Count());
         }
     }
 

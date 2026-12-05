@@ -15,6 +15,7 @@ public sealed class IndexModel(AdminDashboardService dashboardService) : PageMod
     public int OpenPrivateMessageReportCount { get; private set; }
     public int OpenForumPostReportCount { get; private set; }
     public int OpenFanPerformanceReportCount { get; private set; }
+    public int HeldForumPostCount { get; private set; }
     public GoogleAnalyticsTrafficSnapshot Traffic { get; private set; } =
         GoogleAnalyticsTrafficSnapshot.Unavailable("Google Analytics traffic has not loaded.");
 
@@ -35,6 +36,7 @@ public sealed class IndexModel(AdminDashboardService dashboardService) : PageMod
         OpenPrivateMessageReportCount = snapshot.OpenPrivateMessageReportCount;
         OpenForumPostReportCount = snapshot.OpenForumPostReportCount;
         OpenFanPerformanceReportCount = snapshot.OpenFanPerformanceReportCount;
+        HeldForumPostCount = snapshot.HeldForumPostCount;
         Traffic = snapshot.Traffic;
         return Page();
     }

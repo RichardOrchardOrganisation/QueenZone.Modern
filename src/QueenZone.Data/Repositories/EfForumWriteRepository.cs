@@ -349,11 +349,30 @@ public sealed class EfForumWriteRepository(QueenZoneDbContext dbContext) : IForu
                 cancellationToken);
     }
 
-    public async Task<int> CountApprovedPostsByMemberAsync(Guid memberId, CancellationToken cancellationToken = default)
+    public Task<int> CountApprovedPostsByMemberAsync(Guid memberId, CancellationToken cancellationToken = default) =>
+        CountApprovedPostsCoreAsync(memberId, take: null, cancellationToken);
+
+    public Task<int> CountApprovedPostsByMemberAsync(
+        Guid memberId, int take, CancellationToken cancellationToken = default) =>
+        CountApprovedPostsCoreAsync(memberId, take, cancellationToken);
+
+    private async Task<int> CountApprovedPostsCoreAsync(
+        Guid memberId, int? take, CancellationToken cancellationToken)
     {
-        return await dbContext.ModernForumPosts
+        if (take is <= 0)
+        {
+            return 0;
+        }
+
+        var query = dbContext.ModernForumPosts
             .AsNoTracking()
-            .CountAsync(post => post.AuthorMemberId == memberId && !post.IsHidden, cancellationToken);
+            .Where(post => post.AuthorMemberId == memberId && !post.IsHidden);
+        if (take is int limit)
+        {
+            query = query.Take(limit);
+        }
+
+        return await query.CountAsync(cancellationToken);
     }
 
     public async Task<ForumAuthorContentSummary> GetAuthorForumContentSummaryAsync(

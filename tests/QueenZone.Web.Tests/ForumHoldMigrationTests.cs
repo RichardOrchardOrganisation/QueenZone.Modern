@@ -59,4 +59,40 @@ public sealed class ForumHoldMigrationTests
             }
         }
     }
+
+    [Fact]
+    public void AddForumModerationQueue_AddsTrustedColumnAndLogTable()
+    {
+        using var dbContext = new QueenZoneDbContext(new DbContextOptionsBuilder<QueenZoneDbContext>()
+            .UseSqlServer("Server=localhost;Database=MigrationSqlShape;Integrated Security=True;TrustServerCertificate=True")
+            .Options);
+        var sql = dbContext.Database.GetService<IMigrator>().GenerateScript(
+            "AddForumHoldColumns", "AddForumModerationQueue");
+        Assert.Contains("ALTER TABLE [MemberAccounts] ADD [ForumTrustedAt] datetime2 NULL", sql);
+        Assert.Contains("CREATE TABLE [ForumModerationLog]", sql);
+        Assert.Contains("[ActorEmail] nvarchar(256) NOT NULL", sql);
+        Assert.Contains("[OccurredAt] datetimeoffset NOT NULL", sql);
+        Assert.Contains("IX_ForumModerationLog_PostId_OccurredAt", sql);
+        Assert.Contains("IX_ForumModerationLog_OccurredAt", sql);
+        Assert.DoesNotContain("ModernForumPost", sql);
+        var operations = new AddForumModerationQueue().UpOperations;
+        Assert.Contains(operations, operation => operation is AddColumnOperation column
+            && column.Name == "ForumTrustedAt" && column.Table == "MemberAccounts");
+        Assert.Contains(operations, operation => operation is CreateTableOperation table
+            && table.Name == "ForumModerationLog");
+    }
+
+    [Fact]
+    public void AddForumModerationQueue_DownDropsLogTableBeforeTrustedColumn()
+    {
+        using var dbContext = new QueenZoneDbContext(new DbContextOptionsBuilder<QueenZoneDbContext>()
+            .UseSqlServer("Server=localhost;Database=MigrationSqlShape;Integrated Security=True;TrustServerCertificate=True")
+            .Options);
+        var sql = dbContext.Database.GetService<IMigrator>().GenerateScript(
+            "AddForumModerationQueue", "AddForumHoldColumns");
+        var dropTable = sql.IndexOf("DROP TABLE [ForumModerationLog]", StringComparison.Ordinal);
+        var dropColumn = sql.IndexOf("ALTER TABLE [MemberAccounts] DROP COLUMN [ForumTrustedAt]", StringComparison.Ordinal);
+        Assert.True(dropTable >= 0);
+        Assert.True(dropColumn > dropTable);
+    }
 }

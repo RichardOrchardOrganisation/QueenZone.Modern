@@ -17,7 +17,7 @@ namespace QueenZone.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.13")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -806,6 +806,58 @@ namespace QueenZone.Data.Migrations
                     b.ToTable("FanPerformanceSubmissions", (string)null);
                 });
 
+            modelBuilder.Entity("QueenZone.Data.Entities.ForumModerationLogEntity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("ActorEmail")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<Guid?>("AuthorMemberId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Details")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("PostId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Result")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int>("TopicId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OccurredAt")
+                        .IsDescending()
+                        .HasDatabaseName("IX_ForumModerationLog_OccurredAt");
+
+                    b.HasIndex("PostId", "OccurredAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("IX_ForumModerationLog_PostId_OccurredAt");
+
+                    b.ToTable("ForumModerationLog", (string)null);
+                });
+
             modelBuilder.Entity("QueenZone.Data.Entities.ForumPollEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1360,6 +1412,9 @@ namespace QueenZone.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
+
+                    b.Property<DateTime?>("ForumTrustedAt")
+                        .HasColumnType("datetime2");
 
                     b.Property<bool>("IsSuspended")
                         .ValueGeneratedOnAdd()

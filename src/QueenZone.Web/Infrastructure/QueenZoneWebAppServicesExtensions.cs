@@ -99,6 +99,7 @@ internal static class QueenZoneWebAppServicesExtensions
         services.AddScoped<ForumPostWriteService>();
         services.AddScoped<ForumPostEditService>();
         services.AddScoped<ForumPostReportService>();
+        services.AddScoped<ForumModerationService>();
     }
 
     private static void AddPushServices(this IServiceCollection services)

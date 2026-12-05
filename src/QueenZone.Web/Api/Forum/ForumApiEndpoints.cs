@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
@@ -418,10 +419,7 @@ public static class ForumApiEndpoints
                 statusCode: StatusCodes.Status403Forbidden,
                 title: "Forbidden",
                 detail: ForumPostWriteService.SuspendedMessage),
-            ForumWriteStatus.RateLimited => Results.Problem(
-                statusCode: StatusCodes.Status429TooManyRequests,
-                title: "Too Many Requests",
-                detail: ForumPostWriteService.RateLimitedMessage),
+            ForumWriteStatus.RateLimited => new RateLimitedProblemResult(outcome.RetryAfterSeconds),
             ForumWriteStatus.ValidationFailed or ForumWriteStatus.AttachmentFailed => Results.Problem(
                 statusCode: StatusCodes.Status400BadRequest,
                 title: "Bad Request",
@@ -479,6 +477,20 @@ public static class ForumApiEndpoints
             statusCode: StatusCodes.Status404NotFound,
             title: "Not Found",
             detail: $"No public forum topic with id '{id}'.");
+
+    private sealed class RateLimitedProblemResult(int retryAfterSeconds) : IResult
+    {
+        public async Task ExecuteAsync(HttpContext httpContext)
+        {
+            httpContext.Response.Headers.RetryAfter = Math.Max(1, retryAfterSeconds)
+                .ToString(CultureInfo.InvariantCulture);
+            await Results.Problem(
+                    statusCode: StatusCodes.Status429TooManyRequests,
+                    title: "Too Many Requests",
+                    detail: ForumPostWriteService.RateLimitedMessage)
+                .ExecuteAsync(httpContext);
+        }
+    }
 }
 
 public sealed record ForumPostRouteIds(

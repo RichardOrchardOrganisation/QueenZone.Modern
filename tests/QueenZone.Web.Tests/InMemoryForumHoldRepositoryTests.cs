@@ -89,12 +89,43 @@ public sealed class InMemoryForumHoldRepositoryTests
     {
         const int topicId = 1002;
         var before = await writes.GetThreadAsync(topicId);
+        Assert.NotEqual(DateTimeOffset.MinValue, before!.LastPostAt);
         var reply = await writes.CreatePostAsync(new NewForumPost(topicId, Author, "Fan", "Reply", CreatedAt, Held: true));
         var holds = new InMemoryForumHoldRepository(writes);
-        Assert.Equal(before!.LastPostAt, (await writes.GetThreadAsync(topicId))!.LastPostAt);
+        Assert.Equal(before.LastPostAt, (await writes.GetThreadAsync(topicId))!.LastPostAt);
         Assert.Equal(before.PostCount, (await writes.GetThreadAsync(topicId))!.PostCount);
+        Assert.Equal(reply, (await holds.GetHeldAsync(reply))!.PostId);
         Assert.False(Assert.Single(await holds.ListHeldAsync(0, 10)).IsTopicStarter);
         Assert.False((await holds.ApproveAsync(reply, CreatedAt)).IsTopicStarter);
+        Assert.Null(await holds.GetHeldAsync(reply));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Approve_RefusesWhenAuthorIsSuspended(bool starter)
+    {
+        var members = new InMemoryMemberAccountRepository();
+        await members.CreateAsync(new QueenZone.Data.Entities.MemberAccount
+        {
+            Id = Author,
+            Email = "fan@example.test",
+            DisplayName = "Fan",
+            CreatedAt = CreatedAt.UtcDateTime,
+            IsSuspended = true,
+        });
+        var holds = new InMemoryForumHoldRepository(writes, members);
+        var created = await writes.CreateThreadAsync(NewThread(starter));
+        var postId = starter ? created.StarterPostId : await writes.CreatePostAsync(new NewForumPost(
+            created.TopicId, Author, "Fan", "Reply", CreatedAt.AddMinutes(1), Held: true));
+
+        var result = await holds.ApproveAsync(postId, CreatedAt.AddHours(1));
+        Assert.Equal(ForumHoldDecisionStatus.AuthorSuspended, result.Status);
+        Assert.Equal(created.TopicId, result.TopicId);
+        Assert.Equal(starter, result.IsTopicStarter);
+        Assert.Equal(starter, (await writes.GetThreadAsync(created.TopicId))!.IsHidden);
+        Assert.Equal(postId, (await holds.GetHeldAsync(postId))!.PostId);
+        Assert.DoesNotContain(writes.GetPostsForTopic(created.TopicId), post => post.PostId == postId && !post.IsHidden);
     }
 
     [Fact]

@@ -310,8 +310,70 @@ public sealed class EfForumHoldRepositoryTests : IAsyncDisposable
     {
         var created = await CreateThreadAsync();
         Assert.Equal(created.StarterPostId, Assert.Single(await holds.ListHeldAsync(-1, 10)).PostId);
+        Assert.Equal(created.StarterPostId, (await holds.GetHeldAsync(created.StarterPostId))!.PostId);
         Assert.Empty(await holds.ListHeldAsync(0, -1));
         Assert.Empty(await holds.ListHeldAsync(-1, 0));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Approve_RefusesWhenAuthorIsSuspended(bool starter)
+    {
+        var created = await CreateThreadAsync(held: starter);
+        var postId = starter ? created.StarterPostId : await CreateReplyAsync(created.TopicId, CreatedAt.AddHours(1));
+        var member = await dbContext.MemberAccounts.SingleAsync();
+        member.IsSuspended = true;
+        await dbContext.SaveChangesAsync();
+        dbContext.ChangeTracker.Clear();
+
+        var result = await holds.ApproveAsync(postId, CreatedAt.AddDays(1));
+        Assert.Equal(ForumHoldDecisionStatus.AuthorSuspended, result.Status);
+        Assert.Equal(created.TopicId, result.TopicId);
+        Assert.Equal(starter, result.IsTopicStarter);
+        dbContext.ChangeTracker.Clear();
+        var post = await dbContext.ModernForumPosts.SingleAsync(item => item.LegacyPostId == postId);
+        var thread = await dbContext.ModernForumThreads.SingleAsync();
+        Assert.True(post.IsHidden);
+        Assert.NotNull(post.HeldAt);
+        Assert.Null(post.RejectedAt);
+        Assert.Equal(starter, thread.IsHidden);
+        Assert.Equal(starter ? CreatedAt.UtcDateTime : (DateTime?)null, thread.HeldAt);
+        Assert.Equal(postId, (await holds.GetHeldAsync(postId))!.PostId);
+        Assert.Equal(1, await holds.CountHeldAsync());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Approve_RollsBackWhenStatsWriteFails(bool starter)
+    {
+        var created = await CreateThreadAsync(held: starter);
+        var postId = starter ? created.StarterPostId : await CreateReplyAsync(created.TopicId, CreatedAt.AddHours(1));
+        var failing = new EfForumHoldRepository(dbContext, new ThrowingForumHoldStatsWriter());
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => failing.ApproveAsync(postId, CreatedAt.AddDays(1)));
+        dbContext.ChangeTracker.Clear();
+        var post = await dbContext.ModernForumPosts.SingleAsync(item => item.LegacyPostId == postId);
+        var thread = await dbContext.ModernForumThreads.SingleAsync();
+        Assert.True(post.IsHidden);
+        Assert.NotNull(post.HeldAt);
+        Assert.Null(post.RejectedAt);
+        Assert.Equal(starter, thread.IsHidden);
+        Assert.Equal(postId, (await holds.GetHeldAsync(postId))!.PostId);
+        Assert.Equal(starter ? 0 : 1, await dbContext.ModernForumCategories.Select(category => category.LegacyPostCount).SingleAsync());
+    }
+
+    private sealed class ThrowingForumHoldStatsWriter : IForumHoldStatsWriter
+    {
+        public Task ApplyCreateThreadStatsAsync(
+            ModernForumThreadEntity thread, DateTime updatedAt, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("stats");
+
+        public Task ApplyCreatePostStatsAsync(
+            long threadId, int legacyTopicId, DateTime updatedAt, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("stats");
     }
 
     public async ValueTask DisposeAsync()

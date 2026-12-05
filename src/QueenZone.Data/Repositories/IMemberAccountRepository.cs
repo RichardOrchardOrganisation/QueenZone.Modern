@@ -161,6 +161,12 @@ public interface IMemberAccountRepository : IAppleRevocationRepository
     Task<MemberAccount?> ReinstateAsync(Guid memberId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Records that an admin trusts this member for forum posting. Existing timestamps are kept.
+    /// </summary>
+    Task<MemberAccount?> MarkForumTrustedAsync(
+        Guid memberId, DateTime trustedAt, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Schedules deletion after the policy cooling-off period. The account remains usable and
     /// unchanged until it is cancelled or <see cref="PurgeDeletedAccountsAsync"/> runs.
     /// </summary>

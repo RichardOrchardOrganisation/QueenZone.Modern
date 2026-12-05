@@ -77,6 +77,14 @@ public sealed class NewThreadModel(
         return MapOutcome(outcome);
     }
 
+    private IActionResult RateLimitedResult(ForumWriteOutcome outcome)
+    {
+        Response.Headers.RetryAfter = Math.Max(1, outcome.RetryAfterSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        ModelState.AddModelError(string.Empty, ForumPostWriteService.RateLimitedMessage);
+        Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        return Page();
+    }
+
     private IActionResult MapOutcome(ForumWriteOutcome outcome)
     {
         Body = outcome.SanitizedBody;
@@ -87,7 +95,7 @@ public sealed class NewThreadModel(
             case ForumWriteStatus.CategoryNotFound:
                 return NotFound();
             case ForumWriteStatus.RateLimited:
-                return StatusCode(StatusCodes.Status429TooManyRequests);
+                return RateLimitedResult(outcome);
             case ForumWriteStatus.MemberSuspended:
                 return Challenge();
             case ForumWriteStatus.ValidationFailed:

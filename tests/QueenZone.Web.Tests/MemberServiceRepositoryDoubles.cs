@@ -138,6 +138,10 @@ internal sealed class FailingUpdateAvatarRepository(IMemberAccountRepository inn
     public Task<MemberAccount?> ReinstateAsync(Guid memberId, CancellationToken cancellationToken = default) =>
         inner.ReinstateAsync(memberId, cancellationToken);
 
+    public Task<MemberAccount?> MarkForumTrustedAsync(
+        Guid memberId, DateTime trustedAt, CancellationToken cancellationToken = default) =>
+        inner.MarkForumTrustedAsync(memberId, trustedAt, cancellationToken);
+
     public Task<MemberAccountDeletionRequestResult?> RequestDeletionAsync(
         Guid memberId,
         DateTime requestedAt,

@@ -94,6 +94,37 @@ public sealed class ForumAntiSpamTests
     }
 
     [Fact]
+    public async Task Trusted_member_uses_established_limits_and_skips_approved_probe()
+    {
+        using var fixture = new Fixture();
+        var created = fixture.Now.UtcDateTime.AddDays(-1);
+        var trustedAt = fixture.Now.UtcDateTime;
+        for (var i = 0; i < 5; i++)
+        {
+            var allowed = await fixture.Limiter.EvaluateAsync(
+                fixture.MemberId, created, ForumClientContext.Unknown, trustedAt);
+            Assert.True(allowed.Allowed);
+            await fixture.SeedAsync(1, fixture.Now);
+        }
+
+        var denied = await fixture.Limiter.EvaluateAsync(
+            fixture.MemberId, created, ForumClientContext.Unknown, trustedAt);
+        Assert.False(denied.Allowed);
+        Assert.Equal(ForumPostRateLimiter.MinuteRetryAfterSeconds, denied.RetryAfterSeconds);
+    }
+
+    [Fact]
+    public async Task Minute_denial_reports_retry_after_seconds()
+    {
+        using var fixture = new Fixture();
+        await fixture.SeedAsync(2, fixture.Now);
+        var denied = await fixture.Limiter.EvaluateAsync(
+            fixture.MemberId, fixture.Now.UtcDateTime.AddDays(-1), ForumClientContext.Unknown, null);
+        Assert.False(denied.Allowed);
+        Assert.Equal(ForumPostRateLimiter.MinuteRetryAfterSeconds, denied.RetryAfterSeconds);
+    }
+
+    [Fact]
     public async Task Cache_does_not_extend_old_rolling_hits()
     {
         using var fixture = new Fixture();

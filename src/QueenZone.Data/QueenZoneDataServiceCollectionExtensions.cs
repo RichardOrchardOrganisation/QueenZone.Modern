@@ -80,6 +80,7 @@ public static class QueenZoneDataServiceCollectionExtensions
         services.AddScoped<IAppleRevocationRepository>(sp => sp.GetRequiredService<IMemberAccountRepository>());
         services.AddScoped<IForumWriteRepository, EfForumWriteRepository>();
         services.AddScoped<IForumHoldRepository, EfForumHoldRepository>();
+        services.AddScoped<IForumModerationLogRepository, EfForumModerationLogRepository>();
         services.AddScoped<IForumAttachmentRepository, EfForumAttachmentRepository>();
         services.AddScoped<IForumPollRepository, EfForumPollRepository>();
         services.AddScoped<IHomePollRepository, EfHomePollRepository>();
@@ -178,7 +179,11 @@ public static class QueenZoneDataServiceCollectionExtensions
         forumWriteRepository.AttachPollRepository(forumPollRepository);
         services.AddSingleton(forumWriteRepository);
         services.AddSingleton<IForumWriteRepository>(forumWriteRepository);
-        services.AddSingleton<IForumHoldRepository>(new InMemoryForumHoldRepository(forumWriteRepository));
+        services.AddSingleton<IForumHoldRepository>(sp =>
+            new InMemoryForumHoldRepository(
+                forumWriteRepository,
+                sp.GetRequiredService<IMemberAccountRepository>()));
+        services.AddSingleton<IForumModerationLogRepository, InMemoryForumModerationLogRepository>();
         services.AddSingleton<IForumAttachmentRepository>(forumAttachmentRepository);
         services.AddSingleton<IForumPollRepository>(forumPollRepository);
         var homePollStore = new SharedHomePollStore();

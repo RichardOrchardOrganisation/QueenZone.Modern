@@ -63,6 +63,7 @@ public sealed class WebRegistrationCharacterizationTests
             (typeof(ForumPostWriteService), ServiceLifetime.Scoped),
             (typeof(ForumPostEditService), ServiceLifetime.Scoped),
             (typeof(ForumPostReportService), ServiceLifetime.Scoped),
+            (typeof(ForumModerationService), ServiceLifetime.Scoped),
             (typeof(HomePollVoteService), ServiceLifetime.Scoped),
             (typeof(QuizSprintService), ServiceLifetime.Scoped),
             (typeof(IFcmAccessTokenProvider), ServiceLifetime.Singleton),

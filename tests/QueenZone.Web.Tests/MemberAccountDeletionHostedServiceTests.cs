@@ -311,6 +311,10 @@ public sealed class MemberAccountDeletionHostedServiceTests
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
+        public Task<MemberAccount?> MarkForumTrustedAsync(
+            Guid memberId, DateTime trustedAt, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
         public Task<MemberAccountDeletionRequestResult?> RequestDeletionAsync(
             Guid memberId,
             DateTime requestedAt,

@@ -514,6 +514,21 @@ public sealed class EfMemberAccountRepository : IMemberAccountRepository
         return account;
     }
 
+    public async Task<MemberAccount?> MarkForumTrustedAsync(
+        Guid memberId, DateTime trustedAt, CancellationToken cancellationToken = default)
+    {
+        var account = await dbContext.MemberAccounts
+            .SingleOrDefaultAsync(a => a.Id == memberId, cancellationToken);
+        if (account is null)
+        {
+            return null;
+        }
+
+        account.ForumTrustedAt ??= trustedAt;
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return account;
+    }
+
     public Task<MemberAccountDeletionRequestResult?> RequestDeletionAsync(
         Guid memberId,
         DateTime requestedAt,
