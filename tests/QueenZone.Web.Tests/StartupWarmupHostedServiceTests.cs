@@ -30,6 +30,22 @@ public sealed class StartupWarmupHostedServiceTests
     public void PrimingBudgetSeconds_defaults_to_20() =>
         Assert.Equal(20, new StartupWarmupOptions().PrimingBudgetSeconds);
 
+    [Fact]
+    public void TryCancelBudget_cancels_an_open_source()
+    {
+        using var source = new CancellationTokenSource();
+        StartupWarmupHostedService.TryCancelBudget(source);
+        Assert.True(source.IsCancellationRequested);
+    }
+
+    [Fact]
+    public void TryCancelBudget_does_not_throw_when_the_source_is_disposed()
+    {
+        var source = new CancellationTokenSource();
+        source.Dispose();
+        StartupWarmupHostedService.TryCancelBudget(source);
+    }
+
     [Theory]
     [InlineData("Production", true, true)]
     [InlineData("Production", false, false)]
