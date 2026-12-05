@@ -43,7 +43,11 @@ public sealed class StartupWarmupHostedServiceTests
     {
         var source = new CancellationTokenSource();
         source.Dispose();
-        StartupWarmupHostedService.TryCancelBudget(source);
+        var exception = Record.Exception(() =>
+            StartupWarmupHostedService.TryCancelBudget(
+                source,
+                NullLogger<StartupWarmupHostedService>.Instance));
+        Assert.Null(exception);
     }
 
     [Theory]

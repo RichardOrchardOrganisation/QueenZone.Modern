@@ -71,11 +71,11 @@ public class StartupWarmupHostedService(
         var budgetSeconds = options.Value.PrimingBudgetSeconds;
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         using var budgetTimer = timeProvider.CreateTimer(
-            static state =>
+            state =>
             {
                 if (state is CancellationTokenSource source)
                 {
-                    TryCancelBudget(source);
+                    TryCancelBudget(source, logger);
                 }
             },
             budget,
@@ -117,15 +117,17 @@ public class StartupWarmupHostedService(
     /// Cancels the priming-budget CTS. The timer callback can still run after the timer is
     /// disposed, so <see cref="ObjectDisposedException"/> is ignored.
     /// </summary>
-    internal static void TryCancelBudget(CancellationTokenSource source)
+    internal static void TryCancelBudget(CancellationTokenSource source, ILogger? logger = null)
     {
         try
         {
             source.Cancel();
         }
-        catch (ObjectDisposedException)
+        catch (ObjectDisposedException exception)
         {
-            return;
+            logger?.LogTrace(
+                exception,
+                "Startup warmup budget timer fired after the budget CTS was disposed.");
         }
     }
 
