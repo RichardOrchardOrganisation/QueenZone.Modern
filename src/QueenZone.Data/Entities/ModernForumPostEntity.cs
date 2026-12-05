@@ -56,5 +56,11 @@ public sealed class ModernForumPostEntity
     /// </summary>
     public bool IsHidden { get; set; }
 
+    /// <summary>UTC time the content was held for moderation.</summary>
+    public DateTime? HeldAt { get; set; }
+
+    /// <summary>UTC time the held content was rejected.</summary>
+    public DateTime? RejectedAt { get; set; }
+
     public ModernForumThreadEntity? Thread { get; set; }
 }

@@ -53,6 +53,8 @@ public sealed class EfForumPostMemberIdCountContractTests : ForumPostMemberIdCou
         dbContext.Database.ExecuteSqlRaw("""
             CREATE TABLE ModernForumPost
             (
+                HeldAt TEXT NULL,
+                RejectedAt TEXT NULL,
                 AuthorMemberId TEXT NULL,
                 AuthorDisplayName TEXT NOT NULL,
                 PostedAt TEXT NULL,

@@ -13,6 +13,9 @@ public sealed class ModernForumPostEntityConfiguration : IEntityTypeConfiguratio
             table.ExcludeFromMigrations();
             table.HasTrigger("TR_ModernForumPost_RefreshArchiveAuthorSummary");
         });
+        builder.HasIndex(post => post.HeldAt)
+            .HasDatabaseName("IX_ModernForumPost_Held")
+            .HasFilter("[HeldAt] IS NOT NULL AND [RejectedAt] IS NULL");
         builder.HasKey(post => post.Id);
         builder.Property(post => post.AuthorDisplayName).HasMaxLength(100).IsRequired();
         builder.Property(post => post.BodyHtml).IsUnicode().HasColumnType("nvarchar(max)").IsRequired();

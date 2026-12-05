@@ -7,14 +7,16 @@ public sealed record NewForumThread(
     string Subject,
     string Body,
     DateTimeOffset CreatedAt,
-    NewForumPoll? Poll = null);
+    NewForumPoll? Poll = null,
+    bool Held = false);
 
 public sealed record NewForumPost(
     int TopicId,
     Guid AuthorMemberId,
     string AuthorDisplayName,
     string Body,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    bool Held = false);
 
 public sealed record ForumWriteThread(
     int TopicId,
@@ -25,7 +27,9 @@ public sealed record ForumWriteThread(
     int PostCount,
     bool IsLocked,
     bool HasPoll = false,
-    bool IsHidden = false);
+    bool IsHidden = false,
+    DateTimeOffset? HeldAt = null,
+    DateTimeOffset? RejectedAt = null);
 
 public sealed record ForumThreadCreateResult(int TopicId, int StarterPostId);
 

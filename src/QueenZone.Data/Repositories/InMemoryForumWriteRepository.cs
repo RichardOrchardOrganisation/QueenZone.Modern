@@ -6,6 +6,10 @@ public sealed class InMemoryForumWriteRepository : IForumWriteRepository
     private readonly List<InMemoryForumWritePost> posts = [];
     private readonly List<ForumCategoryItem> createdCategories = [];
     private readonly object sync = new();
+    internal List<ForumWriteThread> Threads => threads;
+    internal List<InMemoryForumWritePost> Posts => posts;
+    internal object Sync => sync;
+
     private int nextTopicId = 200_000;
     private int nextPostId = 2_000_000;
     private InMemoryForumPollRepository? pollRepository;
@@ -32,16 +36,20 @@ public sealed class InMemoryForumWriteRepository : IForumWriteRepository
                 thread.Subject.Trim(),
                 thread.CreatedAt,
                 thread.CreatedAt,
-                1,
+                thread.Held ? 0 : 1,
                 IsLocked: false,
-                HasPoll: thread.Poll is not null));
+                HasPoll: thread.Poll is not null,
+                IsHidden: thread.Held,
+                HeldAt: thread.Held ? thread.CreatedAt : null));
             posts.Add(new InMemoryForumWritePost(
                 postId,
                 topicId,
                 thread.AuthorMemberId,
                 thread.AuthorDisplayName,
                 thread.Body,
-                thread.CreatedAt));
+                thread.CreatedAt,
+                IsHidden: thread.Held,
+                HeldAt: thread.Held ? thread.CreatedAt : null));
         }
 
         if (thread.Poll is not null && pollRepository is not null)
@@ -70,7 +78,7 @@ public sealed class InMemoryForumWriteRepository : IForumWriteRepository
                     header.ForumId,
                     header.Title,
                     post.CreatedAt,
-                    post.CreatedAt,
+                    post.Held ? DateTimeOffset.MinValue : post.CreatedAt,
                     SampleForumData.CreateSeedPosts(post.TopicId).Count,
                     IsLocked: false));
                 index = threads.Count - 1;
@@ -89,12 +97,17 @@ public sealed class InMemoryForumWriteRepository : IForumWriteRepository
                 post.AuthorMemberId,
                 post.AuthorDisplayName,
                 post.Body,
-                post.CreatedAt));
-            threads[index] = thread with
+                post.CreatedAt,
+                IsHidden: post.Held,
+                HeldAt: post.Held ? post.CreatedAt : null));
+            if (!post.Held)
             {
-                LastPostAt = post.CreatedAt,
-                PostCount = thread.PostCount + 1,
-            };
+                threads[index] = thread with
+                {
+                    LastPostAt = post.CreatedAt,
+                    PostCount = thread.PostCount + 1,
+                };
+            }
             return Task.FromResult(postId);
         }
     }
@@ -304,7 +317,8 @@ public sealed class InMemoryForumWriteRepository : IForumWriteRepository
             var startedTopicIds = StartedTopicIds(matching);
             for (var i = 0; i < threads.Count; i++)
             {
-                if (startedTopicIds.Contains(threads[i].TopicId))
+                if (startedTopicIds.Contains(threads[i].TopicId)
+                    && threads[i].HeldAt is null && threads[i].RejectedAt is null)
                 {
                     threads[i] = threads[i] with { IsHidden = false };
                 }
@@ -312,7 +326,7 @@ public sealed class InMemoryForumWriteRepository : IForumWriteRepository
 
             for (var i = 0; i < posts.Count; i++)
             {
-                if (matching.Contains(posts[i]))
+                if (matching.Contains(posts[i]) && posts[i].HeldAt is null && posts[i].RejectedAt is null)
                 {
                     posts[i] = posts[i] with { IsHidden = false };
                 }
@@ -437,4 +451,6 @@ public sealed record InMemoryForumWritePost(
     DateTimeOffset? EditedAt = null,
     int EditCount = 0,
     bool IsHidden = false,
-    DateTimeOffset? UpdatedAt = null);
+    DateTimeOffset? UpdatedAt = null,
+    DateTimeOffset? HeldAt = null,
+    DateTimeOffset? RejectedAt = null);

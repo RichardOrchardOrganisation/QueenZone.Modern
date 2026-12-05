@@ -25,6 +25,8 @@ public sealed class EfForumArchiveAuthorRepositoryTests : IAsyncDisposable
         dbContext.Database.EnsureCreated();
         dbContext.Database.ExecuteSqlRaw("""
             CREATE TABLE ModernForumThread (
+                HeldAt TEXT NULL,
+                RejectedAt TEXT NULL,
                 Id INTEGER PRIMARY KEY,
                 LegacyTopicId INTEGER NOT NULL,
                 LegacyForumId INTEGER NOT NULL,
@@ -49,6 +51,8 @@ public sealed class EfForumArchiveAuthorRepositoryTests : IAsyncDisposable
             """);
         dbContext.Database.ExecuteSqlRaw("""
             CREATE TABLE ModernForumPost (
+                HeldAt TEXT NULL,
+                RejectedAt TEXT NULL,
                 Id INTEGER PRIMARY KEY,
                 LegacyPostId INTEGER NOT NULL,
                 LegacyThreadTopicId INTEGER NOT NULL,

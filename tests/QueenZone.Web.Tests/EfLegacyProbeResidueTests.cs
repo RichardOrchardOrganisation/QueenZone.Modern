@@ -561,6 +561,8 @@ public sealed class EfLegacyProbeResidueTests
             VALUES (900001, 'uie2e-predicate-proof', NULL, NULL);
 
             CREATE TABLE ModernForumThread (
+                HeldAt TEXT NULL,
+                RejectedAt TEXT NULL,
                 Id INTEGER PRIMARY KEY,
                 Title TEXT NOT NULL,
                 StartedByDisplayName TEXT NOT NULL,
@@ -570,6 +572,8 @@ public sealed class EfLegacyProbeResidueTests
             VALUES (900001, 'uie2e-predicate-proof', 'Residue proof');
 
             CREATE TABLE ModernForumPost (
+                HeldAt TEXT NULL,
+                RejectedAt TEXT NULL,
                 Id INTEGER PRIMARY KEY,
                 ThreadId INTEGER NOT NULL,
                 BodyHtml TEXT NOT NULL,

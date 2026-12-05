@@ -113,6 +113,8 @@ public sealed class ModernForumRepositoryLegacyDiscographyThreadsTests : IAsyncD
 
             CREATE TABLE ModernForumThread
             (
+                HeldAt TEXT NULL,
+                RejectedAt TEXT NULL,
                 Id INTEGER PRIMARY KEY AUTOINCREMENT,
                 LegacyTopicId INTEGER NOT NULL UNIQUE,
                 LegacyForumId INTEGER NOT NULL,

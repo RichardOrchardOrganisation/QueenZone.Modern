@@ -282,6 +282,8 @@ public sealed class EfForumPollRepositoryTests : IAsyncDisposable
 
             CREATE TABLE IF NOT EXISTS ModernForumThread
             (
+                HeldAt TEXT NULL,
+                RejectedAt TEXT NULL,
                 Id INTEGER PRIMARY KEY AUTOINCREMENT,
                 LegacyTopicId INTEGER NOT NULL UNIQUE,
                 LegacyForumId INTEGER NOT NULL,
@@ -307,6 +309,8 @@ public sealed class EfForumPollRepositoryTests : IAsyncDisposable
 
             CREATE TABLE IF NOT EXISTS ModernForumPost
             (
+                HeldAt TEXT NULL,
+                RejectedAt TEXT NULL,
                 Id INTEGER PRIMARY KEY AUTOINCREMENT,
                 LegacyPostId INTEGER NOT NULL UNIQUE,
                 LegacyThreadTopicId INTEGER NOT NULL,

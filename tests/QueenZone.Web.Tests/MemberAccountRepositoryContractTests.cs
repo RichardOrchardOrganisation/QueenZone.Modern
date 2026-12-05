@@ -468,6 +468,8 @@ public sealed class EfMemberAccountRepositoryContractTests : MemberAccountReposi
 
             CREATE TABLE ModernForumThread
             (
+                HeldAt TEXT NULL,
+                RejectedAt TEXT NULL,
                 Id INTEGER PRIMARY KEY AUTOINCREMENT,
                 LegacyTopicId INTEGER NOT NULL UNIQUE,
                 LegacyForumId INTEGER NOT NULL,
@@ -493,6 +495,8 @@ public sealed class EfMemberAccountRepositoryContractTests : MemberAccountReposi
 
             CREATE TABLE ModernForumPost
             (
+                HeldAt TEXT NULL,
+                RejectedAt TEXT NULL,
                 Id INTEGER PRIMARY KEY AUTOINCREMENT,
                 LegacyPostId INTEGER NOT NULL UNIQUE,
                 LegacyThreadTopicId INTEGER NOT NULL,

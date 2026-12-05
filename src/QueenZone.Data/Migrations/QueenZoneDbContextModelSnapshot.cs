@@ -1817,6 +1817,9 @@ namespace QueenZone.Data.Migrations
                         .IsUnicode(false)
                         .HasColumnType("varchar(12)");
 
+                    b.Property<DateTime?>("HeldAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime>("ImportedAt")
                         .HasColumnType("datetime2");
 
@@ -1840,6 +1843,9 @@ namespace QueenZone.Data.Migrations
                     b.Property<DateTime?>("PostedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("RejectedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("SignatureHtml")
                         .IsUnicode(true)
                         .HasColumnType("nvarchar(max)");
@@ -1852,6 +1858,10 @@ namespace QueenZone.Data.Migrations
                         .HasColumnType("datetime2");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("HeldAt")
+                        .HasDatabaseName("IX_ModernForumPost_Held")
+                        .HasFilter("[HeldAt] IS NOT NULL AND [RejectedAt] IS NULL");
 
                     b.HasIndex("LegacyPostId")
                         .IsUnique()
@@ -1898,6 +1908,9 @@ namespace QueenZone.Data.Migrations
                     b.Property<int>("CategoryId")
                         .HasColumnType("int");
 
+                    b.Property<DateTime?>("HeldAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime>("ImportedAt")
                         .HasColumnType("datetime2");
 
@@ -1923,6 +1936,9 @@ namespace QueenZone.Data.Migrations
 
                     b.Property<int>("LegacyTopicId")
                         .HasColumnType("int");
+
+                    b.Property<DateTime?>("RejectedAt")
+                        .HasColumnType("datetime2");
 
                     b.Property<int>("ReplyCount")
                         .HasColumnType("int");
