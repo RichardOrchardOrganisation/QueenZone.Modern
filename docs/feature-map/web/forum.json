@@ -29,9 +29,13 @@
         "the music"
       ],
       "sources": [
-        "src/QueenZone.Web/Pages/Forum/Category.cshtml"
+        "src/QueenZone.Web/Pages/Forum/Category.cshtml",
+        "src/QueenZone.Web/Pages/Forum/_ForumStatusNotice.cshtml"
       ],
-      "specs": [],
+      "specs": [
+        "tests/QueenZone.Web.E2E/SmokeTests.cs",
+        "tests/QueenZone.Web.E2E/AdminTriageProofTests.cs"
+      ],
       "selectors": [
         "[data-testid=\"forum-hold-banner\"]"
       ],
@@ -46,9 +50,12 @@
     {
       "aliases": [],
       "sources": [
-        "src/QueenZone.Web/Pages/Forum/CategoryPage.cshtml"
+        "src/QueenZone.Web/Pages/Forum/CategoryPage.cshtml",
+        "src/QueenZone.Web/Pages/Forum/_ForumStatusNotice.cshtml"
       ],
-      "specs": [],
+      "specs": [
+        "tests/QueenZone.Web.E2E/SmokeTests.cs"
+      ],
       "selectors": [
         "[data-testid=\"forum-hold-banner\"]"
       ],
@@ -66,6 +73,7 @@
       ],
       "sources": [
         "src/QueenZone.Web/Pages/Forum/Topic.cshtml",
+        "src/QueenZone.Web/Pages/Forum/_ForumStatusNotice.cshtml",
         "src/QueenZone.Web/Pages/Forum/_ForumVideoBody.cshtml",
         "src/QueenZone.Web/Pages/Forum/_ForumPostList.cshtml",
         "src/QueenZone.Web/Pages/Forum/_ForumVideoCard.cshtml",
@@ -93,6 +101,7 @@
       "aliases": [],
       "sources": [
         "src/QueenZone.Web/Pages/Forum/TopicPage.cshtml",
+        "src/QueenZone.Web/Pages/Forum/_ForumStatusNotice.cshtml",
         "src/QueenZone.Web/Pages/Forum/_ForumVideoBody.cshtml",
         "src/QueenZone.Web/Pages/Forum/_ForumPostList.cshtml",
         "src/QueenZone.Web/Pages/Forum/_ForumVideoCard.cshtml",
