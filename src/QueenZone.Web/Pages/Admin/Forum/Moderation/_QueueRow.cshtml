@@ -1,0 +1,62 @@
+@model QueenZone.Web.Pages.Admin.Forum.Moderation.ForumModerationQueueRow
+@{
+    var post = Model.Post;
+}
+<tr data-testid="admin-forum-moderation-row" data-post-id="@post.PostId">
+  <td>
+    @post.HeldAt.ToString("u")
+    @if (post.IsTopicStarter)
+    {
+      <div>Thread starter</div>
+    }
+  </td>
+  <td>
+    @if (Model.AuthorMemberHref is string href)
+    {
+      <a href="@href">@post.AuthorDisplayName</a>
+    }
+    else
+    {
+      @post.AuthorDisplayName
+    }
+    @if (Model.AuthorFlag is string flag)
+    {
+      <div>@flag</div>
+    }
+  </td>
+  <td>@post.TopicSubject</td>
+  <td>
+    <blockquote>@post.Body</blockquote>
+    @if (Model.AuthorIsSuspended)
+    {
+      <p>@ForumModerationService.AuthorSuspendedMessage</p>
+    }
+  </td>
+  <td>
+    @if (Model.ShowApprove)
+    {
+      <form method="post" action="/admin/forum/moderation/@post.PostId/approve" class="admin-inline-form">
+        @Html.AntiForgeryToken()
+        <button type="submit" class="qz-button">Approve</button>
+      </form>
+    }
+    @if (Model.ShowApproveAndTrust)
+    {
+      <form method="post" action="/admin/forum/moderation/@post.PostId/approveAndTrust" class="admin-inline-form">
+        @Html.AntiForgeryToken()
+        <button type="submit" class="qz-button">Approve and trust</button>
+      </form>
+    }
+    <form method="post" action="/admin/forum/moderation/@post.PostId/reject" class="admin-inline-form">
+      @Html.AntiForgeryToken()
+      <button type="submit" class="qz-button">Reject</button>
+    </form>
+    @if (Model.ShowRejectAndSuspend)
+    {
+      <form method="post" action="/admin/forum/moderation/@post.PostId/rejectAndSuspend" class="admin-inline-form">
+        @Html.AntiForgeryToken()
+        <button type="submit" class="qz-button">Reject and suspend</button>
+      </form>
+    }
+  </td>
+</tr>

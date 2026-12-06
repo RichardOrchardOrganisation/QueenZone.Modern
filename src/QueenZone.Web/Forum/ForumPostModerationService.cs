@@ -17,7 +17,7 @@ public sealed partial class ForumPostModerationService(
         RegexOptions.IgnoreCase | RegexOptions.Compiled,
         RegexDefaults.MatchTimeout);
 
-    public async Task<(ForumWriteStatus Status, string DisplayName, DateTime? AccountCreatedAt, string? Email)> ResolveAuthorAsync(
+    public async Task<(ForumWriteStatus Status, string DisplayName, DateTime? AccountCreatedAt, string? Email, DateTime? ForumTrustedAt)> ResolveAuthorAsync(
         Guid memberId,
         string? identityName,
         CancellationToken cancellationToken)
@@ -25,16 +25,16 @@ public sealed partial class ForumPostModerationService(
         var account = await memberAccountRepository.FindByIdAsync(memberId, cancellationToken);
         if (account?.IsSuspended == true)
         {
-            return (ForumWriteStatus.MemberSuspended, string.Empty, null, null);
+            return (ForumWriteStatus.MemberSuspended, string.Empty, null, null, null);
         }
 
         if (!string.IsNullOrWhiteSpace(account?.DisplayName))
         {
-            return (ForumWriteStatus.Success, account.DisplayName, account.CreatedAt, account.Email);
+            return (ForumWriteStatus.Success, account.DisplayName, account.CreatedAt, account.Email, account.ForumTrustedAt);
         }
 
         var fallback = string.IsNullOrWhiteSpace(identityName) ? "Member" : identityName;
-        return (ForumWriteStatus.Success, fallback, account?.CreatedAt, account?.Email);
+        return (ForumWriteStatus.Success, fallback, account?.CreatedAt, account?.Email, account?.ForumTrustedAt);
     }
 
     public async Task FlagIfLikelySpamAsync(

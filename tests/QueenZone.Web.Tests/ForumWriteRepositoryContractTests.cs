@@ -279,6 +279,19 @@ public abstract class ForumWriteRepositoryContractTests
         Assert.Equal(2, await Repository.CountPostsByMemberSinceAsync(alice.Id, Start));
     }
 
+    [Fact]
+    public async Task CountApproved_TakeStopsAfterLimit()
+    {
+        var alice = await SeedMemberAsync("Alice");
+        var created = await CreateThreadAsync(alice, Start);
+        await Repository.CreatePostAsync(new NewForumPost(
+            created.TopicId, alice.Id, alice.DisplayName, "Second", Start.AddMinutes(1)));
+        Assert.Equal(0, await Repository.CountApprovedPostsByMemberAsync(alice.Id, 0));
+        Assert.Equal(1, await Repository.CountApprovedPostsByMemberAsync(alice.Id, 1));
+        Assert.Equal(2, await Repository.CountApprovedPostsByMemberAsync(alice.Id, 2));
+        Assert.Equal(2, await Repository.CountApprovedPostsByMemberAsync(alice.Id, 10));
+    }
+
     private async Task<ForumThreadCreateResult> CreateThreadAsync((Guid Id, string DisplayName) member, DateTimeOffset createdAt) =>
         await Repository.CreateThreadAsync(new NewForumThread(
             await SeedCategoryAsync(), member.Id, member.DisplayName, "Discussion", "Original", createdAt));

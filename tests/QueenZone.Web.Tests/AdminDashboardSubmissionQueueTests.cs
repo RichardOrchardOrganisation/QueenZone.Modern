@@ -287,6 +287,7 @@ public sealed class AdminDashboardSubmissionQueueTests :
                 "Help requests",
                 "Reported messages",
                 "Reported forum posts",
+                "Held forum posts",
                 "Fan performance reports",
                 "Photos",
                 "News suggestions",

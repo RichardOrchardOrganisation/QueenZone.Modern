@@ -509,6 +509,22 @@ public sealed class InMemoryMemberAccountRepository : IMemberAccountRepository
         }
     }
 
+    public Task<MemberAccount?> MarkForumTrustedAsync(
+        Guid memberId, DateTime trustedAt, CancellationToken cancellationToken = default)
+    {
+        lock (gate)
+        {
+            var account = accounts.FirstOrDefault(a => a.Id == memberId);
+            if (account is null)
+            {
+                return Task.FromResult<MemberAccount?>(null);
+            }
+
+            account.ForumTrustedAt ??= trustedAt;
+            return Task.FromResult<MemberAccount?>(account);
+        }
+    }
+
     public Task<MemberAccountDeletionRequestResult?> RequestDeletionAsync(
         Guid memberId,
         DateTime requestedAt,

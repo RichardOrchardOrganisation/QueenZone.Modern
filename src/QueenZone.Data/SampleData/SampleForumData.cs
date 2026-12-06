@@ -219,4 +219,18 @@ public static class SampleForumData
 
         return new ForumTopicHeader(topicId, topic.Title, 1, "The Music");
     }
+
+    public static DateTimeOffset GetSeedTopicLastActivity(int topicId)
+    {
+        foreach (var category in CreateSeedCategories())
+        {
+            var topic = CreateSeedTopics(category.Id).FirstOrDefault(item => item.Id == topicId);
+            if (topic is not null)
+            {
+                return new DateTimeOffset(DateTime.SpecifyKind(topic.LastActivityAt, DateTimeKind.Utc));
+            }
+        }
+
+        return DateTimeOffset.MinValue;
+    }
 }

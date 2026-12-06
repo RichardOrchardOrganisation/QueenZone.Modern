@@ -25,6 +25,14 @@ public interface IForumWriteRepository
     /// <summary>Counts visible member posts, excluding imported legacy posts with null AuthorMemberId.</summary>
     Task<int> CountApprovedPostsByMemberAsync(Guid memberId, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Counts at most <paramref name="take"/> approved posts so the new-member tier probe
+    /// does not scan a member's full history.
+    /// </summary>
+    Task<int> CountApprovedPostsByMemberAsync(
+        Guid memberId, int take, CancellationToken cancellationToken = default) =>
+        CountApprovedPostsByMemberAsync(memberId, cancellationToken);
+
     Task<ForumAuthorContentSummary> GetAuthorForumContentSummaryAsync(
         Guid? memberId, string displayName, CancellationToken cancellationToken = default) =>
         Task.FromResult(new ForumAuthorContentSummary(memberId, displayName, 0, 0, false));

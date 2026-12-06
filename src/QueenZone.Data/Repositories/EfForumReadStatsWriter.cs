@@ -3,7 +3,16 @@ using QueenZone.Data.Entities;
 
 namespace QueenZone.Data;
 
-internal sealed class EfForumReadStatsWriter(QueenZoneDbContext dbContext)
+internal interface IForumHoldStatsWriter
+{
+    Task ApplyCreateThreadStatsAsync(
+        ModernForumThreadEntity thread, DateTime updatedAt, CancellationToken cancellationToken);
+
+    Task ApplyCreatePostStatsAsync(
+        long threadId, int legacyTopicId, DateTime updatedAt, CancellationToken cancellationToken);
+}
+
+internal sealed class EfForumReadStatsWriter(QueenZoneDbContext dbContext) : IForumHoldStatsWriter
 {
     public async Task ApplyCreateThreadStatsAsync(
         ModernForumThreadEntity thread,

@@ -22,6 +22,7 @@ public sealed class ForumAntiSpamRouteTests(WebHostVariantCache variants) : ICla
         using var denied = await second.PostAsJsonAsync("/api/v1/forum/topics/1002/posts", new { body = "Second member reply" });
         Assert.Equal(HttpStatusCode.Created, allowed.StatusCode);
         Assert.Equal(HttpStatusCode.TooManyRequests, denied.StatusCode);
+        Assert.Equal(TimeSpan.FromSeconds(ForumPostRateLimiter.TenMinuteRetryAfterSeconds), denied.Headers.RetryAfter?.Delta);
         Assert.Contains(ForumPostWriteService.RateLimitedMessage, await denied.Content.ReadAsStringAsync());
     }
 

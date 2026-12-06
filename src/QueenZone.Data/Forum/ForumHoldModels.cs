@@ -10,6 +10,7 @@ public enum ForumHoldDecisionStatus
     NotFound,
     NotHeld,
     AlreadyRejected,
+    AuthorSuspended,
 }
 
 public sealed record ForumHoldDecisionResult(
@@ -19,6 +20,43 @@ public interface IForumHoldRepository
 {
     Task<IReadOnlyList<ForumHeldPost>> ListHeldAsync(int skip, int take, CancellationToken ct = default);
     Task<int> CountHeldAsync(CancellationToken ct = default);
+    Task<ForumHeldPost?> GetHeldAsync(int postId, CancellationToken ct = default);
     Task<ForumHoldDecisionResult> ApproveAsync(int postId, DateTimeOffset approvedAt, CancellationToken ct = default);
     Task<ForumHoldDecisionResult> RejectAsync(int postId, DateTimeOffset rejectedAt, CancellationToken ct = default);
+}
+
+public sealed record NewForumModerationLog(
+    int PostId,
+    int TopicId,
+    string Action,
+    string Result,
+    string ActorEmail,
+    DateTimeOffset OccurredAt,
+    Guid? AuthorMemberId = null,
+    string? Details = null);
+
+public sealed record ForumModerationLogEntry(
+    long Id,
+    int PostId,
+    int TopicId,
+    string Action,
+    string Result,
+    string ActorEmail,
+    DateTimeOffset OccurredAt,
+    Guid? AuthorMemberId,
+    string? Details);
+
+public interface IForumModerationLogRepository
+{
+    Task AppendAsync(NewForumModerationLog entry, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<ForumModerationLogEntry>> ListForPostAsync(
+        int postId, CancellationToken cancellationToken = default);
+}
+
+public static class ForumModerationActions
+{
+    public const string Approve = "Approve";
+    public const string Reject = "Reject";
+    public const string ApproveAndTrust = "ApproveAndTrust";
+    public const string RejectAndSuspend = "RejectAndSuspend";
 }

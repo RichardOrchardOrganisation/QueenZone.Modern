@@ -1,0 +1,15 @@
+@model QueenZone.Web.Pages.Admin.Forum.Moderation.IndexModel
+@if (Model.ShowPagination)
+{
+  <nav aria-label="Held posts pages">
+    @if (Model.HasPreviousPage)
+    {
+      <a href="/admin/forum/moderation?pageNumber=@(Model.PageNumber - 1)">Previous</a>
+    }
+    <span>Page @Model.PageNumber of @Model.TotalPages</span>
+    @if (Model.HasNextPage)
+    {
+      <a href="/admin/forum/moderation?pageNumber=@(Model.PageNumber + 1)">Next</a>
+    }
+  </nav>
+}

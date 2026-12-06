@@ -33,6 +33,7 @@ public sealed class MemberAccountConfiguration : IEntityTypeConfiguration<Member
         builder.Property(account => account.SuspendedAt);
         builder.Property(account => account.SuspendedReason).HasMaxLength(1000);
         builder.Property(account => account.SuspendedByAdminEmail).HasMaxLength(256);
+        builder.Property(account => account.ForumTrustedAt);
         builder.Property(account => account.DeletionRequestedAt);
         builder.Property(account => account.DeletionRecoveryDisplayName).HasMaxLength(100);
         builder.Property(account => account.DeletionRecoveryAvatarUrl).HasMaxLength(512);

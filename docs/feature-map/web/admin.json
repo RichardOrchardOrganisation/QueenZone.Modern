@@ -176,6 +176,67 @@
     },
     {
       "sources": [
+        "src/QueenZone.Web/Pages/Admin/Forum/Moderation/Action.cshtml",
+        "src/QueenZone.Web/Pages/Admin/Forum/Moderation/Action.cshtml.cs"
+      ],
+      "specs": [
+        "tests/QueenZone.Web.E2E/AdminTriageProofTests.cs"
+      ],
+      "selectors": [],
+      "signIn": "admin",
+      "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "id": "web.admin.forumModeration.action",
+      "name": "Admin forum moderation action",
+      "page": "Pages/Admin/Forum/Moderation/Action.cshtml",
+      "url": "/admin/forum/moderation",
+      "entry": "Open /admin/forum/moderation on the local Testing host as admin@test.local. Held posts cannot be created through the public UI until the later hold-on-create PR, so handlers are auth-checked only.",
+      "admin": {
+        "actions": [
+          "Approve",
+          "Reject",
+          "ApproveAndTrust",
+          "RejectAndSuspend"
+        ],
+        "verification": "confirm-only",
+        "externalEffects": [
+          "audit-log"
+        ],
+        "getWrites": false,
+        "notes": "POST-only handlers at /admin/forum/moderation/{postId:int}/{handler}. The url is the queue, which is the confirmation surface captured by the spec. Authentication is checked on each POST route; admin actions are never submitted until hold-on-create can seed a fixture."
+      },
+      "kind": "handler",
+      "selectorsReason": "POST-only handler; exercise its controls on the queue once held fixtures can be created.",
+      "aliases": [],
+      "handlerUrl": "/admin/forum/moderation/{postId:int}/{handler}"
+    },
+    {
+      "sources": [
+        "src/QueenZone.Web/Pages/Admin/Forum/Moderation/Index.cshtml",
+        "src/QueenZone.Web/Pages/Admin/Forum/Moderation/Index.cshtml.cs"
+      ],
+      "specs": [
+        "tests/QueenZone.Web.E2E/AdminTriageProofTests.cs"
+      ],
+      "selectors": [
+        "[data-testid=\"admin-forum-moderation-index\"]"
+      ],
+      "signIn": "admin",
+      "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "id": "web.admin.forumModeration.index",
+      "name": "Admin forum moderation",
+      "page": "Pages/Admin/Forum/Moderation/Index.cshtml",
+      "url": "/admin/forum/moderation",
+      "entry": "Open /admin/forum/moderation on the local Testing host as admin@test.local. The queue is empty until the later hold-on-create PR.",
+      "admin": {
+        "actions": [],
+        "verification": "none",
+        "externalEffects": [],
+        "getWrites": false
+      },
+      "aliases": []
+    },
+    {
+      "sources": [
         "src/QueenZone.Web/Pages/Admin/HelpRequests/Action.cshtml",
         "src/QueenZone.Web/Pages/Admin/HelpRequests/Action.cshtml.cs"
       ],

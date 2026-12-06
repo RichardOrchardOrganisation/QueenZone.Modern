@@ -20,6 +20,18 @@ public sealed class ForumAntiSpamOptionsValidator : IValidateOptions<ForumAntiSp
             failures.Add("Forum:AntiSpam:NewMember:HoldMode must be Off, Links or All.");
         }
 
+        if (options.NewMember.MaxPostsPerMinute > options.Established.MaxPostsPerMinute
+            || options.NewMember.MaxPostsPer10Minutes > options.Established.MaxPostsPer10Minutes
+            || options.NewMember.MaxPostsPerHour > options.Established.MaxPostsPerHour)
+        {
+            failures.Add("Forum:AntiSpam new-member post limits must be less than or equal to established limits.");
+        }
+
+        if (options.NewMember.MaxPostsPerIp10Minutes > options.Established.MaxPostsPerIp10Minutes)
+        {
+            failures.Add("Forum:AntiSpam:NewMember:MaxPostsPerIp10Minutes must be less than or equal to Established:MaxPostsPerIp10Minutes.");
+        }
+
         return OptionsValidation.Result(failures);
     }
 

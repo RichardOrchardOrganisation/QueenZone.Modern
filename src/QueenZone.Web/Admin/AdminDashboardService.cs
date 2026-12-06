@@ -58,6 +58,9 @@ public sealed class AdminDashboardService(IServiceScopeFactory scopeFactory)
         var openFanPerformanceReportsTask = RunAsync(
             sp => sp.GetRequiredService<IFanPerformanceReportRepository>()
                 .CountOpenAsync(cancellationToken));
+        var heldForumPostsTask = RunAsync(
+            sp => sp.GetRequiredService<IForumHoldRepository>()
+                .CountHeldAsync(cancellationToken));
 
         var photoContributorsTask = RunAsync(
             sp => sp.GetRequiredService<IPhotoSubmissionRepository>()
@@ -88,6 +91,7 @@ public sealed class AdminDashboardService(IServiceScopeFactory scopeFactory)
             openPrivateMessageReportsTask,
             openForumPostReportsTask,
             openFanPerformanceReportsTask,
+            heldForumPostsTask,
             photoContributorsTask,
             newsContributorsTask,
             articleContributorsTask,
@@ -115,6 +119,7 @@ public sealed class AdminDashboardService(IServiceScopeFactory scopeFactory)
             await openPrivateMessageReportsTask.ConfigureAwait(false),
             await openForumPostReportsTask.ConfigureAwait(false),
             await openFanPerformanceReportsTask.ConfigureAwait(false),
+            await heldForumPostsTask.ConfigureAwait(false),
             await trafficTask.ConfigureAwait(false));
     }
 
@@ -153,4 +158,5 @@ public sealed record AdminDashboardSnapshot(
     int OpenPrivateMessageReportCount,
     int OpenForumPostReportCount,
     int OpenFanPerformanceReportCount,
+    int HeldForumPostCount,
     GoogleAnalyticsTrafficSnapshot Traffic);

@@ -277,6 +277,47 @@ public sealed class ForumWriteRoutesTests :
 
         Assert.NotNull(response);
         Assert.Equal((HttpStatusCode)429, response!.StatusCode);
+        Assert.Equal(
+            TimeSpan.FromSeconds(ForumPostRateLimiter.MinuteRetryAfterSeconds),
+            response.Headers.RetryAfter?.Delta);
+        Assert.Contains(
+            ForumPostWriteService.RateLimitedMessage,
+            System.Net.WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync()));
+    }
+
+    [Fact]
+    public async Task NewThreadPost_ReturnsTooManyRequestsWithRetryAfter()
+    {
+        var memberId = Guid.NewGuid();
+        using var scope = factory.Services.CreateScope();
+        await ForumEstablishedMemberFixture.SeedAsync(scope.ServiceProvider, memberId);
+        var client = CreateMemberClient(factory, memberId);
+
+        HttpResponseMessage? response = null;
+        for (var i = 0; i < ForumPostRateLimiter.MaxPostsPerMinute + 1; i++)
+        {
+            var form = await client.GetStringAsync("/forum/c/the-music/new-thread");
+            var token = ExtractAntiforgeryToken(form);
+            response = await client.PostAsync("/forum/c/the-music/new-thread", new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["__RequestVerificationToken"] = token,
+                ["Subject"] = $"Rate-limit thread {i}",
+                ["Body"] = $"<p>Rate-limit body {i}</p>",
+            }));
+            if (response.StatusCode == (HttpStatusCode)429)
+            {
+                break;
+            }
+        }
+
+        Assert.NotNull(response);
+        Assert.Equal((HttpStatusCode)429, response!.StatusCode);
+        Assert.Equal(
+            TimeSpan.FromSeconds(ForumPostRateLimiter.MinuteRetryAfterSeconds),
+            response.Headers.RetryAfter?.Delta);
+        var body = System.Net.WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+        Assert.Contains(ForumPostWriteService.RateLimitedMessage, body);
+        Assert.Contains("Rate-limit body", body);
     }
 
     [Fact]

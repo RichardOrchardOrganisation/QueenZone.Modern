@@ -113,6 +113,17 @@ public static class ModernForumSqlServerSchema
         );
         """,
         """
+        CREATE TABLE dbo.MemberAccounts
+        (
+            Id uniqueidentifier NOT NULL CONSTRAINT PK_MemberAccounts PRIMARY KEY,
+            Email nvarchar(256) NOT NULL CONSTRAINT DF_MemberAccounts_Email DEFAULT (N''),
+            NormalizedEmail nvarchar(256) NOT NULL CONSTRAINT DF_MemberAccounts_NormalizedEmail DEFAULT (N''),
+            DisplayName nvarchar(100) NOT NULL CONSTRAINT DF_MemberAccounts_DisplayName DEFAULT (N''),
+            CreatedAt datetime2 NOT NULL CONSTRAINT DF_MemberAccounts_CreatedAt DEFAULT (sysutcdatetime()),
+            IsSuspended bit NOT NULL CONSTRAINT DF_MemberAccounts_IsSuspended DEFAULT (0)
+        );
+        """,
+        """
         CREATE TABLE dbo.ModernForumCategoryReadStats
         (
             CategoryId int NOT NULL CONSTRAINT PK_ModernForumCategoryReadStats PRIMARY KEY,

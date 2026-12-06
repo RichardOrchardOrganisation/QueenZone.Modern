@@ -136,6 +136,8 @@ public sealed class QueenZoneDbContext : DbContext
     public DbSet<ForumPostReportAuditLogEntity> ForumPostReportAuditLogs =>
         Set<ForumPostReportAuditLogEntity>();
 
+    public DbSet<ForumModerationLogEntity> ForumModerationLogs => Set<ForumModerationLogEntity>();
+
     public DbSet<MemberMessageBlockEntity> MemberMessageBlocks => Set<MemberMessageBlockEntity>();
 
     public DbSet<MemberFollowEntity> MemberFollows => Set<MemberFollowEntity>();

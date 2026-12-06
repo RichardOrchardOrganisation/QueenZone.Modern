@@ -330,6 +330,7 @@ public sealed class ForumApiWriteTests :
         Assert.NotNull(response);
         Assert.Equal((HttpStatusCode)429, response!.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(TimeSpan.FromSeconds(ForumPostRateLimiter.MinuteRetryAfterSeconds), response.Headers.RetryAfter?.Delta);
         var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(StatusCodes.Status429TooManyRequests, problem.GetProperty("status").GetInt32());
         Assert.Equal(

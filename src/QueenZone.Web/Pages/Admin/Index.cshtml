@@ -295,6 +295,11 @@
         <span class="admin-dashboard__queue-tile-count">@Model.OpenForumPostReportCount</span>
         <span class="admin-dashboard__queue-tile-sub">open</span>
       </a>
+      <a class="admin-dashboard__queue-tile" href="/admin/forum/moderation">
+        <span class="admin-dashboard__queue-tile-label">Held forum posts</span>
+        <span class="admin-dashboard__queue-tile-count">@Model.HeldForumPostCount</span>
+        <span class="admin-dashboard__queue-tile-sub">awaiting review</span>
+      </a>
       <a class="admin-dashboard__queue-tile" href="/admin/fan-performance-reports">
         <span class="admin-dashboard__queue-tile-label">Fan performance reports</span>
         <span class="admin-dashboard__queue-tile-count">@Model.OpenFanPerformanceReportCount</span>

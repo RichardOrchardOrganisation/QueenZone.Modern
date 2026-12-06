@@ -1,0 +1,39 @@
+@page "/admin/forum/moderation"
+@model QueenZone.Web.Pages.Admin.Forum.Moderation.IndexModel
+
+<div class="admin-shell" data-testid="admin-forum-moderation-index">
+  <partial name="_Breadcrumbs" model="Model.Breadcrumbs" />
+  <h1>Forum moderation</h1>
+  @Html.AntiForgeryToken()
+  <p>Held posts stay hidden until a moderator approves them. Rejected posts remain hidden and are not reinstated with the author.</p>
+  @if (Model.HasStatusMessage)
+  {
+    <output class="qz-status-block qz-account-notice">@Model.StatusMessage</output>
+  }
+  <p>@Model.HeldCountLabel</p>
+  @if (Model.HasItems)
+  {
+    <table class="admin-table">
+      <thead>
+        <tr>
+          <th>Held</th>
+          <th>Author</th>
+          <th>Topic</th>
+          <th>Body</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+      @foreach (var item in Model.Items)
+      {
+        <partial name="_QueueRow" model="item" />
+      }
+      </tbody>
+    </table>
+    <partial name="_QueuePager" model="Model" />
+  }
+  else
+  {
+    <p>No posts are waiting for review.</p>
+  }
+</div>

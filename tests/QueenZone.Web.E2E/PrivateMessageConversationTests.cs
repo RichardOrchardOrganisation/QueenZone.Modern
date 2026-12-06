@@ -44,17 +44,22 @@ public class PrivateMessageConversationTests : E2EPageTest
         var conversationPath = new Uri(conversationUrl).AbsolutePath;
 
         // Point a real report form (with its antiforgery token) at a message that does not exist.
-        var response = await Page.RunAndWaitForResponseAsync(
-            () => Page.EvaluateAsync("""
-                id => {
-                    const form = document.querySelector('form.qz-message-report');
-                    form.querySelector("input[name='ReportInput.MessageId']").value = id;
-                    form.requestSubmit();
-                }
-                """, Guid.NewGuid().ToString()),
+        // Wait for both the 404 response and the handler navigation to settle; otherwise GotoAsync
+        // to the conversation races the in-flight report navigation.
+        var responseTask = Page.WaitForResponseAsync(
             response => response.Url.Contains("handler=Report", StringComparison.Ordinal));
-
-        Assert.That(response?.Status, Is.EqualTo(404));
+        var navigationTask = Page.WaitForURLAsync(
+            url => url.Contains("handler=Report", StringComparison.Ordinal));
+        await Page.EvaluateAsync("""
+            id => {
+                const form = document.querySelector('form.qz-message-report');
+                form.querySelector("input[name='ReportInput.MessageId']").value = id;
+                form.requestSubmit();
+            }
+            """, Guid.NewGuid().ToString());
+        var response = await responseTask;
+        await navigationTask;
+        Assert.That(response.Status, Is.EqualTo(404));
 
         // Return to the conversation so passed-proof captures the thread, not the 404 page.
         await Page.GotoAsync(conversationPath);

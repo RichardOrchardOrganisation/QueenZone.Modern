@@ -117,4 +117,57 @@ public sealed class ForumAntiSpamOptionsTests
         options.NewMember.MinApprovedPosts = history;
         Assert.True(new ForumAntiSpamOptionsValidator().Validate(null, options).Succeeded);
     }
+
+    [Fact]
+    public void New_member_minute_limit_may_not_exceed_established()
+    {
+        var options = new ForumAntiSpamOptions();
+        options.NewMember.MaxPostsPerMinute = options.Established.MaxPostsPerMinute + 1;
+        options.NewMember.MaxPostsPer10Minutes = options.NewMember.MaxPostsPerMinute;
+        options.NewMember.MaxPostsPerHour = options.NewMember.MaxPostsPer10Minutes;
+        AssertNewMemberExceedsEstablished(options);
+    }
+
+    [Fact]
+    public void New_member_ten_minute_limit_may_not_exceed_established()
+    {
+        var options = new ForumAntiSpamOptions();
+        options.NewMember.MaxPostsPer10Minutes = options.Established.MaxPostsPer10Minutes + 1;
+        options.NewMember.MaxPostsPerHour = options.NewMember.MaxPostsPer10Minutes;
+        AssertNewMemberExceedsEstablished(options);
+    }
+
+    [Fact]
+    public void New_member_hour_limit_may_not_exceed_established()
+    {
+        var options = new ForumAntiSpamOptions();
+        options.NewMember.MaxPostsPerHour = options.Established.MaxPostsPerHour + 1;
+        AssertNewMemberExceedsEstablished(options);
+    }
+
+    [Fact]
+    public void New_member_ip_limit_may_not_exceed_established()
+    {
+        var options = new ForumAntiSpamOptions();
+        options.NewMember.MaxPostsPerIp10Minutes = options.Established.MaxPostsPerIp10Minutes + 1;
+        AssertNewMemberExceedsEstablished(options);
+    }
+
+    private static void AssertNewMemberExceedsEstablished(ForumAntiSpamOptions options)
+    {
+        var result = new ForumAntiSpamOptionsValidator().Validate(null, options);
+        Assert.True(result.Failed);
+        Assert.Contains("less than or equal to", string.Join(" ", result.Failures), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Matching_cross_tier_limits_are_valid()
+    {
+        var options = new ForumAntiSpamOptions();
+        options.NewMember.MaxPostsPerMinute = options.Established.MaxPostsPerMinute;
+        options.NewMember.MaxPostsPer10Minutes = options.Established.MaxPostsPer10Minutes;
+        options.NewMember.MaxPostsPerHour = options.Established.MaxPostsPerHour;
+        options.NewMember.MaxPostsPerIp10Minutes = options.Established.MaxPostsPerIp10Minutes;
+        Assert.True(new ForumAntiSpamOptionsValidator().Validate(null, options).Succeeded);
+    }
 }

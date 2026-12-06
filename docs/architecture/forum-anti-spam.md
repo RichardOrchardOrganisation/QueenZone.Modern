@@ -21,7 +21,20 @@ capacity. These counters reset on restart and are not shared between instances.
 `NewMember:HoldMode` defaults to `Links`, pending Richard's decision between `Links`
 and `All`. It is config only; the later link-hold PR consumes it.
 
-## 2. New-account auto-suspend heuristic
+A member with `MemberAccounts.ForumTrustedAt` set (via **Approve and trust** on the
+moderation queue) is always established.
+
+## 2. Hold queue
+
+Held posts are stored as `IsHidden = 1` plus `HeldAt`. Admins review them at
+`/admin/forum/moderation` (25 per page). Approve publishes the post and applies
+counters once; reject keeps it hidden and sets `RejectedAt`. Approve and trust also
+sets `ForumTrustedAt`. Reject and suspend uses the existing member suspend path.
+Every action writes `ForumModerationLog`. Approving a held post whose author is
+currently suspended is refused so a suspended starter cannot unhide their thread.
+Nothing in the public create path holds posts yet; that arrives with the link-hold PR.
+
+## 3. New-account auto-suspend heuristic
 
 `ForumPostWriteService.FlagIfLikelySpamAsync` runs *after* a topic or reply is successfully
 created (the post itself is never blocked pre-write). Within `SpamCandidateWindow` (60 seconds)
@@ -57,7 +70,7 @@ check. A broader heuristic would catch more bot patterns but risks flagging real
 addresses are merely unusual; this repo has no prior email-quality validation at all (see below),
 so the narrow, evidence-based pattern was chosen to keep false positives at effectively zero.
 
-## 3. No email validation at registration
+## 4. No email validation at registration
 
 `MemberAccountService.RegisterAsync` (`src/QueenZone.Web/Member/MemberAccountService.cs`) only
 checks for a duplicate email; it does not reject on shape, domain, or disposable-address lists.

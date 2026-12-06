@@ -4,22 +4,33 @@ using QueenZone.Data.Entities;
 
 namespace QueenZone.Data;
 
-public sealed class EfForumHoldRepository(QueenZoneDbContext dbContext) : IForumHoldRepository
+public sealed class EfForumHoldRepository : IForumHoldRepository
 {
+    private readonly QueenZoneDbContext dbContext;
+    private readonly IForumHoldStatsWriter stats;
+
+    public EfForumHoldRepository(QueenZoneDbContext dbContext)
+        : this(dbContext, new EfForumReadStatsWriter(dbContext))
+    {
+    }
+
+    internal EfForumHoldRepository(QueenZoneDbContext dbContext, IForumHoldStatsWriter stats)
+    {
+        this.dbContext = dbContext;
+        this.stats = stats;
+    }
+
     private IQueryable<ModernForumPostEntity> HeldPosts =>
         dbContext.ModernForumPosts.AsNoTracking().Where(post => post.HeldAt != null && post.RejectedAt == null);
 
     public async Task<IReadOnlyList<ForumHeldPost>> ListHeldAsync(int skip, int take, CancellationToken ct = default) =>
-        take <= 0 ? [] : await HeldPosts.OrderBy(post => post.HeldAt).ThenBy(post => post.Id)
-            .Skip(Math.Max(0, skip)).Take(take)
-            .Select(post => new ForumHeldPost(
-                post.LegacyPostId, post.LegacyThreadTopicId, post.Thread!.Title,
-                !dbContext.ModernForumPosts.Any(earlier => earlier.ThreadId == post.ThreadId
-                    && earlier.LegacyPostId < post.LegacyPostId), post.BodyHtml, post.AuthorMemberId,
-                post.AuthorDisplayName, LegacyDateTime.ToOffset(post.HeldAt)))
-            .ToListAsync(ct);
+        take <= 0 ? [] : await ProjectHeld(HeldPosts.OrderBy(post => post.HeldAt).ThenBy(post => post.Id)
+            .Skip(Math.Max(0, skip)).Take(take)).ToListAsync(ct);
 
     public Task<int> CountHeldAsync(CancellationToken ct = default) => HeldPosts.CountAsync(ct);
+
+    public async Task<ForumHeldPost?> GetHeldAsync(int postId, CancellationToken ct = default) =>
+        await ProjectHeld(HeldPosts.Where(post => post.LegacyPostId == postId)).SingleOrDefaultAsync(ct);
 
     public Task<ForumHoldDecisionResult> ApproveAsync(
         int postId, DateTimeOffset approvedAt, CancellationToken ct = default) =>
@@ -28,6 +39,13 @@ public sealed class EfForumHoldRepository(QueenZoneDbContext dbContext) : IForum
     public Task<ForumHoldDecisionResult> RejectAsync(
         int postId, DateTimeOffset rejectedAt, CancellationToken ct = default) =>
         DecideAsync(postId, rejectedAt.UtcDateTime, approve: false, ct);
+
+    private IQueryable<ForumHeldPost> ProjectHeld(IQueryable<ModernForumPostEntity> posts) =>
+        posts.Select(post => new ForumHeldPost(
+            post.LegacyPostId, post.LegacyThreadTopicId, post.Thread!.Title,
+            !dbContext.ModernForumPosts.Any(earlier => earlier.ThreadId == post.ThreadId
+                && earlier.LegacyPostId < post.LegacyPostId), post.BodyHtml, post.AuthorMemberId,
+            post.AuthorDisplayName, LegacyDateTime.ToOffset(post.HeldAt)));
 
     private async Task<ForumHoldDecisionResult> DecideAsync(int postId, DateTime now, bool approve, CancellationToken ct)
     {
@@ -45,6 +63,33 @@ public sealed class EfForumHoldRepository(QueenZoneDbContext dbContext) : IForum
     private async Task<ForumHoldDecisionResult> ClaimAndDecideAsync(
         int postId, DateTime now, bool approve, CancellationToken ct)
     {
+        var existing = await dbContext.ModernForumPosts.AsNoTracking()
+            .SingleOrDefaultAsync(post => post.LegacyPostId == postId, ct);
+        if (existing is null)
+        {
+            return new ForumHoldDecisionResult(ForumHoldDecisionStatus.NotFound);
+        }
+
+        if (existing.RejectedAt is not null)
+        {
+            return new ForumHoldDecisionResult(ForumHoldDecisionStatus.AlreadyRejected);
+        }
+
+        if (existing.HeldAt is null)
+        {
+            return new ForumHoldDecisionResult(ForumHoldDecisionStatus.NotHeld);
+        }
+
+        var starter = !await dbContext.ModernForumPosts.AnyAsync(earlier =>
+            earlier.ThreadId == existing.ThreadId && earlier.LegacyPostId < existing.LegacyPostId, ct);
+        if (approve && existing.AuthorMemberId is Guid authorId
+            && await dbContext.MemberAccounts.AsNoTracking()
+                .AnyAsync(account => account.Id == authorId && account.IsSuspended, ct))
+        {
+            return new ForumHoldDecisionResult(
+                ForumHoldDecisionStatus.AuthorSuspended, existing.LegacyThreadTopicId, starter);
+        }
+
         var claim = dbContext.ModernForumPosts.Where(post =>
             post.LegacyPostId == postId && post.HeldAt != null && post.RejectedAt == null);
         var affected = approve
@@ -57,10 +102,10 @@ public sealed class EfForumHoldRepository(QueenZoneDbContext dbContext) : IForum
                 .SetProperty(post => post.UpdatedAt, now), ct);
         if (affected != 1)
         {
-            var existing = await dbContext.ModernForumPosts.AsNoTracking()
+            var current = await dbContext.ModernForumPosts.AsNoTracking()
                 .SingleOrDefaultAsync(post => post.LegacyPostId == postId, ct);
-            return new ForumHoldDecisionResult(existing is null ? ForumHoldDecisionStatus.NotFound
-                : existing.RejectedAt is not null ? ForumHoldDecisionStatus.AlreadyRejected
+            return new ForumHoldDecisionResult(current is null ? ForumHoldDecisionStatus.NotFound
+                : current.RejectedAt is not null ? ForumHoldDecisionStatus.AlreadyRejected
                 : ForumHoldDecisionStatus.NotHeld);
         }
 
@@ -75,9 +120,6 @@ public sealed class EfForumHoldRepository(QueenZoneDbContext dbContext) : IForum
             await dbContext.Entry(category).ReloadAsync(ct);
         }
 
-        // Post order is immutable and independent of hold state.
-        var starter = !await dbContext.ModernForumPosts.AnyAsync(earlier =>
-            earlier.ThreadId == post.ThreadId && earlier.LegacyPostId < post.LegacyPostId, ct);
         if (approve)
         {
             await ApprovePostAsync(post, starter, now, ct);
@@ -112,7 +154,6 @@ public sealed class EfForumHoldRepository(QueenZoneDbContext dbContext) : IForum
         }
 
         await dbContext.SaveChangesAsync(ct);
-        var stats = new EfForumReadStatsWriter(dbContext);
         if (starter)
         {
             await stats.ApplyCreateThreadStatsAsync(thread, now, ct);

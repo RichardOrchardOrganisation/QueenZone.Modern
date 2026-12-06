@@ -6,9 +6,14 @@ public static class ForumMemberTier
 {
     public static async Task<bool> IsNewAsync(
         Guid memberId, DateTime? accountCreatedAt, DateTimeOffset now,
-        ForumNewMemberLimits options, IForumWriteRepository repository, CancellationToken cancellationToken = default)
+        ForumNewMemberLimits options, IForumWriteRepository repository,
+        DateTime? forumTrustedAt = null, CancellationToken cancellationToken = default)
     {
-        // PR 2 adds ForumTrustedAt; trusted system authors already bypass the caller.
+        if (forumTrustedAt is not null)
+        {
+            return false;
+        }
+
         if (accountCreatedAt is null)
         {
             return false;
@@ -19,6 +24,7 @@ public static class ForumMemberTier
             return true;
         }
 
-        return await repository.CountApprovedPostsByMemberAsync(memberId, cancellationToken) < options.MinApprovedPosts;
+        return await repository.CountApprovedPostsByMemberAsync(
+            memberId, options.MinApprovedPosts, cancellationToken) < options.MinApprovedPosts;
     }
 }

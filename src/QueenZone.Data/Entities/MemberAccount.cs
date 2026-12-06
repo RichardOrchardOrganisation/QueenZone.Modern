@@ -55,6 +55,12 @@ public sealed class MemberAccount
 
     public string? SuspendedByAdminEmail { get; set; }
 
+    /// <summary>
+    /// When set by an admin (Approve and trust), the member is treated as established
+    /// for forum anti-spam regardless of account age or approved-post count.
+    /// </summary>
+    public DateTime? ForumTrustedAt { get; set; }
+
     public DateTime? DeletionRequestedAt { get; set; }
 
     /// <summary>

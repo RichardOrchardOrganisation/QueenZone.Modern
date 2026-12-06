@@ -107,7 +107,10 @@ public sealed class TopicModel : ForumTopicPageModel
             case ForumWriteStatus.TopicLocked:
                 return Forbid();
             case ForumWriteStatus.RateLimited:
-                return StatusCode(StatusCodes.Status429TooManyRequests);
+                Response.Headers.RetryAfter = Math.Max(1, outcome.RetryAfterSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                ModelState.AddModelError(string.Empty, ForumPostWriteService.RateLimitedMessage);
+                Response.StatusCode = StatusCodes.Status429TooManyRequests;
+                return Page();
             case ForumWriteStatus.MemberSuspended:
                 return Challenge(MemberAuthenticationSchemes.MembersCookie);
             case ForumWriteStatus.ValidationFailed:

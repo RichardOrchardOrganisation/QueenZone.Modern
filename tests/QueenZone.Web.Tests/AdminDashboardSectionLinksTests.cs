@@ -45,6 +45,8 @@ public sealed class AdminDashboardSectionLinksTests : IClassFixture<QueenZoneWeb
         Assert.Contains("href=\"/admin/quiz-question-submissions\"", body);
         Assert.Contains("href=\"/admin/help\"", body);
         Assert.Contains("href=\"/admin/private-messages\"", body);
+        Assert.Contains("href=\"/admin/forum-reports\"", body);
+        Assert.Contains("href=\"/admin/forum/moderation\"", body);
         Assert.Contains("href=\"/admin/fan-performance-reports\"", body);
     }
 }

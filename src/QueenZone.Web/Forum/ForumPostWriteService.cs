@@ -50,8 +50,11 @@ public sealed class ForumWriteOutcome
 
     public IReadOnlyList<ForumWriteFieldError> FieldErrors { get; init; } = [];
 
-    public static ForumWriteOutcome Fail(ForumWriteStatus status, string sanitizedBody = "") =>
-        new() { Status = status, SanitizedBody = sanitizedBody };
+    public int RetryAfterSeconds { get; init; }
+
+    public static ForumWriteOutcome Fail(
+        ForumWriteStatus status, string sanitizedBody = "", int retryAfterSeconds = 0) =>
+        new() { Status = status, SanitizedBody = sanitizedBody, RetryAfterSeconds = retryAfterSeconds };
 
     public static ForumWriteOutcome Validation(
         string sanitizedBody,
@@ -192,9 +195,14 @@ public sealed class ForumPostWriteService(
             return ForumWriteOutcome.Validation(sanitizedBody, fieldErrors);
         }
 
-        if (!trustedSystemAuthor && !await rateLimiter.IsAllowedAsync(memberId, author.AccountCreatedAt, request.Client, cancellationToken))
+        if (!trustedSystemAuthor)
         {
-            return ForumWriteOutcome.Fail(ForumWriteStatus.RateLimited, sanitizedBody);
+            var decision = await rateLimiter.EvaluateAsync(
+                memberId, author.AccountCreatedAt, request.Client, author.ForumTrustedAt, cancellationToken);
+            if (!decision.Allowed)
+            {
+                return ForumWriteOutcome.Fail(ForumWriteStatus.RateLimited, sanitizedBody, decision.RetryAfterSeconds);
+            }
         }
 
         try
@@ -297,9 +305,11 @@ public sealed class ForumPostWriteService(
             return ForumWriteOutcome.Validation(sanitizedBody, fieldErrors);
         }
 
-        if (!await rateLimiter.IsAllowedAsync(memberId, author.AccountCreatedAt, client ?? ForumClientContext.Unknown, cancellationToken))
+        var decision = await rateLimiter.EvaluateAsync(
+            memberId, author.AccountCreatedAt, client ?? ForumClientContext.Unknown, author.ForumTrustedAt, cancellationToken);
+        if (!decision.Allowed)
         {
-            return ForumWriteOutcome.Fail(ForumWriteStatus.RateLimited, sanitizedBody);
+            return ForumWriteOutcome.Fail(ForumWriteStatus.RateLimited, sanitizedBody, decision.RetryAfterSeconds);
         }
 
         var title = publicTopic.Header.Title;
