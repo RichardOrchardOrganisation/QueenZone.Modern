@@ -191,27 +191,8 @@ public sealed class EfForumHoldRepository : IForumHoldRepository
         DateTime now,
         CancellationToken ct)
     {
-        if (decision.Status == ForumHoldDecisionStatus.Success
-            && context?.TrustMemberId is Guid trustId
-            && members is not null)
-        {
-            await members.MarkForumTrustedAsync(trustId, now, ct);
-        }
-
-        if (context?.Log is { } log && logs is not null)
-        {
-            var keepAuthor = decision.Status is ForumHoldDecisionStatus.Success
-                or ForumHoldDecisionStatus.AuthorSuspended;
-            await logs.AppendAsync(
-                log with
-                {
-                    TopicId = keepAuthor ? decision.TopicId : 0,
-                    Result = decision.Status.ToString(),
-                    AuthorMemberId = keepAuthor ? authorMemberId : null,
-                },
-                ct);
-        }
-
+        await ForumHoldDecisionEffects.ApplyAsync(
+            decision, context, authorMemberId, now, members, logs, ct);
         return decision;
     }
 

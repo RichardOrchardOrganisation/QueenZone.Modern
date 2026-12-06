@@ -96,37 +96,9 @@ public sealed class InMemoryForumHoldRepository(
             }
         }
 
-        await ApplySideEffectsAsync(decision, context, authorId, now.UtcDateTime, ct);
+        await ForumHoldDecisionEffects.ApplyAsync(
+            decision, context, authorId, now.UtcDateTime, members, logs, ct);
         return decision;
-    }
-
-    private async Task ApplySideEffectsAsync(
-        ForumHoldDecisionResult decision,
-        ForumHoldDecisionContext? context,
-        Guid? authorMemberId,
-        DateTime now,
-        CancellationToken ct)
-    {
-        if (decision.Status == ForumHoldDecisionStatus.Success
-            && context?.TrustMemberId is Guid trustId
-            && members is not null)
-        {
-            await members.MarkForumTrustedAsync(trustId, now, ct);
-        }
-
-        if (context?.Log is { } log && logs is not null)
-        {
-            var keepAuthor = decision.Status is ForumHoldDecisionStatus.Success
-                or ForumHoldDecisionStatus.AuthorSuspended;
-            await logs.AppendAsync(
-                log with
-                {
-                    TopicId = keepAuthor ? decision.TopicId : 0,
-                    Result = decision.Status.ToString(),
-                    AuthorMemberId = keepAuthor ? authorMemberId : null,
-                },
-                ct);
-        }
     }
 
     private bool TryReadPending(
