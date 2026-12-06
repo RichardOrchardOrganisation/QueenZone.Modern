@@ -6,6 +6,9 @@ namespace QueenZone.Web.Pages.Admin.Forum.Moderation;
 
 public sealed class ActionModel(ForumModerationService moderation) : AdminPrivateMessageReportsPageModel
 {
+    [BindProperty]
+    public DateTimeOffset? ExpectedUpdatedAt { get; set; }
+
     public IActionResult OnGet() => NotFound();
 
     public Task<IActionResult> OnPostApproveAsync(int postId, CancellationToken cancellationToken) =>
@@ -23,7 +26,8 @@ public sealed class ActionModel(ForumModerationService moderation) : AdminPrivat
     private async Task<IActionResult> DecideAsync(
         int postId, ForumModerationAction action, CancellationToken cancellationToken)
     {
-        var result = await moderation.ExecuteAsync(postId, action, EditorEmail, cancellationToken);
+        var result = await moderation.ExecuteAsync(
+            postId, action, EditorEmail, ExpectedUpdatedAt, cancellationToken);
         if (result.Status == ForumHoldDecisionStatus.NotFound)
         {
             return NotFound();

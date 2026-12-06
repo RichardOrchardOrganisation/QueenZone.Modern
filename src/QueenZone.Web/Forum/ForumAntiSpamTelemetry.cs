@@ -12,4 +12,11 @@ public static class ForumAntiSpamTelemetry
             new KeyValuePair<string, object?>("reason", reason),
             new KeyValuePair<string, object?>("route", route == ForumWriteRoute.Api ? "api" : "web"),
             new KeyValuePair<string, object?>("tier", isNew ? "new" : "established"));
+
+    private static readonly Counter<long> Moderation = Meter.CreateCounter<long>("forum.moderation.decisions");
+
+    public static void Moderated(string action, string result) =>
+        Moderation.Add(1,
+            new KeyValuePair<string, object?>("action", action),
+            new KeyValuePair<string, object?>("result", result));
 }

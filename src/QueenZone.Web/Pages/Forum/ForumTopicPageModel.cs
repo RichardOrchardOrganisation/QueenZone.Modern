@@ -59,6 +59,8 @@ public abstract class ForumTopicPageModel : PageModel
 
     public string? ReportStatusMessage { get; private set; }
 
+    public string? HoldStatusMessage { get; private set; }
+
     protected AuthenticateResult? MemberAuth { get; set; }
 
     protected async Task<IActionResult> LoadTopicPageAsync(
@@ -167,7 +169,8 @@ public abstract class ForumTopicPageModel : PageModel
             ViewData["NextPath"] = ForumRoutes.GetTopicCanonicalPath(header, page + 1);
         }
 
-        ReportStatusMessage = ReadReportStatusMessage();
+        ReportStatusMessage = ReadTempDataMessage(ReportModel.StatusMessageKey);
+        HoldStatusMessage = ReadTempDataMessage(ForumPostWriteService.HeldMessageKey);
         return Page();
     }
 
@@ -176,11 +179,11 @@ public abstract class ForumTopicPageModel : PageModel
     /// on a plain visit makes the cookie provider emit a clearing Set-Cookie, and output caching
     /// skips any response that sets a cookie (same pattern as the homepage poll error).
     /// </summary>
-    private string? ReadReportStatusMessage()
+    private string? ReadTempDataMessage(string key)
     {
         var cookieName = tempDataCookieOptions.Cookie.Name ?? CookieTempDataProvider.CookieName;
         return Request.Cookies.ContainsKey(cookieName)
-            ? TempData[ReportModel.StatusMessageKey] as string
+            ? TempData[key] as string
             : null;
     }
 

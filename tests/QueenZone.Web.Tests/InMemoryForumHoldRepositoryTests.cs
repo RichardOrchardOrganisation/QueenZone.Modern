@@ -129,6 +129,28 @@ public sealed class InMemoryForumHoldRepositoryTests
     }
 
     [Fact]
+    public async Task Approve_with_stale_updated_at_leaves_the_post_held()
+    {
+        var holds = new InMemoryForumHoldRepository(writes);
+        var created = await writes.CreateThreadAsync(NewThread(true));
+        var held = await holds.GetHeldAsync(created.StarterPostId);
+        Assert.NotNull(held);
+        var stale = await holds.ApproveAsync(
+            created.StarterPostId,
+            CreatedAt.AddHours(1),
+            new ForumHoldDecisionContext(ExpectedUpdatedAt: CreatedAt.AddMinutes(1)));
+        Assert.Equal(ForumHoldDecisionStatus.ConcurrencyConflict, stale.Status);
+        Assert.Equal(created.StarterPostId, (await holds.GetHeldAsync(created.StarterPostId))!.PostId);
+
+        var approved = await holds.ApproveAsync(
+            created.StarterPostId,
+            CreatedAt.AddHours(1),
+            new ForumHoldDecisionContext(ExpectedUpdatedAt: held!.UpdatedAt));
+        Assert.Equal(ForumHoldDecisionStatus.Success, approved.Status);
+        Assert.Null(await holds.GetHeldAsync(created.StarterPostId));
+    }
+
+    [Fact]
     public async Task InMemoryHost_RegistersHoldsOverTheSameWriteStore()
     {
         using var provider = new ServiceCollection().AddQueenZoneInMemoryData().BuildServiceProvider();

@@ -18,10 +18,7 @@
 
 <section class="qz-section">
   <div class="qz-container">
-    @if (Model.ReportStatusMessage is string reportMessage)
-    {
-      <output class="qz-status-block qz-account-notice qz-account-notice--success">@reportMessage</output>
-    }
+    <partial name="_ForumStatusNotice" model="@((Model.HoldStatusMessage, Model.ReportStatusMessage))" />
     <partial name="_SectionHeader" model="@(("Thread", "Posts in chronological order", false, "/search", "Search forum"))" />
     <partial name="_ForumTopicWatch" />
     <partial name="_ArchivePagination" model="ForumRoutes.GetTopicPaginationViewModel(header, Model.CurrentPage, Model.TotalPages)" />

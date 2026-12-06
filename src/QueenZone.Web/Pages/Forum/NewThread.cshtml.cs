@@ -90,6 +90,9 @@ public sealed class NewThreadModel(
         Body = outcome.SanitizedBody;
         switch (outcome.Status)
         {
+            case ForumWriteStatus.Success when outcome.Held:
+                TempData[ForumPostWriteService.HeldMessageKey] = ForumPostWriteService.HeldForReviewMessage;
+                return Redirect(Category!.DetailPath);
             case ForumWriteStatus.Success:
                 return Redirect(ForumRoutes.GetTopicCanonicalPath(outcome.TopicId, outcome.Title));
             case ForumWriteStatus.CategoryNotFound:

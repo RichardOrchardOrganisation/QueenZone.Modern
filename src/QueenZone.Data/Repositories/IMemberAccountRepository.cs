@@ -8,6 +8,11 @@ public interface IMemberAccountRepository : IAppleRevocationRepository
 
     Task<MemberAccount?> FindByIdAsync(Guid id, CancellationToken cancellationToken = default);
 
+    /// <summary>Accounts for the requested member ids, loaded in one query.</summary>
+    Task<IReadOnlyDictionary<Guid, MemberAccount>> ListByIdsAsync(
+        IReadOnlyCollection<Guid> memberIds,
+        CancellationToken cancellationToken = default);
+
     /// <summary>Display names for the requested member ids, loaded in one query.</summary>
     Task<IReadOnlyDictionary<Guid, string>> ListDisplayNamesAsync(
         IReadOnlyCollection<Guid> memberIds,

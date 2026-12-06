@@ -1,6 +1,7 @@
 @model QueenZone.Web.Pages.Admin.Forum.Moderation.ForumModerationQueueRow
 @{
     var post = Model.Post;
+    var expectedUpdatedAt = post.UpdatedAt?.UtcDateTime.ToString("o");
 }
 <tr data-testid="admin-forum-moderation-row" data-post-id="@post.PostId">
   <td>
@@ -37,6 +38,10 @@
     {
       <form method="post" action="/admin/forum/moderation/@post.PostId/approve" class="admin-inline-form">
         @Html.AntiForgeryToken()
+        @if (expectedUpdatedAt is not null)
+        {
+          <input type="hidden" name="ExpectedUpdatedAt" value="@expectedUpdatedAt" />
+        }
         <button type="submit" class="qz-button">Approve</button>
       </form>
     }
@@ -44,17 +49,29 @@
     {
       <form method="post" action="/admin/forum/moderation/@post.PostId/approveAndTrust" class="admin-inline-form">
         @Html.AntiForgeryToken()
+        @if (expectedUpdatedAt is not null)
+        {
+          <input type="hidden" name="ExpectedUpdatedAt" value="@expectedUpdatedAt" />
+        }
         <button type="submit" class="qz-button">Approve and trust</button>
       </form>
     }
     <form method="post" action="/admin/forum/moderation/@post.PostId/reject" class="admin-inline-form">
       @Html.AntiForgeryToken()
+      @if (expectedUpdatedAt is not null)
+      {
+        <input type="hidden" name="ExpectedUpdatedAt" value="@expectedUpdatedAt" />
+      }
       <button type="submit" class="qz-button">Reject</button>
     </form>
     @if (Model.ShowRejectAndSuspend)
     {
       <form method="post" action="/admin/forum/moderation/@post.PostId/rejectAndSuspend" class="admin-inline-form">
         @Html.AntiForgeryToken()
+        @if (expectedUpdatedAt is not null)
+        {
+          <input type="hidden" name="ExpectedUpdatedAt" value="@expectedUpdatedAt" />
+        }
         <button type="submit" class="qz-button">Reject and suspend</button>
       </form>
     }

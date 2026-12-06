@@ -132,6 +132,16 @@ public class SmokeTests : E2EPageTest
     }
 
     [Test]
+    public async Task ForumCategory_SecondPageListsTopics()
+    {
+        await Page.GotoAsync("/forum/1/the-music/page/2");
+
+        await Expect(Page).ToHaveURLAsync(new Regex(".*/forum/1/the-music/page/2/?$"));
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "The Music", Level = 1 })).ToBeVisibleAsync();
+        await Expect(Page.Locator(".qz-forum-stats")).ToContainTextAsync("Page");
+    }
+
+    [Test]
     public async Task ForumTopic_ShowsPostsAndBreadcrumbs()
     {
         await Page.GotoAsync("/forum/topic/1002/ranking-every-studio-album");

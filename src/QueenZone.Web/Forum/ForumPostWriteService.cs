@@ -52,6 +52,8 @@ public sealed class ForumWriteOutcome
 
     public int RetryAfterSeconds { get; init; }
 
+    public bool Held { get; init; }
+
     public static ForumWriteOutcome Fail(
         ForumWriteStatus status, string sanitizedBody = "", int retryAfterSeconds = 0) =>
         new() { Status = status, SanitizedBody = sanitizedBody, RetryAfterSeconds = retryAfterSeconds };
@@ -78,7 +80,8 @@ public sealed class ForumWriteOutcome
         int topicId,
         int postId,
         string sanitizedBody,
-        string title) =>
+        string title,
+        bool held = false) =>
         new()
         {
             Status = ForumWriteStatus.Success,
@@ -86,6 +89,7 @@ public sealed class ForumWriteOutcome
             PostId = postId,
             SanitizedBody = sanitizedBody,
             Title = title,
+            Held = held,
         };
 }
 
@@ -101,6 +105,7 @@ public sealed class ForumPostWriteService(
     ForumPostContentService contentService,
     ForumPostWriteEffects writeEffects,
     ForumPostModerationService moderationService,
+    ForumHoldEvaluator holdEvaluator,
     TimeProvider timeProvider)
 {
     public const int SubjectMinLength = 5;
@@ -117,6 +122,14 @@ public sealed class ForumPostWriteService(
         "You're posting too quickly. Please wait a bit and try again.";
 
     public const string SuspendedMessage = "This account cannot post.";
+
+    public const string HeldMessageKey = "ForumHoldMessage";
+
+    public const string HeldForReviewMessage =
+        "Thanks! Your post is awaiting a quick moderator check and will appear once approved.";
+
+    public const string NewMemberEditAddsLinkMessage =
+        "New members can't add links yet. Post a new reply and a moderator will review it.";
 
     /// <summary>
     /// Admin-panel identity recorded on auto-suspensions from <see cref="FlagIfLikelySpamAsync"/>,
@@ -208,6 +221,9 @@ public sealed class ForumPostWriteService(
         try
         {
             var createdAt = timeProvider.GetUtcNow();
+            var hold = await holdEvaluator.EvaluateCreateAsync(
+                memberId, author.AccountCreatedAt, author.ForumTrustedAt, sanitizedBody,
+                trustedSystemAuthor, createdAt, cancellationToken);
             var created = await forumWriteRepository.CreateThreadAsync(
                 new NewForumThread(
                     category.Id,
@@ -216,19 +232,28 @@ public sealed class ForumPostWriteService(
                     trimmedSubject,
                     sanitizedBody,
                     createdAt,
-                    poll),
+                    poll,
+                    hold.Hold),
                 cancellationToken);
-            await writeEffects.UpsertThreadAsync(
-                created.TopicId,
-                trimmedSubject,
-                createdAt,
-                cancellationToken);
+            if (!hold.Hold)
+            {
+                await writeEffects.UpsertThreadAsync(
+                    created.TopicId,
+                    trimmedSubject,
+                    createdAt,
+                    cancellationToken);
+                writeEffects.InvalidateForumStatsCache();
+            }
+            else
+            {
+                ForumAntiSpamTelemetry.Denied("held_link", request.Client.Route, hold.IsNew);
+            }
+
             await contentService.UploadAttachmentsAsync(
                 created.StarterPostId,
                 memberId,
                 attachmentValidation.AcceptedFiles,
                 cancellationToken);
-            writeEffects.InvalidateForumStatsCache();
             if (!trustedSystemAuthor)
             {
                 await FlagIfLikelySpamAsync(
@@ -239,7 +264,8 @@ public sealed class ForumPostWriteService(
                 created.TopicId,
                 created.StarterPostId,
                 sanitizedBody,
-                trimmedSubject);
+                trimmedSubject,
+                hold.Hold);
         }
         catch (NotSupportedException ex)
         {
@@ -316,25 +342,40 @@ public sealed class ForumPostWriteService(
         try
         {
             var createdAt = timeProvider.GetUtcNow();
+            var hold = await holdEvaluator.EvaluateCreateAsync(
+                memberId, author.AccountCreatedAt, author.ForumTrustedAt, sanitizedBody,
+                trustedSystemAuthor: false, createdAt, cancellationToken);
             var postId = await forumWriteRepository.CreatePostAsync(
                 new NewForumPost(
                     topicId,
                     memberId,
                     author.DisplayName,
                     sanitizedBody,
-                    createdAt),
+                    createdAt,
+                    hold.Hold),
                 cancellationToken);
-            await writeEffects.UpsertThreadAsync(topicId, title, createdAt, cancellationToken);
+            if (!hold.Hold)
+            {
+                await writeEffects.UpsertThreadAsync(topicId, title, createdAt, cancellationToken);
+                writeEffects.InvalidateForumStatsCache();
+            }
+            else
+            {
+                ForumAntiSpamTelemetry.Denied("held_link", (client ?? ForumClientContext.Unknown).Route, hold.IsNew);
+            }
+
             await contentService.UploadAttachmentsAsync(
                 postId,
                 memberId,
                 attachmentValidation.AcceptedFiles,
                 cancellationToken);
-            writeEffects.InvalidateForumStatsCache();
             await FlagIfLikelySpamAsync(
                 memberId, author.AccountCreatedAt, author.Email, createdAt, sanitizedBody, cancellationToken);
-            var created = ForumWriteOutcome.Created(topicId, postId, sanitizedBody, title);
-            await writeEffects.NotifyReplyAsync(topicId, postId, memberId, title, cancellationToken);
+            var created = ForumWriteOutcome.Created(topicId, postId, sanitizedBody, title, hold.Hold);
+            if (!hold.Hold)
+            {
+                await writeEffects.NotifyReplyAsync(topicId, postId, memberId, title, cancellationToken);
+            }
 
             return created;
         }

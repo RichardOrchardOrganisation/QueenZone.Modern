@@ -2,7 +2,8 @@ namespace QueenZone.Data;
 
 public sealed record ForumHeldPost(
     int PostId, int TopicId, string TopicSubject, bool IsTopicStarter, string Body,
-    Guid? AuthorMemberId, string AuthorDisplayName, DateTimeOffset HeldAt);
+    Guid? AuthorMemberId, string AuthorDisplayName, DateTimeOffset HeldAt,
+    DateTimeOffset? UpdatedAt = null);
 
 public enum ForumHoldDecisionStatus
 {
@@ -11,18 +12,32 @@ public enum ForumHoldDecisionStatus
     NotHeld,
     AlreadyRejected,
     AuthorSuspended,
+    ConcurrencyConflict,
 }
 
 public sealed record ForumHoldDecisionResult(
     ForumHoldDecisionStatus Status, int TopicId = 0, bool IsTopicStarter = false);
+
+public sealed record ForumHoldDecisionContext(
+    NewForumModerationLog? Log = null,
+    Guid? TrustMemberId = null,
+    DateTimeOffset? ExpectedUpdatedAt = null);
 
 public interface IForumHoldRepository
 {
     Task<IReadOnlyList<ForumHeldPost>> ListHeldAsync(int skip, int take, CancellationToken ct = default);
     Task<int> CountHeldAsync(CancellationToken ct = default);
     Task<ForumHeldPost?> GetHeldAsync(int postId, CancellationToken ct = default);
-    Task<ForumHoldDecisionResult> ApproveAsync(int postId, DateTimeOffset approvedAt, CancellationToken ct = default);
-    Task<ForumHoldDecisionResult> RejectAsync(int postId, DateTimeOffset rejectedAt, CancellationToken ct = default);
+    Task<ForumHoldDecisionResult> ApproveAsync(
+        int postId,
+        DateTimeOffset approvedAt,
+        ForumHoldDecisionContext? context = null,
+        CancellationToken ct = default);
+    Task<ForumHoldDecisionResult> RejectAsync(
+        int postId,
+        DateTimeOffset rejectedAt,
+        ForumHoldDecisionContext? context = null,
+        CancellationToken ct = default);
 }
 
 public sealed record NewForumModerationLog(

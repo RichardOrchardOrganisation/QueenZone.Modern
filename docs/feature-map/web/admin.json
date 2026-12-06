@@ -189,7 +189,7 @@
       "name": "Admin forum moderation action",
       "page": "Pages/Admin/Forum/Moderation/Action.cshtml",
       "url": "/admin/forum/moderation",
-      "entry": "Open /admin/forum/moderation on the local Testing host as admin@test.local. Held posts cannot be created through the public UI until the later hold-on-create PR, so handlers are auth-checked only.",
+      "entry": "Open /admin/forum/moderation on the local Testing host as admin@test.local. Create a held fixture by posting a new-member thread that contains a non-allowlisted host, then submit Approve and Reject from the queue.",
       "admin": {
         "actions": [
           "Approve",
@@ -197,15 +197,15 @@
           "ApproveAndTrust",
           "RejectAndSuspend"
         ],
-        "verification": "confirm-only",
+        "verification": "fixture-record",
         "externalEffects": [
           "audit-log"
         ],
         "getWrites": false,
-        "notes": "POST-only handlers at /admin/forum/moderation/{postId:int}/{handler}. The url is the queue, which is the confirmation surface captured by the spec. Authentication is checked on each POST route; admin actions are never submitted until hold-on-create can seed a fixture."
+        "notes": "POST-only handlers at /admin/forum/moderation/{postId:int}/{handler}. ForumModeration_FixtureApproveAndReject submits Approve and Reject against held fixtures created through /forum/c/the-music/new-thread."
       },
       "kind": "handler",
-      "selectorsReason": "POST-only handler; exercise its controls on the queue once held fixtures can be created.",
+      "selectorsReason": "POST-only handler; the queue row buttons are the confirmation surface.",
       "aliases": [],
       "handlerUrl": "/admin/forum/moderation/{postId:int}/{handler}"
     },
@@ -226,7 +226,7 @@
       "name": "Admin forum moderation",
       "page": "Pages/Admin/Forum/Moderation/Index.cshtml",
       "url": "/admin/forum/moderation",
-      "entry": "Open /admin/forum/moderation on the local Testing host as admin@test.local. The queue is empty until the later hold-on-create PR.",
+      "entry": "Open /admin/forum/moderation on the local Testing host as admin@test.local. Held fixtures appear after a new member posts a non-allowlisted link.",
       "admin": {
         "actions": [],
         "verification": "none",

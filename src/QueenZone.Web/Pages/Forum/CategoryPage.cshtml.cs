@@ -1,10 +1,15 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ViewFeatures;
+using Microsoft.Extensions.Options;
 using QueenZone.Data;
 using QueenZone.Web;
 
 namespace QueenZone.Web.Pages.Forum;
 
-public sealed class CategoryPageModel(IForumRepository forumRepository) : ForumCategoryPageModel(forumRepository)
+public sealed class CategoryPageModel(
+    IForumRepository forumRepository,
+    IOptions<CookieTempDataProviderOptions> tempDataCookieOptions)
+    : ForumCategoryPageModel(forumRepository, tempDataCookieOptions)
 {
     [BindProperty(SupportsGet = true)]
     public int PageNumber { get; set; }

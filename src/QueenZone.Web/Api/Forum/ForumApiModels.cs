@@ -123,17 +123,19 @@ public sealed record ForumTopicCreatedDto(
     int Id,
     int StarterPostId,
     string Title,
-    string DetailPath);
+    string DetailPath,
+    bool Held = false);
 
 /// <summary>
 /// Result of <c>POST /api/v1/forum/topics/{id}/posts</c>.
 /// <see cref="DetailPath"/> is the website topic URL plus <c>#post-{id}</c>;
-/// the 201 Location header uses the same value.
+/// the 201 Location header uses the same value. <see cref="Held"/> is additive.
 /// </summary>
 public sealed record ForumPostCreatedDto(
     int Id,
     int TopicId,
-    string DetailPath);
+    string DetailPath,
+    bool Held = false);
 
 public sealed record ForumPostUpdateRequestDto
 {
