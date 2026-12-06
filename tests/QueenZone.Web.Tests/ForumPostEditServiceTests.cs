@@ -2,6 +2,7 @@ using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using QueenZone.Data;
+using QueenZone.Data.Entities;
 using QueenZone.Storage;
 using QueenZone.Web;
 
@@ -24,8 +25,8 @@ public sealed class ForumPostEditServiceTests(QueenZoneWebApplicationFactory fac
         foreach (var status in Enum.GetValues<ForumPostUpdateStatus>())
         {
             var repository = new ForumApiUpdatePostConcurrencyTests.StatusForumWriteRepository(post, status);
-            var service = new ForumPostEditService(repository, new UgcHtml(Options.Create(new BlobUploadOptions())),
-                effects, Options.Create(new ForumOptions { PostEditWindowMinutes = 42 }));
+            var service = ForumEditServiceTestFactory.Create(
+                repository, effects, Options.Create(new ForumOptions { PostEditWindowMinutes = 42 }));
             foreach (var key in keys) cache.Set(key, "cached");
             var result = await service.EditAsync(3, 10, actor,
                 status == ForumPostUpdateStatus.ValidationFailed ? "<script>alert(1)</script>" : "Edited<script>alert(1)</script>",
@@ -59,13 +60,44 @@ public sealed class ForumPostEditServiceTests(QueenZoneWebApplicationFactory fac
         cache.Set(PublicQueryCacheKeys.ForumCategories, "cached");
         var post = new ForumEditablePost(10, 3, "Topic", "Original", Guid.NewGuid(), "Fan", DateTimeOffset.UtcNow, null, 0);
         var repository = new ForumApiUpdatePostConcurrencyTests.StatusForumWriteRepository(post, ForumPostUpdateStatus.Success);
-        var service = new ForumPostEditService(repository, new UgcHtml(Options.Create(new BlobUploadOptions())),
-            scope.ServiceProvider.GetRequiredService<ForumPostWriteEffects>(), Options.Create(new ForumOptions()));
+        var service = ForumEditServiceTestFactory.Create(
+            repository,
+            scope.ServiceProvider.GetRequiredService<ForumPostWriteEffects>(),
+            Options.Create(new ForumOptions()));
 
         var result = await service.EditAsync(topicId, postId, new(post.AuthorMemberId!.Value, false), "Edited", null, CancellationToken.None);
 
         Assert.Equal(ForumPostUpdateStatus.NotFound, result.Status);
         Assert.Equal(0, repository.UpdateCalls);
         Assert.True(cache.TryGetValue(PublicQueryCacheKeys.ForumCategories, out _));
+    }
+
+    [Fact]
+    public async Task Edit_rejects_new_member_adding_a_link_without_writing()
+    {
+        using var scope = factory.Services.CreateScope();
+        var members = new InMemoryMemberAccountRepository();
+        var member = await members.CreateAsync(new MemberAccount
+        {
+            Id = Guid.NewGuid(),
+            Email = $"{Guid.NewGuid():N}@example.test",
+            DisplayName = "New Fan",
+            CreatedAt = DateTime.UtcNow.AddDays(-1),
+        });
+        var post = new ForumEditablePost(
+            10, 3, "Topic", "Original", member.Id, "New Fan", DateTimeOffset.UtcNow, null, 0, 26);
+        var repository = new ForumApiUpdatePostConcurrencyTests.StatusForumWriteRepository(
+            post, ForumPostUpdateStatus.Success);
+        var service = ForumEditServiceTestFactory.Create(
+            repository,
+            scope.ServiceProvider.GetRequiredService<ForumPostWriteEffects>(),
+            Options.Create(new ForumOptions { PostEditWindowMinutes = 60 }),
+            members: members);
+
+        var result = await service.EditAsync(
+            3, 10, new(member.Id, false), "See https://kinpict.com/edit", null, CancellationToken.None);
+
+        Assert.Equal(ForumPostUpdateStatus.LinksNotAllowed, result.Status);
+        Assert.Equal(0, repository.UpdateCalls);
     }
 }

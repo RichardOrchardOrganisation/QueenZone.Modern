@@ -97,6 +97,10 @@ public sealed class EditPostModel(
             case ForumPostUpdateStatus.ValidationFailed:
                 ModelState.AddModelError(nameof(Body), "Body is required.");
                 return Page();
+            case ForumPostUpdateStatus.LinksNotAllowed:
+                ModelState.AddModelError(nameof(Body), ForumPostWriteService.NewMemberEditAddsLinkMessage);
+                Response.StatusCode = StatusCodes.Status422UnprocessableEntity;
+                return Page();
             case ForumPostUpdateStatus.NotFound:
                 return NotFound();
             case ForumPostUpdateStatus.Success:

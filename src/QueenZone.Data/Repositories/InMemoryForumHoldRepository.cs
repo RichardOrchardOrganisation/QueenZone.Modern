@@ -2,7 +2,8 @@ namespace QueenZone.Data;
 
 public sealed class InMemoryForumHoldRepository(
     InMemoryForumWriteRepository store,
-    IMemberAccountRepository? members = null) : IForumHoldRepository
+    IMemberAccountRepository? members = null,
+    IForumModerationLogRepository? logs = null) : IForumHoldRepository
 {
     public Task<IReadOnlyList<ForumHeldPost>> ListHeldAsync(int skip, int take, CancellationToken ct = default)
     {
@@ -35,59 +36,96 @@ public sealed class InMemoryForumHoldRepository(
         }
     }
 
-    public Task<ForumHoldDecisionResult> ApproveAsync(int postId, DateTimeOffset approvedAt, CancellationToken ct = default) =>
-        DecideAsync(postId, approvedAt, approve: true);
+    public Task<ForumHoldDecisionResult> ApproveAsync(
+        int postId,
+        DateTimeOffset approvedAt,
+        ForumHoldDecisionContext? context = null,
+        CancellationToken ct = default) =>
+        DecideAsync(postId, approvedAt, approve: true, context, ct);
 
-    public Task<ForumHoldDecisionResult> RejectAsync(int postId, DateTimeOffset rejectedAt, CancellationToken ct = default) =>
-        DecideAsync(postId, rejectedAt, approve: false);
+    public Task<ForumHoldDecisionResult> RejectAsync(
+        int postId,
+        DateTimeOffset rejectedAt,
+        ForumHoldDecisionContext? context = null,
+        CancellationToken ct = default) =>
+        DecideAsync(postId, rejectedAt, approve: false, context, ct);
 
-    private Task<ForumHoldDecisionResult> DecideAsync(int postId, DateTimeOffset now, bool approve)
+    private async Task<ForumHoldDecisionResult> DecideAsync(
+        int postId, DateTimeOffset now, bool approve, ForumHoldDecisionContext? context, CancellationToken ct)
     {
-        InMemoryForumWritePost pending;
-        bool starter;
+        ForumHoldDecisionResult decision;
+        Guid? authorId;
         lock (store.Sync)
         {
-            if (!TryReadPending(postId, out pending, out starter, out var unread))
+            if (!TryReadPending(postId, out var post, out var starter, out var unread))
             {
-                return Task.FromResult(unread);
+                decision = unread;
+                authorId = post?.MemberId;
             }
-        }
-
-        if (approve && AuthorIsSuspended(pending.MemberId))
-        {
-            return Task.FromResult(new ForumHoldDecisionResult(
-                ForumHoldDecisionStatus.AuthorSuspended, pending.TopicId, starter));
-        }
-
-        lock (store.Sync)
-        {
-            if (!TryReadPending(postId, out var post, out starter, out var unread))
+            else if (approve && AuthorIsSuspended(post.MemberId))
             {
-                return Task.FromResult(unread);
+                decision = new ForumHoldDecisionResult(
+                    ForumHoldDecisionStatus.AuthorSuspended, post.TopicId, starter);
+                authorId = post.MemberId;
             }
-
-            var index = store.Posts.FindIndex(item => item.PostId == postId);
-            var threadIndex = store.Threads.FindIndex(thread => thread.TopicId == post.TopicId);
-            var thread = store.Threads[threadIndex];
-            store.Posts[index] = approve
-                ? post with { IsHidden = false, HeldAt = null, UpdatedAt = now }
-                : post with { RejectedAt = now, UpdatedAt = now };
-            if (approve)
+            else
             {
-                store.Threads[threadIndex] = thread with
+                var index = store.Posts.FindIndex(item => item.PostId == postId);
+                var threadIndex = store.Threads.FindIndex(thread => thread.TopicId == post.TopicId);
+                var thread = store.Threads[threadIndex];
+                store.Posts[index] = approve
+                    ? post with { IsHidden = false, HeldAt = null, UpdatedAt = now }
+                    : post with { RejectedAt = now, UpdatedAt = now };
+                if (approve)
                 {
-                    IsHidden = starter ? false : thread.IsHidden,
-                    HeldAt = starter ? null : thread.HeldAt,
-                    LastPostAt = now,
-                    PostCount = thread.PostCount + 1,
-                };
-            }
-            else if (starter)
-            {
-                store.Threads[threadIndex] = thread with { RejectedAt = now };
-            }
+                    store.Threads[threadIndex] = thread with
+                    {
+                        IsHidden = starter ? false : thread.IsHidden,
+                        HeldAt = starter ? null : thread.HeldAt,
+                        LastPostAt = now,
+                        PostCount = thread.PostCount + 1,
+                    };
+                }
+                else if (starter)
+                {
+                    store.Threads[threadIndex] = thread with { RejectedAt = now };
+                }
 
-            return Task.FromResult(new ForumHoldDecisionResult(ForumHoldDecisionStatus.Success, post.TopicId, starter));
+                decision = new ForumHoldDecisionResult(ForumHoldDecisionStatus.Success, post.TopicId, starter);
+                authorId = post.MemberId;
+            }
+        }
+
+        await ApplySideEffectsAsync(decision, context, authorId, now.UtcDateTime, ct);
+        return decision;
+    }
+
+    private async Task ApplySideEffectsAsync(
+        ForumHoldDecisionResult decision,
+        ForumHoldDecisionContext? context,
+        Guid? authorMemberId,
+        DateTime now,
+        CancellationToken ct)
+    {
+        if (decision.Status == ForumHoldDecisionStatus.Success
+            && context?.TrustMemberId is Guid trustId
+            && members is not null)
+        {
+            await members.MarkForumTrustedAsync(trustId, now, ct);
+        }
+
+        if (context?.Log is { } log && logs is not null)
+        {
+            var keepAuthor = decision.Status is ForumHoldDecisionStatus.Success
+                or ForumHoldDecisionStatus.AuthorSuspended;
+            await logs.AppendAsync(
+                log with
+                {
+                    TopicId = keepAuthor ? decision.TopicId : 0,
+                    Result = decision.Status.ToString(),
+                    AuthorMemberId = keepAuthor ? authorMemberId : null,
+                },
+                ct);
         }
     }
 

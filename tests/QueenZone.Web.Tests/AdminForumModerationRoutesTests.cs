@@ -157,7 +157,9 @@ public sealed partial class AdminForumModerationRoutesTests : IClassFixture<Quee
         Assert.Contains(logs, log => log.Result == nameof(ForumHoldDecisionStatus.Success)
             && log.Action == nameof(ForumModerationAction.Approve));
         Assert.Contains(logs, log => log.Result == nameof(ForumHoldDecisionStatus.NotHeld)
-            && log.Action == nameof(ForumModerationAction.Reject));
+            && log.Action == nameof(ForumModerationAction.Reject)
+            && log.TopicId == 0
+            && log.AuthorMemberId is null);
     }
 
     [Fact]
@@ -184,6 +186,27 @@ public sealed partial class AdminForumModerationRoutesTests : IClassFixture<Quee
         Assert.Null((await Members().FindByIdAsync(author.Id))!.ForumTrustedAt);
         Assert.Equal(nameof(ForumHoldDecisionStatus.AuthorSuspended),
             Assert.Single(await Logs().ListForPostAsync(created.StarterPostId)).Result);
+    }
+
+    [Fact]
+    public async Task RejectAndSuspend_WhenAuthorAlreadySuspended_RejectsWithoutChangingSuspension()
+    {
+        var author = await CreateMemberAsync("Already suspended author");
+        await Members().SuspendAsync(author.Id, "prior", AdminEmail, DateTime.UtcNow);
+        var created = await CreateHeldThreadAsync(author, "Already suspended body");
+        using var admin = factory.CreateAdminClient(AdminEmail);
+        var queue = await admin.GetStringAsync("/admin/forum/moderation");
+        using var rejected = await admin.PostAsync(
+            $"/admin/forum/moderation/{created.StarterPostId}/rejectAndSuspend",
+            Form(queue));
+        Assert.Equal(HttpStatusCode.Redirect, rejected.StatusCode);
+
+        var after = System.Net.WebUtility.HtmlDecode(await admin.GetStringAsync("/admin/forum/moderation"));
+        Assert.Contains("Post rejected and the member is suspended.", after);
+        var account = await Members().FindByIdAsync(author.Id);
+        Assert.True(account!.IsSuspended);
+        Assert.Equal("prior", account.SuspendedReason);
+        Assert.DoesNotContain("Already suspended body", after);
     }
 
     [Fact]

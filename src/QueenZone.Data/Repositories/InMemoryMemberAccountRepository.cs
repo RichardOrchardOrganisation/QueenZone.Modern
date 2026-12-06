@@ -38,6 +38,20 @@ public sealed class InMemoryMemberAccountRepository : IMemberAccountRepository
         }
     }
 
+    public Task<IReadOnlyDictionary<Guid, MemberAccount>> ListByIdsAsync(
+        IReadOnlyCollection<Guid> memberIds,
+        CancellationToken cancellationToken = default)
+    {
+        var ids = memberIds.ToHashSet();
+        lock (gate)
+        {
+            IReadOnlyDictionary<Guid, MemberAccount> matched = accounts
+                .Where(account => ids.Contains(account.Id))
+                .ToDictionary(account => account.Id);
+            return Task.FromResult(matched);
+        }
+    }
+
     public Task<IReadOnlyDictionary<Guid, string>> ListDisplayNamesAsync(
         IReadOnlyCollection<Guid> memberIds,
         CancellationToken cancellationToken = default)

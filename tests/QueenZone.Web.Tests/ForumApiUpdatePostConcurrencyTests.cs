@@ -43,6 +43,7 @@ public sealed class ForumApiUpdatePostConcurrencyTests(QueenZoneWebApplicationFa
             (ForumPostUpdateStatus.EditWindowExpired, StatusCodes.Status403Forbidden),
             (ForumPostUpdateStatus.EditingDisabled, StatusCodes.Status403Forbidden),
             (ForumPostUpdateStatus.Forbidden, StatusCodes.Status403Forbidden),
+            (ForumPostUpdateStatus.LinksNotAllowed, StatusCodes.Status422UnprocessableEntity),
         })
         {
             var result = await ForumApiEndpoints.UpdatePostAsync(
@@ -50,7 +51,7 @@ public sealed class ForumApiUpdatePostConcurrencyTests(QueenZoneWebApplicationFa
                 user,
                 new ForumPostRouteIds(existing.TopicId, existing.PostId),
                 new ForumPostUpdateRequestDto { Body = status == ForumPostUpdateStatus.ValidationFailed ? " " : "Updated body text." },
-                new ForumPostEditService(new StatusForumWriteRepository(existing, status), ugc, effects, forumOptions),
+                ForumEditServiceTestFactory.Create(new StatusForumWriteRepository(existing, status), effects, forumOptions, ugc),
                 CancellationToken.None);
             var http = Assert.IsAssignableFrom<IStatusCodeHttpResult>(result);
             Assert.Equal(code, http.StatusCode);
@@ -61,7 +62,8 @@ public sealed class ForumApiUpdatePostConcurrencyTests(QueenZoneWebApplicationFa
             new ClaimsPrincipal(),
             new ForumPostRouteIds(3, 10),
             new ForumPostUpdateRequestDto { Body = "Updated body text." },
-            new ForumPostEditService(new StatusForumWriteRepository(existing, ForumPostUpdateStatus.Success), ugc, effects, forumOptions),
+            ForumEditServiceTestFactory.Create(
+                new StatusForumWriteRepository(existing, ForumPostUpdateStatus.Success), effects, forumOptions, ugc),
             CancellationToken.None);
         Assert.Equal(StatusCodes.Status401Unauthorized, Assert.IsAssignableFrom<IStatusCodeHttpResult>(anonymous).StatusCode);
     }

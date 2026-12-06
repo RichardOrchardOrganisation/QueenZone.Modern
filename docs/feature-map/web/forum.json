@@ -32,8 +32,9 @@
         "src/QueenZone.Web/Pages/Forum/Category.cshtml"
       ],
       "specs": [],
-      "selectors": [],
-      "selectorsReason": "No stable identifier mapped. Use role/text locators for headings, links and inputs; add a selector if an interaction needs a stable hook.",
+      "selectors": [
+        "[data-testid=\"forum-hold-banner\"]"
+      ],
       "signIn": "none",
       "recipe": ".cursor/skills/verify-queenzone/features/forum.md",
       "id": "web.forum.category",
@@ -48,8 +49,9 @@
         "src/QueenZone.Web/Pages/Forum/CategoryPage.cshtml"
       ],
       "specs": [],
-      "selectors": [],
-      "selectorsReason": "No stable identifier mapped. Use role/text locators for headings, links and inputs; add a selector if an interaction needs a stable hook.",
+      "selectors": [
+        "[data-testid=\"forum-hold-banner\"]"
+      ],
       "signIn": "none",
       "recipe": "",
       "id": "web.forum.categoryPage",
@@ -76,7 +78,8 @@
         "tests/QueenZone.Web.E2E/ForumYoutubeVideoTests.cs"
       ],
       "selectors": [
-        "[data-testid=\"forum-video-card\"]"
+        "[data-testid=\"forum-video-card\"]",
+        "[data-testid=\"forum-hold-banner\"]"
       ],
       "signIn": "none",
       "recipe": ".cursor/skills/verify-queenzone/features/forum.md",
@@ -100,7 +103,8 @@
         "tests/QueenZone.Web.E2E/ForumYoutubeVideoTests.cs"
       ],
       "selectors": [
-        "[data-testid=\"forum-video-card\"]"
+        "[data-testid=\"forum-video-card\"]",
+        "[data-testid=\"forum-hold-banner\"]"
       ],
       "signIn": "none",
       "recipe": ".cursor/skills/verify-queenzone/features/forum.md",

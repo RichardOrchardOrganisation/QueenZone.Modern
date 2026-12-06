@@ -18,8 +18,9 @@ A singleton process-local IP counter allows 10 new-member posts and 30 total pos
 Unknown IPs skip this check. Member checks run first, and denied IP attempts consume no
 capacity. These counters reset on restart and are not shared between instances.
 
-`NewMember:HoldMode` defaults to `Links`, pending Richard's decision between `Links`
-and `All`. It is config only; the later link-hold PR consumes it.
+`NewMember:HoldMode` defaults to `Links`. `All` holds every new-member post;
+`Off` disables new-member hold (established members can still be held above
+`Established:MaxLinksPerPost`).
 
 A member with `MemberAccounts.ForumTrustedAt` set (via **Approve and trust** on the
 moderation queue) is always established.
@@ -32,7 +33,22 @@ counters once; reject keeps it hidden and sets `RejectedAt`. Approve and trust a
 sets `ForumTrustedAt`. Reject and suspend uses the existing member suspend path.
 Every action writes `ForumModerationLog`. Approving a held post whose author is
 currently suspended is refused so a suspended starter cannot unhide their thread.
-Nothing in the public create path holds posts yet; that arrives with the link-hold PR.
+
+`ForumLinkExtractor` reads sanitised HTML (anchors, `http(s)://`, `www.`, and
+bare `label.tld` tokens) and drops allowlisted hosts. Create (web and `/api/v1`)
+holds a post when a new member includes a non-allowlisted host, or when anyone
+exceeds `Established:MaxLinksPerPost`. Members with `ForumTrustedAt` skip the
+new-member hold. Held creates skip search upsert, watcher notifications, and
+stats cache invalidation; Approve runs those. The website shows
+"Thanks! Your post is awaiting a quick moderator check..." and redirects a held
+new thread to the category (the topic 404s until approved). `/api/v1` create
+responses stay 201 with additive `held: true`.
+
+Edits do not re-hold. If a new member adds a non-allowlisted host that was not
+in the previous body, the edit is rejected (`422`) with
+"New members can't add links yet. Post a new reply and a moderator will review it."
+Already-held posts remain editable. The existing 60-second auto-suspend regex is
+unchanged.
 
 ## 3. New-account auto-suspend heuristic
 

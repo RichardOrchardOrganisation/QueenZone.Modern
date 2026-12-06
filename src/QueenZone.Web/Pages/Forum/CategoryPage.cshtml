@@ -22,6 +22,10 @@
 
 <section class="qz-section">
   <div class="qz-container">
+    @if (Model.HoldStatusMessage is string holdMessage)
+    {
+      <output class="qz-status-block qz-account-notice qz-account-notice--success" data-testid="forum-hold-banner">@holdMessage</output>
+    }
     <partial name="_SectionHeader" model="@(("Topics", "Threads in this board", false, Model.CanCreateThread ? ForumRoutes.GetNewThreadPath(category) : "/search", Model.CanCreateThread ? "New thread" : "Search forum"))" />
     <partial name="_ForumTopicList" model="@(category, Model.Topics)" />
     <partial name="_ArchivePagination" model="ForumRoutes.GetCategoryPaginationViewModel(category, Model.CurrentPage, Model.TotalPages)" />

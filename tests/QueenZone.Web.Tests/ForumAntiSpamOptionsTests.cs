@@ -32,6 +32,10 @@ public sealed class ForumAntiSpamOptionsTests
     [InlineData("NewMember", "MinApprovedPosts", -1)]
     [InlineData("NewMember", "MinApprovedPosts", 1001)]
     [InlineData("NewMember", "HoldMode", 99)]
+    [InlineData("NewMember", "MaxLinksPerPost", -1)]
+    [InlineData("NewMember", "MaxLinksPerPost", 101)]
+    [InlineData("Established", "MaxLinksPerPost", 0)]
+    [InlineData("Established", "MaxLinksPerPost", 101)]
     public void Invalid_values_are_rejected_with_config_path(string tier, string property, int value)
     {
         var key = $"{ForumAntiSpamOptions.SectionName}:{tier}:{property}";
@@ -100,6 +104,11 @@ public sealed class ForumAntiSpamOptionsTests
         Assert.Equal(10, options.NewMember.MaxPostsPerHour);
         Assert.Equal(10, options.NewMember.MaxPostsPerIp10Minutes);
         Assert.Equal(ForumHoldMode.Links, options.NewMember.HoldMode);
+        Assert.Equal(0, options.NewMember.MaxLinksPerPost);
+        Assert.Equal(10, options.Established.MaxLinksPerPost);
+        Assert.Contains("queenzone.org", options.LinkHostAllowlist);
+        Assert.Contains("youtube.com", options.LinkHostAllowlist);
+        Assert.Contains("com", options.LinkTlds);
         Assert.Equal(5, options.Established.MaxPostsPerMinute);
         Assert.Equal(30, options.Established.MaxPostsPer10Minutes);
         Assert.Equal(120, options.Established.MaxPostsPerHour);

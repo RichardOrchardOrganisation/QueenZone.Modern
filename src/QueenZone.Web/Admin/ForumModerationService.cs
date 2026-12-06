@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using QueenZone.Data;
 
 namespace QueenZone.Web;
@@ -17,12 +18,13 @@ public sealed record ForumModerationActionResult(
     string Message,
     bool SuspendFailed = false);
 
-public sealed class ForumModerationService(
+public sealed partial class ForumModerationService(
     IForumHoldRepository holds,
-    IForumModerationLogRepository logs,
     IMemberAccountRepository members,
     AdminMemberSuspendService suspendService,
-    TimeProvider timeProvider)
+    ForumPostWriteEffects writeEffects,
+    TimeProvider timeProvider,
+    ILogger<ForumModerationService> logger)
 {
     public const int PageSize = 25;
 
@@ -45,55 +47,66 @@ public sealed class ForumModerationService(
         var now = timeProvider.GetUtcNow();
         var held = await holds.GetHeldAsync(postId, cancellationToken);
         var approve = action is ForumModerationAction.Approve or ForumModerationAction.ApproveAndTrust;
+        var context = new ForumHoldDecisionContext(
+            new NewForumModerationLog(
+                postId, 0, action.ToString(), string.Empty, actorEmail, now, held?.AuthorMemberId),
+            action == ForumModerationAction.ApproveAndTrust ? held?.AuthorMemberId : null);
         var decision = approve
-            ? await holds.ApproveAsync(postId, now, cancellationToken)
-            : await holds.RejectAsync(postId, now, cancellationToken);
+            ? await holds.ApproveAsync(postId, now, context, cancellationToken)
+            : await holds.RejectAsync(postId, now, context, cancellationToken);
 
-        var topicId = decision.TopicId != 0 ? decision.TopicId : held?.TopicId ?? 0;
-        var authorMemberId = held?.AuthorMemberId;
+        var topicId = decision.TopicId;
         var suspendFailed = false;
         if (decision.Status == ForumHoldDecisionStatus.Success)
         {
-            if (action == ForumModerationAction.ApproveAndTrust && authorMemberId is Guid trustedId)
+            if (approve && held is not null)
             {
-                await members.MarkForumTrustedAsync(trustedId, now.UtcDateTime, cancellationToken);
+                await ApplyApprovedEffectsAsync(held, postId, decision.IsTopicStarter, now, cancellationToken);
             }
-            else if (action == ForumModerationAction.RejectAndSuspend && authorMemberId is Guid suspendedId)
+            else if (action == ForumModerationAction.RejectAndSuspend && held?.AuthorMemberId is Guid suspendedId)
             {
-                var suspend = await suspendService.SuspendAsync(
-                    suspendedId, RejectAndSuspendReason, actorEmail, now.UtcDateTime, cancellationToken);
-                suspendFailed = suspend.Status is not AdminMemberSuspendStatus.Succeeded
-                    and not AdminMemberSuspendStatus.NotFound;
+                suspendFailed = await TrySuspendAsync(suspendedId, actorEmail, now, cancellationToken);
             }
         }
 
-        await AppendLogAsync(
-            postId, topicId, action, decision.Status, actorEmail, now, authorMemberId, cancellationToken);
+        LogDecision(logger, action, decision.Status, postId, topicId, suspendFailed);
+        ForumAntiSpamTelemetry.Moderated(action.ToString(), decision.Status.ToString());
         return new ForumModerationActionResult(
             decision.Status, topicId, decision.IsTopicStarter, MessageFor(decision.Status, action, suspendFailed),
             suspendFailed);
     }
 
-    private async Task AppendLogAsync(
-        int postId,
-        int topicId,
-        ForumModerationAction action,
-        ForumHoldDecisionStatus result,
-        string actorEmail,
-        DateTimeOffset now,
-        Guid? authorMemberId,
-        CancellationToken cancellationToken)
+    private async Task ApplyApprovedEffectsAsync(
+        ForumHeldPost held, int postId, bool starter, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        await logs.AppendAsync(
-            new NewForumModerationLog(
-                postId,
-                topicId,
-                action.ToString(),
-                result.ToString(),
-                actorEmail,
-                now,
-                authorMemberId),
-            cancellationToken);
+        await writeEffects.UpsertThreadAsync(held.TopicId, held.TopicSubject, now, cancellationToken);
+        writeEffects.InvalidateForumStatsCache();
+        if (!starter && held.AuthorMemberId is Guid authorId)
+        {
+            await writeEffects.NotifyReplyAsync(
+                held.TopicId, postId, authorId, held.TopicSubject, cancellationToken);
+        }
+    }
+
+    private async Task<bool> TrySuspendAsync(
+        Guid memberId, string actorEmail, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var account = await members.FindByIdAsync(memberId, cancellationToken);
+        if (account?.IsSuspended == true)
+        {
+            return false;
+        }
+
+        var suspend = await suspendService.SuspendAsync(
+            memberId, RejectAndSuspendReason, actorEmail, now.UtcDateTime, cancellationToken);
+        var failed = suspend.Status is not AdminMemberSuspendStatus.Succeeded
+            and not AdminMemberSuspendStatus.NotFound;
+        if (failed)
+        {
+            Log.SuspendFailed(logger, memberId, suspend.Status.ToString());
+        }
+
+        return failed;
     }
 
     private static string MessageFor(
@@ -113,4 +126,61 @@ public sealed class ForumModerationService(
             ForumHoldDecisionStatus.AlreadyRejected or ForumHoldDecisionStatus.NotHeld => AlreadyDecidedMessage,
             _ => NotFoundMessage,
         };
+
+    private static void LogDecision(
+        ILogger logger,
+        ForumModerationAction action,
+        ForumHoldDecisionStatus status,
+        int postId,
+        int topicId,
+        bool suspendFailed)
+    {
+        if (status == ForumHoldDecisionStatus.Success && !suspendFailed)
+        {
+            Log.Decided(logger, action.ToString(), postId, topicId);
+            return;
+        }
+
+        if (status == ForumHoldDecisionStatus.AuthorSuspended)
+        {
+            Log.AuthorSuspended(logger, postId, topicId);
+            return;
+        }
+
+        if (status is ForumHoldDecisionStatus.NotHeld or ForumHoldDecisionStatus.AlreadyRejected)
+        {
+            Log.AlreadyDecided(logger, action.ToString(), status.ToString(), postId);
+        }
+    }
+
+    private static partial class Log
+    {
+        [LoggerMessage(
+            EventId = 1201,
+            EventName = "ForumModerationDecided",
+            Level = LogLevel.Information,
+            Message = "Forum moderation {Action} succeeded for post {PostId} in topic {TopicId}.")]
+        public static partial void Decided(ILogger logger, string action, int postId, int topicId);
+
+        [LoggerMessage(
+            EventId = 1202,
+            EventName = "ForumModerationAlreadyDecided",
+            Level = LogLevel.Information,
+            Message = "Forum moderation {Action} lost the claim for post {PostId} with {Status}.")]
+        public static partial void AlreadyDecided(ILogger logger, string action, string status, int postId);
+
+        [LoggerMessage(
+            EventId = 1203,
+            EventName = "ForumModerationAuthorSuspended",
+            Level = LogLevel.Information,
+            Message = "Forum moderation refused to approve post {PostId} in topic {TopicId} because the author is suspended.")]
+        public static partial void AuthorSuspended(ILogger logger, int postId, int topicId);
+
+        [LoggerMessage(
+            EventId = 1204,
+            EventName = "ForumModerationSuspendFailed",
+            Level = LogLevel.Warning,
+            Message = "Forum moderation rejected post but failed to suspend member {MemberId}: {Status}.")]
+        public static partial void SuspendFailed(ILogger logger, Guid memberId, string status);
+    }
 }

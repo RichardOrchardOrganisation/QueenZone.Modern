@@ -17,7 +17,11 @@ public sealed class ForumPostEditService(
     IForumWriteRepository forumWriteRepository,
     UgcHtml ugcHtml,
     ForumPostWriteEffects writeEffects,
-    IOptions<ForumOptions> forumOptions)
+    IOptions<ForumOptions> forumOptions,
+    IMemberAccountRepository members,
+    IForumHoldRepository holds,
+    ForumHoldEvaluator holdEvaluator,
+    TimeProvider timeProvider)
 {
     public async Task<ForumPostEditResult> EditAsync(
         int topicId,
@@ -28,7 +32,6 @@ public sealed class ForumPostEditService(
         CancellationToken cancellationToken,
         ForumClientContext? client = null)
     {
-        // PR 4 consumes client context for edit anti-spam checks.
         _ = client;
         var sanitizedBody = ugcHtml.Sanitize(body ?? string.Empty);
         if (string.IsNullOrWhiteSpace(sanitizedBody))
@@ -42,6 +45,11 @@ public sealed class ForumPostEditService(
             return new(ForumPostUpdateStatus.NotFound, sanitizedBody);
         }
 
+        if (await ShouldRejectLinkEditAsync(post, actor, sanitizedBody, cancellationToken))
+        {
+            return new(ForumPostUpdateStatus.LinksNotAllowed, sanitizedBody, post.TopicId, post.TopicSubject, post.PositionInThread);
+        }
+
         var result = await forumWriteRepository.UpdatePostAsync(
             postId, actor.MemberId, sanitizedBody, actor.IsAdmin,
             forumOptions.Value.PostEditWindowMinutes, expectedUpdatedAt, cancellationToken);
@@ -51,5 +59,25 @@ public sealed class ForumPostEditService(
         }
 
         return new(result.Status, sanitizedBody, post.TopicId, post.TopicSubject, post.PositionInThread);
+    }
+
+    private async Task<bool> ShouldRejectLinkEditAsync(
+        ForumEditablePost post,
+        ForumPostEditActor actor,
+        string sanitizedBody,
+        CancellationToken cancellationToken)
+    {
+        var account = await members.FindByIdAsync(actor.MemberId, cancellationToken);
+        var alreadyHeld = await holds.GetHeldAsync(post.PostId, cancellationToken) is not null;
+        return await holdEvaluator.ShouldRejectEditAsync(
+            actor.MemberId,
+            account?.CreatedAt,
+            account?.ForumTrustedAt,
+            post.Body,
+            sanitizedBody,
+            actor.IsAdmin,
+            alreadyHeld,
+            timeProvider.GetUtcNow(),
+            cancellationToken);
     }
 }

@@ -111,6 +111,7 @@ public static class ForumApiEndpoints
             .Accepts<ForumPostUpdateRequestDto>("application/json")
             .Produces<ForumPostCreatedDto>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
@@ -287,7 +288,8 @@ public static class ForumApiEndpoints
                     outcome.TopicId,
                     outcome.PostId,
                     outcome.Title,
-                    ForumRoutes.GetTopicCanonicalPath(outcome.TopicId, outcome.Title));
+                    ForumRoutes.GetTopicCanonicalPath(outcome.TopicId, outcome.Title),
+                    outcome.Held);
                 return IdempotentApiWrites.Created(
                     request,
                     $"{RootPath}/topics/{outcome.TopicId}",
@@ -341,7 +343,8 @@ public static class ForumApiEndpoints
                 var dto = new ForumPostCreatedDto(
                     outcome.PostId,
                     outcome.TopicId,
-                    detailPath);
+                    detailPath,
+                    outcome.Held);
                 return IdempotentApiWrites.Created(request, detailPath, dto, payloadHash);
             },
             cancellationToken);
@@ -379,6 +382,10 @@ public static class ForumApiEndpoints
                 statusCode: StatusCodes.Status400BadRequest,
                 title: "Bad Request",
                 detail: "Body is required."),
+            ForumPostUpdateStatus.LinksNotAllowed => Results.Problem(
+                statusCode: StatusCodes.Status422UnprocessableEntity,
+                title: "Unprocessable Entity",
+                detail: ForumPostWriteService.NewMemberEditAddsLinkMessage),
             ForumPostUpdateStatus.NotFound => Results.Problem(
                 statusCode: StatusCodes.Status404NotFound,
                 title: "Not Found",

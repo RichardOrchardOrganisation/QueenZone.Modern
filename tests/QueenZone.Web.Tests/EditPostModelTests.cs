@@ -35,6 +35,13 @@ public sealed class EditPostModelTests(QueenZoneWebApplicationFactory factory) :
                     Assert.IsType<PageResult>(result);
                     Assert.Contains(model.ModelState[nameof(model.Body)]!.Errors, error => error.ErrorMessage == "Body is required.");
                     break;
+                case ForumPostUpdateStatus.LinksNotAllowed:
+                    Assert.IsType<PageResult>(result);
+                    Assert.Equal(StatusCodes.Status422UnprocessableEntity, model.Response.StatusCode);
+                    Assert.Contains(
+                        model.ModelState[nameof(model.Body)]!.Errors,
+                        error => error.ErrorMessage == ForumPostWriteService.NewMemberEditAddsLinkMessage);
+                    break;
                 default:
                     Assert.IsType<PageResult>(result);
                     Assert.Equal(403, model.Response.StatusCode);
@@ -56,8 +63,8 @@ public sealed class EditPostModelTests(QueenZoneWebApplicationFactory factory) :
         {
             var repository = new ForumApiUpdatePostConcurrencyTests.StatusForumWriteRepository(post, status);
             var options = Options.Create(new ForumOptions());
-            var service = new ForumPostEditService(repository, new UgcHtml(Options.Create(new BlobUploadOptions())),
-                scope.ServiceProvider.GetRequiredService<ForumPostWriteEffects>(), options);
+            var service = ForumEditServiceTestFactory.Create(
+                repository, scope.ServiceProvider.GetRequiredService<ForumPostWriteEffects>(), options);
             var context = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
             context.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, memberId.ToString())], "test"));
             return new EditPostModel(repository, service, options, Options.Create(new AdminOptions()), TimeProvider.System)
