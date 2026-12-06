@@ -45,7 +45,14 @@ public sealed class ForumPostEditService(
             return new(ForumPostUpdateStatus.NotFound, sanitizedBody);
         }
 
-        if (await ShouldRejectLinkEditAsync(post, actor, sanitizedBody, cancellationToken))
+        var alreadyHeld = await holds.GetHeldAsync(post.PostId, cancellationToken) is not null;
+        if (alreadyHeld && expectedUpdatedAt is null)
+        {
+            return new(
+                ForumPostUpdateStatus.ConcurrencyConflict, sanitizedBody, post.TopicId, post.TopicSubject, post.PositionInThread);
+        }
+
+        if (await ShouldRejectLinkEditAsync(post, actor, sanitizedBody, alreadyHeld, cancellationToken))
         {
             return new(ForumPostUpdateStatus.LinksNotAllowed, sanitizedBody, post.TopicId, post.TopicSubject, post.PositionInThread);
         }
@@ -65,10 +72,10 @@ public sealed class ForumPostEditService(
         ForumEditablePost post,
         ForumPostEditActor actor,
         string sanitizedBody,
+        bool alreadyHeld,
         CancellationToken cancellationToken)
     {
         var account = await members.FindByIdAsync(actor.MemberId, cancellationToken);
-        var alreadyHeld = await holds.GetHeldAsync(post.PostId, cancellationToken) is not null;
         return await holdEvaluator.ShouldRejectEditAsync(
             actor.MemberId,
             account?.CreatedAt,

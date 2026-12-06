@@ -3,7 +3,7 @@
 {
   <output class="qz-status-block qz-account-notice qz-account-notice--success" data-testid="forum-hold-banner">@holdMessage</output>
 }
-else if (Model.ReportMessage is string reportMessage)
+@if (Model.ReportMessage is string reportMessage)
 {
   <output class="qz-status-block qz-account-notice qz-account-notice--success">@reportMessage</output>
 }

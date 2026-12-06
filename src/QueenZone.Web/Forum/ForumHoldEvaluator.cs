@@ -27,8 +27,8 @@ public sealed class ForumHoldEvaluator(
         var options = optionsAccessor.Value;
         var isNew = await ForumMemberTier.IsNewAsync(
             memberId, accountCreatedAt, now, options.NewMember, writes, forumTrustedAt, cancellationToken);
-        var hosts = extractor.ExtractNonAllowlistedHosts(sanitizedBody);
-        return new ForumHoldEvaluation(ShouldHold(isNew, hosts.Count, options), isNew);
+        return new ForumHoldEvaluation(
+            ShouldHold(isNew, extractor.ScanNonAllowlistedHosts(sanitizedBody), options), isNew);
     }
 
     public async Task<bool> ShouldRejectEditAsync(
@@ -48,6 +48,18 @@ public sealed class ForumHoldEvaluator(
         }
 
         var options = optionsAccessor.Value;
+        var previous = extractor.ScanNonAllowlistedHosts(previousBody);
+        var current = extractor.ScanNonAllowlistedHosts(newBody);
+        if (previous.TimedOut || current.TimedOut)
+        {
+            return true;
+        }
+
+        if (current.Hosts.Count > options.Established.MaxLinksPerPost)
+        {
+            return true;
+        }
+
         if (options.NewMember.HoldMode == ForumHoldMode.Off)
         {
             return false;
@@ -60,10 +72,11 @@ public sealed class ForumHoldEvaluator(
             return false;
         }
 
-        var previous = extractor.ExtractNonAllowlistedHosts(previousBody);
-        var current = extractor.ExtractNonAllowlistedHosts(newBody);
-        return current.Except(previous, StringComparer.Ordinal).Any();
+        return current.Hosts.Except(previous.Hosts, StringComparer.Ordinal).Any();
     }
+
+    internal static bool ShouldHold(bool isNew, ForumLinkScan scan, ForumAntiSpamOptions options) =>
+        scan.TimedOut || ShouldHold(isNew, scan.Hosts.Count, options);
 
     private static bool ShouldHold(bool isNew, int hostCount, ForumAntiSpamOptions options)
     {

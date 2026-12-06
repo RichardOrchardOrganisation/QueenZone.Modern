@@ -100,4 +100,33 @@ public sealed class ForumPostEditServiceTests(QueenZoneWebApplicationFactory fac
         Assert.Equal(ForumPostUpdateStatus.LinksNotAllowed, result.Status);
         Assert.Equal(0, repository.UpdateCalls);
     }
+
+    [Fact]
+    public async Task Edit_of_held_post_requires_expected_updated_at()
+    {
+        using var scope = factory.Services.CreateScope();
+        var writes = new InMemoryForumWriteRepository();
+        var holds = new InMemoryForumHoldRepository(writes);
+        var memberId = Guid.NewGuid();
+        var created = await writes.CreateThreadAsync(new NewForumThread(
+            1, memberId, "Fan", "Held edit topic", "Original", DateTimeOffset.UtcNow, Held: true));
+        var post = await writes.GetPostAsync(created.StarterPostId);
+        Assert.NotNull(post);
+        var service = ForumEditServiceTestFactory.Create(
+            writes,
+            scope.ServiceProvider.GetRequiredService<ForumPostWriteEffects>(),
+            Options.Create(new ForumOptions { PostEditWindowMinutes = 60 }),
+            holds: holds);
+
+        var missing = await service.EditAsync(
+            created.TopicId, created.StarterPostId, new(memberId, false), "Edited", null, CancellationToken.None);
+        Assert.Equal(ForumPostUpdateStatus.ConcurrencyConflict, missing.Status);
+        Assert.Equal("Original", (await writes.GetPostAsync(created.StarterPostId))!.Body);
+
+        var saved = await service.EditAsync(
+            created.TopicId, created.StarterPostId, new(memberId, false), "Edited held",
+            post!.UpdatedAt, CancellationToken.None);
+        Assert.Equal(ForumPostUpdateStatus.Success, saved.Status);
+        Assert.Equal("Edited held", (await writes.GetPostAsync(created.StarterPostId))!.Body);
+    }
 }

@@ -67,7 +67,8 @@ public sealed class EfForumHoldRepository : IForumHoldRepository
             post.LegacyPostId, post.LegacyThreadTopicId, post.Thread!.Title,
             !dbContext.ModernForumPosts.Any(earlier => earlier.ThreadId == post.ThreadId
                 && earlier.LegacyPostId < post.LegacyPostId), post.BodyHtml, post.AuthorMemberId,
-            post.AuthorDisplayName, LegacyDateTime.ToOffset(post.HeldAt)));
+            post.AuthorDisplayName, LegacyDateTime.ToOffset(post.HeldAt),
+            LegacyDateTime.ToOffset(post.UpdatedAt)));
 
     private async Task<ForumHoldDecisionResult> DecideAsync(
         int postId, DateTime now, bool approve, ForumHoldDecisionContext? context, CancellationToken ct)
@@ -108,10 +109,16 @@ public sealed class EfForumHoldRepository : IForumHoldRepository
 
         var starter = !await dbContext.ModernForumPosts.AnyAsync(earlier =>
             earlier.ThreadId == existing.ThreadId && earlier.LegacyPostId < existing.LegacyPostId, ct);
-        var claim = dbContext.ModernForumPosts.Where(post =>
+        IQueryable<ModernForumPostEntity> claim = dbContext.ModernForumPosts.Where(post =>
             post.LegacyPostId == postId && post.HeldAt != null && post.RejectedAt == null
             && (!approve || post.AuthorMemberId == null
                 || !dbContext.MemberAccounts.Any(account => account.Id == post.AuthorMemberId && account.IsSuspended)));
+        if (context?.ExpectedUpdatedAt is DateTimeOffset expected)
+        {
+            var expectedUtc = expected.UtcDateTime;
+            claim = claim.Where(post => post.UpdatedAt == expectedUtc);
+        }
+
         var affected = approve
             ? await claim.ExecuteUpdateAsync(setters => setters
                 .SetProperty(post => post.IsHidden, false)
@@ -123,7 +130,7 @@ public sealed class EfForumHoldRepository : IForumHoldRepository
         if (affected != 1)
         {
             return await CompleteAsync(
-                await ReadFailedClaimAsync(postId, approve, starter, ct), context, existing.AuthorMemberId, now, ct);
+                await ReadFailedClaimAsync(postId, approve, starter, context, ct), context, existing.AuthorMemberId, now, ct);
         }
 
         var post = await dbContext.ModernForumPosts.Include(item => item.Thread!)
@@ -159,7 +166,7 @@ public sealed class EfForumHoldRepository : IForumHoldRepository
     }
 
     private async Task<ForumHoldDecisionResult> ReadFailedClaimAsync(
-        int postId, bool approve, bool starter, CancellationToken ct)
+        int postId, bool approve, bool starter, ForumHoldDecisionContext? context, CancellationToken ct)
     {
         var current = await dbContext.ModernForumPosts.AsNoTracking()
             .SingleOrDefaultAsync(post => post.LegacyPostId == postId, ct);
@@ -171,6 +178,14 @@ public sealed class EfForumHoldRepository : IForumHoldRepository
         if (current.RejectedAt is not null)
         {
             return new ForumHoldDecisionResult(ForumHoldDecisionStatus.AlreadyRejected);
+        }
+
+        if (current.HeldAt is not null
+            && context?.ExpectedUpdatedAt is DateTimeOffset expected
+            && LegacyDateTime.ToOffset(current.UpdatedAt) != expected)
+        {
+            return new ForumHoldDecisionResult(
+                ForumHoldDecisionStatus.ConcurrencyConflict, current.LegacyThreadTopicId, starter);
         }
 
         if (approve && current.AuthorMemberId is Guid authorId

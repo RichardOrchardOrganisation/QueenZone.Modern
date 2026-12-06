@@ -1,10 +1,14 @@
+using System.Diagnostics;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
+using QueenZone.Storage;
 
 namespace QueenZone.Web.Tests;
 
 public sealed class ForumLinkExtractorTests
 {
     private readonly ForumLinkExtractor extractor = new(Options.Create(new ForumAntiSpamOptions()));
+    private readonly UgcHtml ugc = new(Options.Create(new BlobUploadOptions()));
 
     [Theory]
     [InlineData("""<p><a href="https://kinpict.com/x">pic</a></p>""", "kinpict.com")]
@@ -45,5 +49,100 @@ public sealed class ForumLinkExtractorTests
     {
         var hosts = extractor.ExtractHosts("https://www.Kinpict.com/a https://kinpict.com/b");
         Assert.Equal("kinpict.com", Assert.Single(hosts));
+    }
+
+    [Theory]
+    [InlineData("<p>https://youtube.com/<br>https://spam.co.uk/</p>", "spam.co.uk")]
+    [InlineData("<p>https://youtube.com/</p><p>https://evil.de/</p>", "evil.de")]
+    public void Displayed_line_and_paragraph_breaks_are_scanned_as_separate_links(string html, string host)
+    {
+        Assert.Equal(host, Assert.Single(ExtractDisplayed(html)));
+    }
+
+    [Theory]
+    [InlineData("""<p><a href="\\evil.com">x</a></p>""", "evil.com")]
+    [InlineData("""<p><a href="/\evil.com">x</a></p>""", "evil.com")]
+    [InlineData("""<p><a href="http:\\evil.com">x</a></p>""", "evil.com")]
+    [InlineData("""<p><a href="http:evil.de">x</a></p>""", "evil.de")]
+    [InlineData("""<p><a href="http://ev&#9;il.com">x</a></p>""", "evil.com")]
+    [InlineData("""<p><a href="http://evil%2Ede">x</a></p>""", "evil.de")]
+    public void Browser_followable_hrefs_are_held(string html, string host)
+    {
+        Assert.Equal(host, Assert.Single(ExtractDisplayed(html)));
+    }
+
+    [Fact]
+    public void Unparseable_external_href_is_still_counted()
+    {
+        var hosts = ExtractDisplayed("""<p><a href="http://///">x</a></p>""");
+        Assert.Equal(ForumLinkExtractor.UnresolvedHost, Assert.Single(hosts));
+    }
+
+    [Fact]
+    public void Same_origin_paths_and_fragments_are_ignored()
+    {
+        Assert.Empty(ExtractDisplayed("""<p><a href="/forum/topic/1">thread</a></p>"""));
+        Assert.Empty(ExtractDisplayed("""<p><a href="#post-1">here</a></p>"""));
+        Assert.Empty(ExtractDisplayed("""<p><a href="?page=2">next</a></p>"""));
+    }
+
+    [Fact]
+    public void Full_allowlisted_hostname_is_not_split_into_a_registrable_suffix()
+    {
+        Assert.Empty(ExtractDisplayed("https://music.apple.com/album/x"));
+        Assert.Empty(extractor.ExtractNonAllowlistedHosts("https://music.apple.com/album/x"));
+    }
+
+    [Fact]
+    public void Domain_inside_a_query_string_is_not_counted()
+    {
+        Assert.Empty(ExtractDisplayed("https://youtube.com/watch?u=evil.com"));
+        Assert.Empty(extractor.ExtractNonAllowlistedHosts("https://youtube.com/watch?u=evil.com"));
+    }
+
+    [Fact]
+    public void Pathological_hyphenated_body_does_not_time_out()
+    {
+        var body = string.Create(100_000, 0, static (span, _) =>
+        {
+            for (var i = 0; i < span.Length; i++)
+            {
+                span[i] = (i & 1) == 0 ? 'a' : '-';
+            }
+        });
+        var html = $"<p>{body}</p>";
+        var stopwatch = Stopwatch.StartNew();
+        var scan = extractor.ScanNonAllowlistedHosts(ugc.FormatForDisplay(ugc.Sanitize(html)));
+        stopwatch.Stop();
+
+        Assert.False(scan.TimedOut);
+        Assert.Empty(scan.Hosts);
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(1), stopwatch.Elapsed.ToString());
+    }
+
+    [Fact]
+    public void Regex_timeout_becomes_a_timed_out_scan()
+    {
+        var regex = new Regex("(a+)+b", RegexOptions.None, TimeSpan.FromMilliseconds(1));
+        var scan = ForumLinkExtractor.CatchTimeout(() =>
+        {
+            _ = regex.Match(new string('a', 30_000) + "c");
+            return [];
+        });
+
+        Assert.True(scan.TimedOut);
+        Assert.Equal(ForumLinkExtractor.UnresolvedHost, Assert.Single(scan.Hosts));
+    }
+
+    [Fact]
+    public void Idn_host_is_used_for_allowlist_comparison()
+    {
+        Assert.Empty(extractor.ExtractNonAllowlistedHosts("https://xn--c1yn36f.wikipedia.org/wiki/Queen"));
+    }
+
+    private IReadOnlyList<string> ExtractDisplayed(string html)
+    {
+        var displayed = ugc.FormatForDisplay(ugc.Sanitize(html));
+        return extractor.ExtractNonAllowlistedHosts(displayed);
     }
 }

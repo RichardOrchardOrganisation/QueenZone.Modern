@@ -36,12 +36,16 @@ public sealed partial class ForumModerationService(
     public const string AlreadyDecidedMessage =
         "This post was already decided by another moderator.";
 
+    public const string StaleQueueMessage =
+        "This post was edited after the queue loaded. Review it again.";
+
     public const string NotFoundMessage = "That held post was not found.";
 
     public async Task<ForumModerationActionResult> ExecuteAsync(
         int postId,
         ForumModerationAction action,
         string actorEmail,
+        DateTimeOffset? expectedUpdatedAt = null,
         CancellationToken cancellationToken = default)
     {
         var now = timeProvider.GetUtcNow();
@@ -50,7 +54,8 @@ public sealed partial class ForumModerationService(
         var context = new ForumHoldDecisionContext(
             new NewForumModerationLog(
                 postId, 0, action.ToString(), string.Empty, actorEmail, now, held?.AuthorMemberId),
-            action == ForumModerationAction.ApproveAndTrust ? held?.AuthorMemberId : null);
+            action == ForumModerationAction.ApproveAndTrust ? held?.AuthorMemberId : null,
+            expectedUpdatedAt);
         var decision = approve
             ? await holds.ApproveAsync(postId, now, context, cancellationToken)
             : await holds.RejectAsync(postId, now, context, cancellationToken);
@@ -124,6 +129,7 @@ public sealed partial class ForumModerationService(
             ForumHoldDecisionStatus.Success => "Post approved.",
             ForumHoldDecisionStatus.AuthorSuspended => AuthorSuspendedMessage,
             ForumHoldDecisionStatus.AlreadyRejected or ForumHoldDecisionStatus.NotHeld => AlreadyDecidedMessage,
+            ForumHoldDecisionStatus.ConcurrencyConflict => StaleQueueMessage,
             _ => NotFoundMessage,
         };
 
@@ -147,7 +153,9 @@ public sealed partial class ForumModerationService(
             return;
         }
 
-        if (status is ForumHoldDecisionStatus.NotHeld or ForumHoldDecisionStatus.AlreadyRejected)
+        if (status is ForumHoldDecisionStatus.NotHeld
+            or ForumHoldDecisionStatus.AlreadyRejected
+            or ForumHoldDecisionStatus.ConcurrencyConflict)
         {
             Log.AlreadyDecided(logger, action.ToString(), status.ToString(), postId);
         }

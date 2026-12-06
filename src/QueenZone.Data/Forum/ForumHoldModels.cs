@@ -2,7 +2,8 @@ namespace QueenZone.Data;
 
 public sealed record ForumHeldPost(
     int PostId, int TopicId, string TopicSubject, bool IsTopicStarter, string Body,
-    Guid? AuthorMemberId, string AuthorDisplayName, DateTimeOffset HeldAt);
+    Guid? AuthorMemberId, string AuthorDisplayName, DateTimeOffset HeldAt,
+    DateTimeOffset? UpdatedAt = null);
 
 public enum ForumHoldDecisionStatus
 {
@@ -11,6 +12,7 @@ public enum ForumHoldDecisionStatus
     NotHeld,
     AlreadyRejected,
     AuthorSuspended,
+    ConcurrencyConflict,
 }
 
 public sealed record ForumHoldDecisionResult(
@@ -18,7 +20,8 @@ public sealed record ForumHoldDecisionResult(
 
 public sealed record ForumHoldDecisionContext(
     NewForumModerationLog? Log = null,
-    Guid? TrustMemberId = null);
+    Guid? TrustMemberId = null,
+    DateTimeOffset? ExpectedUpdatedAt = null);
 
 public interface IForumHoldRepository
 {

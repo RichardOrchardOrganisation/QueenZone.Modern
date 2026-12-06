@@ -83,6 +83,38 @@ public sealed class ForumHoldEvaluatorTests
             Now.UtcDateTime.AddDays(-1), "Hello fans", "Hello https://kinpict.com", isAdmin: false, alreadyHeld: true));
     }
 
+    [Fact]
+    public async Task Edit_rejects_established_member_over_max_links()
+    {
+        var eleven = string.Join(' ', Enumerable.Range(0, 11).Select(i => $"https://spam{i}.example/x"));
+        Assert.True(await ShouldRejectEditAsync(
+            Now.UtcDateTime.AddDays(-30), "Hello fans", eleven, isAdmin: false, alreadyHeld: false, approved: 3));
+        Assert.False(await ShouldRejectEditAsync(
+            Now.UtcDateTime.AddDays(-30), "Hello fans", "Hello https://kinpict.com", isAdmin: false, alreadyHeld: false,
+            approved: 3));
+    }
+
+    [Fact]
+    public void Timed_out_scan_is_held_for_established_members()
+    {
+        Assert.True(ForumHoldEvaluator.ShouldHold(
+            isNew: false, new ForumLinkScan([], TimedOut: true), new ForumAntiSpamOptions()));
+    }
+
+    [Fact]
+    public async Task Pathological_body_does_not_throw()
+    {
+        var body = string.Create(100_000, 0, static (span, _) =>
+        {
+            for (var i = 0; i < span.Length; i++)
+            {
+                span[i] = (i & 1) == 0 ? 'a' : '-';
+            }
+        });
+        var evaluation = await EvaluateCreateAsync(Now.UtcDateTime.AddDays(-1), body);
+        Assert.False(evaluation.Hold);
+    }
+
     private static ForumHoldEvaluator Create(
         IForumWriteRepository writes, ForumAntiSpamOptions? options = null)
     {

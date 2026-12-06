@@ -46,6 +46,7 @@ public sealed class ForumHoldDecisionEffectsTests
     [InlineData(ForumHoldDecisionStatus.NotHeld)]
     [InlineData(ForumHoldDecisionStatus.AlreadyRejected)]
     [InlineData(ForumHoldDecisionStatus.NotFound)]
+    [InlineData(ForumHoldDecisionStatus.ConcurrencyConflict)]
     public async Task FailedClaim_LogsTopicIdZeroAndClearsAuthor(ForumHoldDecisionStatus status)
     {
         var members = await MembersAsync();

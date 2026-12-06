@@ -141,6 +141,27 @@ public sealed class EfForumHoldRepositoryTests : IAsyncDisposable
         Assert.Empty(dbContext.ChangeTracker.Entries());
     }
 
+    [Fact]
+    public async Task Approve_with_stale_updated_at_leaves_the_post_held()
+    {
+        var created = await CreateThreadAsync();
+        var held = await holds.GetHeldAsync(created.StarterPostId);
+        Assert.NotNull(held);
+        var stale = await holds.ApproveAsync(
+            created.StarterPostId,
+            CreatedAt.AddHours(1),
+            new ForumHoldDecisionContext(ExpectedUpdatedAt: CreatedAt.AddMinutes(1)));
+        Assert.Equal(ForumHoldDecisionStatus.ConcurrencyConflict, stale.Status);
+        Assert.NotNull((await holds.GetHeldAsync(created.StarterPostId))?.HeldAt);
+
+        var approved = await holds.ApproveAsync(
+            created.StarterPostId,
+            CreatedAt.AddHours(1),
+            new ForumHoldDecisionContext(ExpectedUpdatedAt: held!.UpdatedAt));
+        Assert.Equal(ForumHoldDecisionStatus.Success, approved.Status);
+        Assert.Null(await holds.GetHeldAsync(created.StarterPostId));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

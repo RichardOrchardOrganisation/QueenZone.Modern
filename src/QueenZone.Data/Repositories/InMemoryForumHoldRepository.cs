@@ -68,6 +68,13 @@ public sealed class InMemoryForumHoldRepository(
                     ForumHoldDecisionStatus.AuthorSuspended, post.TopicId, starter);
                 authorId = post.MemberId;
             }
+            else if (context?.ExpectedUpdatedAt is DateTimeOffset expected
+                && (post.UpdatedAt ?? post.CreatedAt) != expected)
+            {
+                decision = new ForumHoldDecisionResult(
+                    ForumHoldDecisionStatus.ConcurrencyConflict, post.TopicId, starter);
+                authorId = post.MemberId;
+            }
             else
             {
                 var index = store.Posts.FindIndex(item => item.PostId == postId);
@@ -130,7 +137,8 @@ public sealed class InMemoryForumHoldRepository(
     private ForumHeldPost ToHeld(InMemoryForumWritePost post) =>
         new(post.PostId, post.TopicId,
             store.Threads.Single(thread => thread.TopicId == post.TopicId).Subject,
-            IsStarter(post), post.Body, post.MemberId, post.DisplayName, post.HeldAt!.Value);
+            IsStarter(post), post.Body, post.MemberId, post.DisplayName, post.HeldAt!.Value,
+            post.UpdatedAt ?? post.CreatedAt);
 
     private bool IsStarter(InMemoryForumWritePost post) =>
         SampleForumData.CreateSeedPosts(post.TopicId).Count == 0
