@@ -16,6 +16,22 @@ public sealed class ForumHoldEvaluatorTests
         Assert.True(evaluation.IsNew);
     }
 
+    [Theory]
+    [InlineData("Visit evil.com.")]
+    [InlineData("evil.com.au")]
+    [InlineData("evil.com.uk")]
+    [InlineData("evil.com.nz")]
+    [InlineData("evil.com.Next")]
+    [InlineData("go to evil.com.Buy now")]
+    [InlineData("evil.com.hk/x")]
+    [InlineData("evil.net.cn")]
+    public async Task New_member_bare_host_with_trailing_dot_or_extra_label_is_held(string body)
+    {
+        var evaluation = await EvaluateCreateAsync(Now.UtcDateTime.AddDays(-1), body);
+        Assert.True(evaluation.Hold);
+        Assert.True(evaluation.IsNew);
+    }
+
     [Fact]
     public async Task Allowlisted_link_is_not_held_for_new_member()
     {

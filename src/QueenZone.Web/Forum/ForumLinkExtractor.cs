@@ -391,9 +391,10 @@ public sealed class ForumLinkExtractor(IOptions<ForumAntiSpamOptions> optionsAcc
             return new Regex("(?!)", RegexOptions.Compiled, RegexDefaults.MatchTimeout);
         }
 
-        // Lookbehind plus atomic repetition: dotted a.a.a… bodies stay linear.
+        // Lookbehind plus inner-atomic labels: dotted a.a.a… stays linear, but
+        // the repetition can yield a trailing "label." so "evil.com." still matches.
         var pattern =
-            $@"(?<![a-z0-9.-])(?>(?>[a-z0-9](?>[a-z0-9-]{{0,61}}[a-z0-9])?\.)+)(?:{string.Join('|', escaped)})\b";
+            $@"(?<![a-z0-9.-])(?>[a-z0-9](?>[a-z0-9-]{{0,61}}[a-z0-9])?\.)+(?:{string.Join('|', escaped)})\b";
         return new Regex(
             pattern,
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled,

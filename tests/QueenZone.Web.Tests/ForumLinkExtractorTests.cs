@@ -113,16 +113,50 @@ public sealed class ForumLinkExtractorTests
         Assert.Empty(extractor.ExtractNonAllowlistedHosts("https://youtube.com/watch?u=evil.com"));
     }
 
+    [Theory]
+    [InlineData("Visit evil.com.", "evil.com")]
+    [InlineData("evil.com.au", "evil.com")]
+    [InlineData("evil.com.uk", "evil.com")]
+    [InlineData("evil.com.nz", "evil.com")]
+    [InlineData("evil.com.Next", "evil.com")]
+    [InlineData("go to evil.com.Buy now", "evil.com")]
+    [InlineData("evil.com.hk/x", "evil.com")]
+    [InlineData("evil.net.cn", "evil.net")]
+    public void Bare_host_followed_by_dot_or_extra_label_is_extracted(string html, string host)
+    {
+        Assert.Equal(host, Assert.Single(ExtractDisplayed(html)));
+        Assert.Equal(host, Assert.Single(extractor.ExtractNonAllowlistedHosts(html)));
+    }
+
     [Fact]
     public void Pathological_hyphenated_body_does_not_time_out()
     {
-        AssertPathologicalBodyDoesNotTimeOut(even => even ? 'a' : '-');
+        AssertPathologicalBodyDoesNotTimeOut(100_000, even => even ? 'a' : '-');
     }
 
     [Fact]
     public void Pathological_dotted_body_does_not_time_out()
     {
-        AssertPathologicalBodyDoesNotTimeOut(even => even ? 'a' : '.');
+        AssertPathologicalBodyDoesNotTimeOut(100_000, even => even ? 'a' : '.');
+    }
+
+    [Fact]
+    public void Pathological_one_megabyte_dotted_body_does_not_time_out()
+    {
+        var body = string.Create(1_000_000, 0, static (span, _) =>
+        {
+            for (var i = 0; i < span.Length; i++)
+            {
+                span[i] = (i & 1) == 0 ? 'a' : '.';
+            }
+        });
+        var stopwatch = Stopwatch.StartNew();
+        var scan = extractor.ScanNonAllowlistedHosts(body);
+        stopwatch.Stop();
+
+        Assert.False(scan.TimedOut);
+        Assert.Empty(scan.Hosts);
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(1), stopwatch.Elapsed.ToString());
     }
 
     [Fact]
@@ -151,9 +185,9 @@ public sealed class ForumLinkExtractorTests
         return extractor.ExtractNonAllowlistedHosts(displayed);
     }
 
-    private void AssertPathologicalBodyDoesNotTimeOut(Func<bool, char> filler)
+    private void AssertPathologicalBodyDoesNotTimeOut(int length, Func<bool, char> filler)
     {
-        var body = string.Create(100_000, filler, static (span, choose) =>
+        var body = string.Create(length, filler, static (span, choose) =>
         {
             for (var i = 0; i < span.Length; i++)
             {
