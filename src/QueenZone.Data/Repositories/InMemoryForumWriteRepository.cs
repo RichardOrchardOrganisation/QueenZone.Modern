@@ -251,6 +251,25 @@ public sealed class InMemoryForumWriteRepository : IForumWriteRepository
         }
     }
 
+    public Task<IReadOnlyList<ForumMemberRecentPost>> ListRecentPostsByMemberAsync(
+        Guid memberId, DateTimeOffset since, int take, CancellationToken cancellationToken = default)
+    {
+        lock (sync)
+        {
+            if (take <= 0)
+            {
+                return Task.FromResult<IReadOnlyList<ForumMemberRecentPost>>([]);
+            }
+
+            return Task.FromResult<IReadOnlyList<ForumMemberRecentPost>>(
+                posts.Where(post => post.MemberId == memberId && post.CreatedAt >= since)
+                    .OrderByDescending(post => post.CreatedAt)
+                    .Take(take)
+                    .Select(post => new ForumMemberRecentPost(post.Body, post.CreatedAt))
+                    .ToList());
+        }
+    }
+
     public Task<int> CountApprovedPostsByMemberAsync(Guid memberId, CancellationToken cancellationToken = default) =>
         CountApprovedPostsByMemberAsync(memberId, int.MaxValue, cancellationToken);
 

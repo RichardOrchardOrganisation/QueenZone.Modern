@@ -369,7 +369,7 @@ public sealed class ForumApiWriteTests :
             new { body = "First one-shot reply." });
         using var second = await client.PostAsJsonAsync(
             $"{ForumApiEndpoints.RootPath}/topics/1002/posts",
-            new { body = "First one-shot reply." });
+            new { body = "Second one-shot reply." });
 
         Assert.Equal(HttpStatusCode.Created, first.StatusCode);
         Assert.Equal(HttpStatusCode.Created, second.StatusCode);

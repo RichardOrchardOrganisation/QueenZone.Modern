@@ -280,6 +280,29 @@ public abstract class ForumWriteRepositoryContractTests
     }
 
     [Fact]
+    public async Task ListRecentPosts_IncludesHiddenHeldAndRespectsTake()
+    {
+        var alice = await SeedMemberAsync("Alice");
+        var bob = await SeedMemberAsync("Bob");
+        var created = await CreateThreadAsync(alice, Start);
+        await Repository.CreatePostAsync(new NewForumPost(
+            created.TopicId, alice.Id, alice.DisplayName, "Visible", Start.AddMinutes(1)));
+        await Repository.CreatePostAsync(new NewForumPost(
+            created.TopicId, alice.Id, alice.DisplayName, "Held", Start.AddMinutes(2), Held: true));
+        await Repository.CreatePostAsync(new NewForumPost(
+            created.TopicId, bob.Id, bob.DisplayName, "Other", Start.AddMinutes(3)));
+        await Repository.HideAuthorForumContentAsync(alice.Id, alice.DisplayName);
+
+        var recent = await Repository.ListRecentPostsByMemberAsync(alice.Id, Start, 10);
+        Assert.Equal(3, recent.Count);
+        Assert.Equal("Held", recent[0].Body);
+        Assert.Equal("Visible", recent[1].Body);
+        Assert.Single(await Repository.ListRecentPostsByMemberAsync(alice.Id, Start, 1));
+        Assert.Empty(await Repository.ListRecentPostsByMemberAsync(alice.Id, Start, 0));
+        Assert.Empty(await Repository.ListRecentPostsByMemberAsync(alice.Id, Start.AddMinutes(4), 10));
+    }
+
+    [Fact]
     public async Task CountApproved_TakeStopsAfterLimit()
     {
         var alice = await SeedMemberAsync("Alice");

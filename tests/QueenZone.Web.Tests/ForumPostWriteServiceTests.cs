@@ -230,6 +230,41 @@ public sealed class ForumPostWriteServiceTests : IClassFixture<QueenZoneWebAppli
         Assert.True(trusted.Succeeded);
     }
 
+    [Fact]
+    public async Task CreateReply_rejects_exact_duplicate_within_ten_minutes()
+    {
+        using var scope = factory.Services.CreateScope();
+        var memberId = await CreateMemberAsync(scope, DateTime.UtcNow.AddDays(-1));
+        var service = scope.ServiceProvider.GetRequiredService<ForumPostWriteService>();
+        const string body = "please buy these official queen merch posters today from fans now";
+        var first = await service.CreateReplyAsync(memberId, "Service Tester", 1002, body, attachments: null);
+        var second = await service.CreateReplyAsync(memberId, "Service Tester", 1002, body, attachments: null);
+
+        Assert.True(first.Succeeded);
+        Assert.Equal(ForumWriteStatus.Duplicate, second.Status);
+        Assert.False(second.Succeeded);
+    }
+
+    [Fact]
+    public async Task CreateReply_holds_near_duplicate_for_new_member()
+    {
+        using var scope = factory.Services.CreateScope();
+        var memberId = await CreateMemberAsync(scope, DateTime.UtcNow.AddDays(-1));
+        var service = scope.ServiceProvider.GetRequiredService<ForumPostWriteService>();
+        var first = await service.CreateReplyAsync(
+            memberId, "Service Tester", 1002,
+            "please buy these official queen merch posters today from fans now", attachments: null);
+        var second = await service.CreateReplyAsync(
+            memberId, "Service Tester", 1002,
+            "please buy these official queen merch posters today from fans shop", attachments: null);
+
+        Assert.True(first.Succeeded);
+        Assert.True(second.Succeeded);
+        Assert.True(second.Held);
+        Assert.NotNull(await scope.ServiceProvider.GetRequiredService<IForumHoldRepository>()
+            .GetHeldAsync(second.PostId));
+    }
+
     private static async Task<Guid> CreateMemberAsync(IServiceScope scope, DateTime createdAt, string? email = null)
     {
         var repository = scope.ServiceProvider.GetRequiredService<IMemberAccountRepository>();

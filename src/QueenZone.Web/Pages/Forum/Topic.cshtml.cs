@@ -84,6 +84,28 @@ public sealed class TopicModel : ForumTopicPageModel
         return await MapOutcomeAsync(outcome, topicId, slug, cancellationToken);
     }
 
+    private async Task<IActionResult> MapCreatedReplyAsync(
+        ForumWriteOutcome outcome,
+        int topicId,
+        string slug,
+        CancellationToken cancellationToken)
+    {
+        var updatedPage = await forumRepository.GetTopicPostsPageAsync(topicId, 1, 1, cancellationToken);
+        var lastPage = updatedPage is null
+            ? 1
+            : Math.Max(1, ForumRoutes.GetPostsTotalPages(updatedPage.TotalCount, ForumRoutes.PostsPageSize));
+        var redirectPath = Header is null
+            ? ForumRoutes.GetTopicCanonicalPath(topicId, slug, lastPage)
+            : ForumRoutes.GetTopicCanonicalPath(Header, lastPage);
+        if (outcome.Held)
+        {
+            TempData[ForumPostWriteService.HeldMessageKey] = ForumPostWriteService.HeldForReviewMessage;
+            return Redirect(redirectPath);
+        }
+
+        return Redirect(redirectPath + $"#post-{outcome.PostId}");
+    }
+
     private async Task<IActionResult> MapOutcomeAsync(
         ForumWriteOutcome outcome,
         int topicId,
@@ -94,29 +116,15 @@ public sealed class TopicModel : ForumTopicPageModel
         switch (outcome.Status)
         {
             case ForumWriteStatus.Success:
-                var updatedPage = await forumRepository.GetTopicPostsPageAsync(topicId, 1, 1, cancellationToken);
-                var lastPage = updatedPage is null
-                    ? 1
-                    : Math.Max(1, ForumRoutes.GetPostsTotalPages(updatedPage.TotalCount, ForumRoutes.PostsPageSize));
-                var redirectPath = Header is null
-                    ? ForumRoutes.GetTopicCanonicalPath(topicId, slug, lastPage)
-                    : ForumRoutes.GetTopicCanonicalPath(Header, lastPage);
-                if (outcome.Held)
-                {
-                    TempData[ForumPostWriteService.HeldMessageKey] = ForumPostWriteService.HeldForReviewMessage;
-                    return Redirect(redirectPath);
-                }
-
-                return Redirect(redirectPath + $"#post-{outcome.PostId}");
+                return await MapCreatedReplyAsync(outcome, topicId, slug, cancellationToken);
             case ForumWriteStatus.TopicNotFound:
                 return NotFound();
             case ForumWriteStatus.TopicLocked:
                 return Forbid();
             case ForumWriteStatus.RateLimited:
-                Response.Headers.RetryAfter = Math.Max(1, outcome.RetryAfterSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture);
-                ModelState.AddModelError(string.Empty, ForumPostWriteService.RateLimitedMessage);
-                Response.StatusCode = StatusCodes.Status429TooManyRequests;
-                return Page();
+                return ForumWriteFormResults.RateLimited(this, outcome);
+            case ForumWriteStatus.Duplicate:
+                return ForumWriteFormResults.Duplicate(this);
             case ForumWriteStatus.MemberSuspended:
                 return Challenge(MemberAuthenticationSchemes.MembersCookie);
             case ForumWriteStatus.ValidationFailed:

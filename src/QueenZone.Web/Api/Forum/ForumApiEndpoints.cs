@@ -427,6 +427,10 @@ public static class ForumApiEndpoints
                 title: "Forbidden",
                 detail: ForumPostWriteService.SuspendedMessage),
             ForumWriteStatus.RateLimited => new RateLimitedProblemResult(outcome.RetryAfterSeconds),
+            ForumWriteStatus.Duplicate => Results.Problem(
+                statusCode: StatusCodes.Status409Conflict,
+                title: "Conflict",
+                detail: ForumPostWriteService.DuplicateMessage),
             ForumWriteStatus.ValidationFailed or ForumWriteStatus.AttachmentFailed => Results.Problem(
                 statusCode: StatusCodes.Status400BadRequest,
                 title: "Bad Request",

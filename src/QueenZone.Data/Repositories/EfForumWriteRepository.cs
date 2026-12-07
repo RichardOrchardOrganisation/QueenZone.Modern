@@ -349,6 +349,28 @@ public sealed class EfForumWriteRepository(QueenZoneDbContext dbContext) : IForu
                 cancellationToken);
     }
 
+    public async Task<IReadOnlyList<ForumMemberRecentPost>> ListRecentPostsByMemberAsync(
+        Guid memberId, DateTimeOffset since, int take, CancellationToken cancellationToken = default)
+    {
+        if (take <= 0)
+        {
+            return [];
+        }
+
+        var sinceUtc = ToUtcDateTime(since);
+        var rows = await dbContext.ModernForumPosts
+            .AsNoTracking()
+            .Where(post => post.AuthorMemberId == memberId && post.PostedAt >= sinceUtc)
+            .OrderByDescending(post => post.PostedAt)
+            .Take(take)
+            .Select(post => new { post.BodyHtml, post.PostedAt })
+            .ToListAsync(cancellationToken);
+
+        return rows.ConvertAll(row => new ForumMemberRecentPost(
+            row.BodyHtml ?? string.Empty,
+            LegacyDateTime.ToOffset(row.PostedAt)));
+    }
+
     public Task<int> CountApprovedPostsByMemberAsync(Guid memberId, CancellationToken cancellationToken = default) =>
         CountApprovedPostsCoreAsync(memberId, take: null, cancellationToken);
 

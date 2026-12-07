@@ -125,6 +125,72 @@ public sealed class ForumLinkHoldTests : IClassFixture<QueenZoneWebApplicationFa
     }
 
     [Fact]
+    public async Task Api_exact_duplicate_returns_conflict()
+    {
+        var memberId = Guid.NewGuid();
+        await SeedMemberAsync(memberId, "Dup api author", DateTime.UtcNow.AddDays(-1));
+        using var client = CreateBearerClient(memberId, "Dup api author");
+        const string body = "please buy these official queen merch posters today from fans now";
+        using var first = await client.PostAsJsonAsync(
+            $"{ForumApiEndpoints.RootPath}/topics/1002/posts", new { body });
+        using var second = await client.PostAsJsonAsync(
+            $"{ForumApiEndpoints.RootPath}/topics/1002/posts", new { body });
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
+        Assert.Equal("application/problem+json", second.Content.Headers.ContentType?.MediaType);
+        using var json = JsonDocument.Parse(await second.Content.ReadAsStringAsync());
+        Assert.Equal(ForumPostWriteService.DuplicateMessage, json.RootElement.GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task Web_exact_duplicate_returns_conflict_on_the_form()
+    {
+        var memberId = Guid.NewGuid();
+        await SeedMemberAsync(memberId, "Dup web author", DateTime.UtcNow.AddDays(-1));
+        using var client = CreateMemberClient(memberId, "Dup web author");
+        const string body = "<p>please buy these official queen merch posters today from fans now</p>";
+        async Task<HttpResponseMessage> PostAsync()
+        {
+            var page = await client.GetStringAsync("/forum/topic/1002/ranking-every-studio-album");
+            return await client.PostAsync(
+                "/forum/topic/1002/ranking-every-studio-album",
+                Form(page, new() { ["Body"] = body }));
+        }
+
+        using var first = await PostAsync();
+        Assert.Equal(HttpStatusCode.Redirect, first.StatusCode);
+        using var second = await PostAsync();
+        Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
+        var html = System.Net.WebUtility.HtmlDecode(await second.Content.ReadAsStringAsync());
+        Assert.Contains(ForumPostWriteService.DuplicateMessage, html);
+    }
+
+    [Fact]
+    public async Task Web_exact_duplicate_new_thread_returns_conflict_on_the_form()
+    {
+        var memberId = Guid.NewGuid();
+        await SeedMemberAsync(memberId, "Dup thread author", DateTime.UtcNow.AddDays(-1));
+        using var client = CreateMemberClient(memberId, "Dup thread author");
+        const string body = "<p>please buy these official queen merch posters today from fans now</p>";
+        async Task<HttpResponseMessage> PostAsync(string subject)
+        {
+            var page = await client.GetStringAsync("/forum/c/the-music/new-thread");
+            return await client.PostAsync("/forum/c/the-music/new-thread", Form(page, new()
+            {
+                ["Subject"] = subject,
+                ["Body"] = body,
+            }));
+        }
+
+        using var first = await PostAsync($"Dup thread one {memberId:N} xx");
+        Assert.Equal(HttpStatusCode.Redirect, first.StatusCode);
+        using var second = await PostAsync($"Dup thread two {memberId:N} xx");
+        Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
+        var html = System.Net.WebUtility.HtmlDecode(await second.Content.ReadAsStringAsync());
+        Assert.Contains(ForumPostWriteService.DuplicateMessage, html);
+    }
+
+    [Fact]
     public async Task Api_returns_additive_held_true_on_201()
     {
         var memberId = Guid.NewGuid();

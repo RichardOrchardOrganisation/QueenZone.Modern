@@ -16,6 +16,7 @@ public enum ForumWriteStatus
     RateLimited,
     AttachmentFailed,
     MemberSuspended,
+    Duplicate,
 }
 
 public sealed record NewForumTopicRequest(
@@ -106,6 +107,7 @@ public sealed class ForumPostWriteService(
     ForumPostWriteEffects writeEffects,
     ForumPostModerationService moderationService,
     ForumHoldEvaluator holdEvaluator,
+    ForumDuplicateDetector duplicateDetector,
     TimeProvider timeProvider)
 {
     public const int SubjectMinLength = 5;
@@ -120,6 +122,8 @@ public sealed class ForumPostWriteService(
 
     public const string RateLimitedMessage =
         "You're posting too quickly. Please wait a bit and try again.";
+
+    public const string DuplicateMessage = "You've already posted this.";
 
     public const string SuspendedMessage = "This account cannot post.";
 
@@ -221,9 +225,14 @@ public sealed class ForumPostWriteService(
         try
         {
             var createdAt = timeProvider.GetUtcNow();
-            var hold = await holdEvaluator.EvaluateCreateAsync(
+            var createDecision = await EvaluateCreateDecisionAsync(
                 memberId, author.AccountCreatedAt, author.ForumTrustedAt, sanitizedBody,
-                trustedSystemAuthor, createdAt, cancellationToken);
+                trustedSystemAuthor, createdAt, request.Client, cancellationToken);
+            if (createDecision.Reject is ForumWriteStatus reject)
+            {
+                return ForumWriteOutcome.Fail(reject, sanitizedBody);
+            }
+
             var created = await forumWriteRepository.CreateThreadAsync(
                 new NewForumThread(
                     category.Id,
@@ -233,9 +242,9 @@ public sealed class ForumPostWriteService(
                     sanitizedBody,
                     createdAt,
                     poll,
-                    hold.Hold),
+                    createDecision.Hold),
                 cancellationToken);
-            if (!hold.Hold)
+            if (!createDecision.Hold)
             {
                 await writeEffects.UpsertThreadAsync(
                     created.TopicId,
@@ -243,10 +252,6 @@ public sealed class ForumPostWriteService(
                     createdAt,
                     cancellationToken);
                 writeEffects.InvalidateForumStatsCache();
-            }
-            else
-            {
-                ForumAntiSpamTelemetry.Denied("held_link", request.Client.Route, hold.IsNew);
             }
 
             await contentService.UploadAttachmentsAsync(
@@ -265,7 +270,7 @@ public sealed class ForumPostWriteService(
                 created.StarterPostId,
                 sanitizedBody,
                 trimmedSubject,
-                hold.Hold);
+                createDecision.Hold);
         }
         catch (NotSupportedException ex)
         {
@@ -342,9 +347,14 @@ public sealed class ForumPostWriteService(
         try
         {
             var createdAt = timeProvider.GetUtcNow();
-            var hold = await holdEvaluator.EvaluateCreateAsync(
+            var createDecision = await EvaluateCreateDecisionAsync(
                 memberId, author.AccountCreatedAt, author.ForumTrustedAt, sanitizedBody,
-                trustedSystemAuthor: false, createdAt, cancellationToken);
+                trustedSystemAuthor: false, createdAt, client ?? ForumClientContext.Unknown, cancellationToken);
+            if (createDecision.Reject is ForumWriteStatus reject)
+            {
+                return ForumWriteOutcome.Fail(reject, sanitizedBody);
+            }
+
             var postId = await forumWriteRepository.CreatePostAsync(
                 new NewForumPost(
                     topicId,
@@ -352,16 +362,12 @@ public sealed class ForumPostWriteService(
                     author.DisplayName,
                     sanitizedBody,
                     createdAt,
-                    hold.Hold),
+                    createDecision.Hold),
                 cancellationToken);
-            if (!hold.Hold)
+            if (!createDecision.Hold)
             {
                 await writeEffects.UpsertThreadAsync(topicId, title, createdAt, cancellationToken);
                 writeEffects.InvalidateForumStatsCache();
-            }
-            else
-            {
-                ForumAntiSpamTelemetry.Denied("held_link", (client ?? ForumClientContext.Unknown).Route, hold.IsNew);
             }
 
             await contentService.UploadAttachmentsAsync(
@@ -371,8 +377,8 @@ public sealed class ForumPostWriteService(
                 cancellationToken);
             await FlagIfLikelySpamAsync(
                 memberId, author.AccountCreatedAt, author.Email, createdAt, sanitizedBody, cancellationToken);
-            var created = ForumWriteOutcome.Created(topicId, postId, sanitizedBody, title, hold.Hold);
-            if (!hold.Hold)
+            var created = ForumWriteOutcome.Created(topicId, postId, sanitizedBody, title, createDecision.Hold);
+            if (!createDecision.Hold)
             {
                 await writeEffects.NotifyReplyAsync(topicId, postId, memberId, title, cancellationToken);
             }
@@ -391,6 +397,44 @@ public sealed class ForumPostWriteService(
         {
             return ForumWriteOutcome.Fail(ForumWriteStatus.TopicNotFound, sanitizedBody);
         }
+    }
+
+    private readonly record struct ForumCreateDecision(bool Hold, ForumWriteStatus? Reject);
+
+    private async Task<ForumCreateDecision> EvaluateCreateDecisionAsync(
+        Guid memberId,
+        DateTime? accountCreatedAt,
+        DateTime? forumTrustedAt,
+        string sanitizedBody,
+        bool trustedSystemAuthor,
+        DateTimeOffset createdAt,
+        ForumClientContext client,
+        CancellationToken cancellationToken)
+    {
+        var hold = await holdEvaluator.EvaluateCreateAsync(
+            memberId, accountCreatedAt, forumTrustedAt, sanitizedBody,
+            trustedSystemAuthor, createdAt, cancellationToken);
+        if (trustedSystemAuthor)
+        {
+            return new ForumCreateDecision(false, null);
+        }
+
+        var duplicate = await duplicateDetector.EvaluateCreateAsync(
+            memberId, sanitizedBody, hold.IsNew, createdAt, cancellationToken);
+        if (duplicate.Kind == ForumDuplicateKind.Exact)
+        {
+            ForumAntiSpamTelemetry.Denied("duplicate", client.Route, hold.IsNew);
+            return new ForumCreateDecision(false, ForumWriteStatus.Duplicate);
+        }
+
+        var shouldHold = hold.Hold || duplicate.ShouldHold;
+        if (shouldHold)
+        {
+            ForumAntiSpamTelemetry.Denied(
+                hold.Hold ? "held_link" : "held_dup", client.Route, hold.IsNew);
+        }
+
+        return new ForumCreateDecision(shouldHold, null);
     }
 
     /// <summary>

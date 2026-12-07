@@ -16,6 +16,22 @@ public sealed class ForumHoldEvaluatorTests
         Assert.True(evaluation.IsNew);
     }
 
+    [Theory]
+    [InlineData("Visit evil.com.")]
+    [InlineData("evil.com.au")]
+    [InlineData("evil.com.uk")]
+    [InlineData("evil.com.nz")]
+    [InlineData("evil.com.Next")]
+    [InlineData("go to evil.com.Buy now")]
+    [InlineData("evil.com.hk/x")]
+    [InlineData("evil.net.cn")]
+    public async Task New_member_bare_host_with_trailing_dot_or_extra_label_is_held(string body)
+    {
+        var evaluation = await EvaluateCreateAsync(Now.UtcDateTime.AddDays(-1), body);
+        Assert.True(evaluation.Hold);
+        Assert.True(evaluation.IsNew);
+    }
+
     [Fact]
     public async Task Allowlisted_link_is_not_held_for_new_member()
     {
@@ -99,6 +115,41 @@ public sealed class ForumHoldEvaluatorTests
     {
         Assert.True(ForumHoldEvaluator.ShouldHold(
             isNew: false, new ForumLinkScan([], TimedOut: true), new ForumAntiSpamOptions()));
+    }
+
+    [Fact]
+    public void Hold_mode_off_does_not_hold_a_timed_out_scan()
+    {
+        var options = new ForumAntiSpamOptions();
+        options.NewMember.HoldMode = ForumHoldMode.Off;
+        Assert.False(ForumHoldEvaluator.ShouldHold(
+            isNew: true, new ForumLinkScan([], TimedOut: true), options));
+        Assert.False(ForumHoldEvaluator.ShouldHold(
+            isNew: false, new ForumLinkScan(["spam.example"], TimedOut: false), options));
+    }
+
+    [Fact]
+    public async Task Hold_mode_off_skips_create_scan()
+    {
+        var options = new ForumAntiSpamOptions();
+        options.NewMember.HoldMode = ForumHoldMode.Off;
+        var eleven = string.Join(' ', Enumerable.Range(0, 11).Select(i => $"https://spam{i}.example/x"));
+        var evaluation = await EvaluateCreateAsync(
+            Now.UtcDateTime.AddDays(-1), eleven, options: options);
+        Assert.False(evaluation.Hold);
+        Assert.True(evaluation.IsNew);
+    }
+
+    [Fact]
+    public async Task Edit_hold_mode_off_does_not_reject_new_hosts()
+    {
+        var options = new ForumAntiSpamOptions();
+        options.NewMember.HoldMode = ForumHoldMode.Off;
+        var writes = new InMemoryForumWriteRepository();
+        var evaluator = Create(writes, options);
+        Assert.False(await evaluator.ShouldRejectEditAsync(
+            MemberId, Now.UtcDateTime.AddDays(-1), null,
+            "Hello fans", "Hello https://kinpict.com", isAdmin: false, alreadyHeld: false, Now));
     }
 
     [Fact]
