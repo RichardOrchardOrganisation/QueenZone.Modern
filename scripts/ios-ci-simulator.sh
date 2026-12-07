@@ -37,7 +37,14 @@ if [[ "${cmd}" == "cleanup" ]]; then
             echo "Killing leftover iOS driver process ${pid}"
             kill -TERM "$pid" 2>/dev/null || true
             ;;
+          *)
+            # Skip processes that mention this job's UDID but are not leftover
+            # iOS drivers. Failing here would abort cleanup on a shared Mac.
+            ;;
         esac
+        ;;
+      *)
+        # Skip processes that do not belong to this job's simulator.
         ;;
     esac
   done

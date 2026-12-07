@@ -400,6 +400,10 @@ test('cleanup only deletes the job UDID', () => {
     assert.match(source, /\*"\$\{udid\}"\*/);
     assert.doesNotMatch(source, /\*maestro\*\|\*Maestro\*\|\*xcuitest\*\|\*XCTest\*\|\*\$\{udid\}\*/);
     assert.match(source, /IOS_CI_SIM_SHUTDOWN_WAIT_SECONDS:-30/);
+    const withoutComments = source.replace(/#[^\n]*/g, '');
+    const caseCount = (withoutComments.match(/^\s*case\s+/gm) || []).length;
+    const defaultCount = (withoutComments.match(/^\s*\*\)/gm) || []).length;
+    assert.equal(defaultCount, caseCount, `shell:S131 expected a *) default for each case (found ${defaultCount}/${caseCount})`);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

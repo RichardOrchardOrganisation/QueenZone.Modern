@@ -30,6 +30,11 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# Progress uses Write-Information (not Write-Host) so these functions keep a
+# clean output pipeline (powershelldre:S8677). Continue makes the messages
+# visible in the self-hosted Windows runner job log without requiring a
+# caller to set InformationPreference.
+$InformationPreference = 'Continue'
 
 # Pinned official installer from dotnet/install-scripts. Update the URL and
 # SHA256 together if the installer itself needs a refresh.
@@ -234,15 +239,15 @@ function Assert-NetCoreAppRuntimePresent {
         [string]$ChannelName
     )
     $runtimes = Get-NetCoreAppRuntimes -DotnetExe $DotnetExe
-    Write-Host "dotnet --list-runtimes:"
+    Write-Information -InformationAction Continue "dotnet --list-runtimes:"
     foreach ($line in $runtimes) {
-        Write-Host "  $line"
+        Write-Information -InformationAction Continue "  $line"
     }
     $found = @($runtimes | Where-Object { $_ -like "Microsoft.NETCore.App $ChannelName.*" })
     if ($found.Count -eq 0) {
         throw "Installed SDK did not provide Microsoft.NETCore.App $ChannelName.x, which sqlpackage needs to launch."
     }
-    Write-Host "Microsoft.NETCore.App $ChannelName runtime is available."
+    Write-Information -InformationAction Continue "Microsoft.NETCore.App $ChannelName runtime is available."
 }
 
 function Install-UserLocalDotnetSdk {
@@ -260,7 +265,7 @@ function Install-UserLocalDotnetSdk {
     $architecture = Get-InstallArchitecture
     $scriptPath = $null
     try {
-        Write-Host "Installing .NET SDK Channel=$ChannelName Quality=$QualityName Architecture=$architecture into $sdkDir"
+        Write-Information -InformationAction Continue "Installing .NET SDK Channel=$ChannelName Quality=$QualityName Architecture=$architecture into $sdkDir"
         if (Test-IsWindowsHost) {
             $scriptPath = Join-Path ([IO.Path]::GetTempPath()) ("dotnet-install-{0}.ps1" -f [guid]::NewGuid().ToString('N'))
             Save-PinnedInstallScript -Url $script:DotnetInstallScriptUrl -ExpectedSha256 $script:DotnetInstallScriptSha256 -Destination $scriptPath
@@ -284,7 +289,7 @@ function Install-UserLocalDotnetSdk {
 
     Export-UserLocalDotnet -SdkDir $sdkDir
     $dotnet = Get-UserLocalDotnetExecutable -SdkDir $sdkDir
-    Write-Host "Using $dotnet"
+    Write-Information -InformationAction Continue "Using $dotnet"
     & $dotnet --version
     Assert-NetCoreAppRuntimePresent -DotnetExe $dotnet -ChannelName $ChannelName
 }
@@ -371,6 +376,67 @@ function Invoke-InstallDotnetSdkUserLocalSelfTest {
         $architecture = Get-InstallArchitecture
         if (@('x64', 'x86', 'arm64', 'arm') -notcontains $architecture) {
             throw "Detected architecture '$architecture' is not a value dotnet-install.ps1 accepts."
+        }
+
+        $selfSource = Get-Content -LiteralPath $PSCommandPath -Raw
+        if ($selfSource -match '(?m)^\s*Write-Host\b') {
+            throw 'Write-Host remains in Install-DotnetSdkUserLocal.ps1 (powershelldre:S8677). Use Write-Information so progress stays off the output pipeline.'
+        }
+
+        $fakeDotnet = Join-Path $scratch $(if (Test-IsWindowsHost) { 'list-runtimes.cmd' } else { 'list-runtimes.sh' })
+        if (Test-IsWindowsHost) {
+            @(
+                '@echo off',
+                'if /I "%~1"=="--list-runtimes" (',
+                '  echo Microsoft.NETCore.App 10.0.12 [fake]',
+                '  echo Microsoft.AspNetCore.App 10.0.12 [fake]',
+                '  exit /b 0',
+                ')',
+                'exit /b 1'
+            ) | Set-Content -LiteralPath $fakeDotnet -Encoding ascii
+        } else {
+            $fakeBody = @'
+#!/usr/bin/env bash
+if [ "$1" = "--list-runtimes" ]; then
+  printf '%s\n' 'Microsoft.NETCore.App 10.0.12 [fake]' 'Microsoft.AspNetCore.App 10.0.12 [fake]'
+  exit 0
+fi
+exit 1
+'@
+            $utf8NoBom = New-Object System.Text.UTF8Encoding $false
+            [System.IO.File]::WriteAllText($fakeDotnet, $fakeBody.Replace("`r`n", "`n"), $utf8NoBom)
+            & chmod +x $fakeDotnet
+            if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) {
+                throw "chmod +x $fakeDotnet failed."
+            }
+        }
+
+        $pipeline = @(Assert-NetCoreAppRuntimePresent -DotnetExe $fakeDotnet -ChannelName '10.0')
+        if ($pipeline.Count -ne 0) {
+            throw "Assert-NetCoreAppRuntimePresent wrote pipeline output: $($pipeline -join ' | ')"
+        }
+
+        $information = & {
+            Assert-NetCoreAppRuntimePresent -DotnetExe $fakeDotnet -ChannelName '10.0'
+        } 6>&1
+        $infoText = @($information | ForEach-Object { "$_" }) -join "`n"
+        if ($infoText -notlike '*dotnet --list-runtimes:*') {
+            throw 'Runtime assertion did not write visible information output.'
+        }
+        if ($infoText -notlike '*Microsoft.NETCore.App 10.0.12*') {
+            throw 'Runtime listing was not written to the information stream.'
+        }
+        if ($infoText -notlike '*Microsoft.NETCore.App 10.0 runtime is available.*') {
+            throw 'Runtime availability message was not written to the information stream.'
+        }
+
+        try {
+            Assert-NetCoreAppRuntimePresent -DotnetExe $fakeDotnet -ChannelName '9.0'
+            throw 'Expected missing-runtime assertion to throw.'
+        } catch {
+            if ($_.Exception.Message -notlike '*Microsoft.NETCore.App 9.0.x*') {
+                throw
+            }
         }
 
         Write-Output "Install-DotnetSdkUserLocal offline directory, PATH, and pin checks passed."
