@@ -240,6 +240,7 @@ The following pages require confirm-only verification:
 - `web.admin.fanPerformanceSubmissions.index` — Admin fan performance submissions index (Pages/Admin/FanPerformanceSubmissions/Index.cshtml — /admin/fan-performance-submissions)
 - `web.admin.forumModeration.action` — Admin forum moderation action (Pages/Admin/Forum/Moderation/Action.cshtml — /admin/forum/moderation)
 - `web.admin.forumModeration.index` — Admin forum moderation (Pages/Admin/Forum/Moderation/Index.cshtml — /admin/forum/moderation)
+- `web.admin.forumModeration.reinstate` — Admin forum moderation reinstate (Pages/Admin/Forum/Moderation/Reinstate.cshtml — /admin/forum/moderation)
 - `web.admin.forumReports.action` — Admin forum reports action (Pages/Admin/ForumReports/Action.cshtml — /admin/forum-reports/{id:guid})
 - `web.admin.forumReports.detail` — Admin forum reports detail (Pages/Admin/ForumReports/Detail.cshtml — /admin/forum-reports/{id:guid})
 - `web.admin.forumReports.index` — Admin forum reports index (Pages/Admin/ForumReports/Index.cshtml — /admin/forum-reports)

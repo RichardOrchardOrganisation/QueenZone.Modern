@@ -530,6 +530,23 @@ public sealed class EfMemberAccountRepository : IMemberAccountRepository
         return account;
     }
 
+    public async Task<IReadOnlyList<MemberAccount>> ListAutoSuspendedSinceAsync(
+        DateTimeOffset since,
+        string suspendedByAdminEmail,
+        CancellationToken cancellationToken = default)
+    {
+        var sinceUtc = since.UtcDateTime;
+        return await dbContext.MemberAccounts
+            .AsNoTracking()
+            .Where(account => account.IsSuspended
+                && account.SuspendedAt != null
+                && account.SuspendedAt >= sinceUtc
+                && account.SuspendedByAdminEmail == suspendedByAdminEmail)
+            .OrderByDescending(account => account.SuspendedAt)
+            .ThenBy(account => account.Id)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<MemberAccount?> MarkForumTrustedAsync(
         Guid memberId, DateTime trustedAt, CancellationToken cancellationToken = default)
     {

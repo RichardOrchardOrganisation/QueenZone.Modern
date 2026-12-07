@@ -166,6 +166,16 @@ public interface IMemberAccountRepository : IAppleRevocationRepository
     Task<MemberAccount?> ReinstateAsync(Guid memberId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Currently suspended accounts flagged by <paramref name="suspendedByAdminEmail"/>
+    /// at or after <paramref name="since"/>, newest first. Test doubles may keep the empty default.
+    /// </summary>
+    Task<IReadOnlyList<MemberAccount>> ListAutoSuspendedSinceAsync(
+        DateTimeOffset since,
+        string suspendedByAdminEmail,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<MemberAccount>>([]);
+
+    /// <summary>
     /// Records that an admin trusts this member for forum posting. Existing timestamps are kept.
     /// </summary>
     Task<MemberAccount?> MarkForumTrustedAsync(

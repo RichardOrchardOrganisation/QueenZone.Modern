@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Logging;
 using QueenZone.Data;
+using QueenZone.Data.Entities;
+using QueenZone.Web.Sitemap;
 
 namespace QueenZone.Web;
 
@@ -23,10 +25,14 @@ public sealed partial class ForumModerationService(
     IMemberAccountRepository members,
     AdminMemberSuspendService suspendService,
     ForumPostWriteEffects writeEffects,
+    ICoreSitemapService coreSitemapService,
+    IForumWriteRepository forumWrites,
     TimeProvider timeProvider,
     ILogger<ForumModerationService> logger)
 {
     public const int PageSize = 25;
+
+    public static readonly TimeSpan AutoSuspendLookback = TimeSpan.FromDays(7);
 
     public const string RejectAndSuspendReason = "Rejected from the forum moderation queue.";
 
@@ -40,6 +46,12 @@ public sealed partial class ForumModerationService(
         "This post was edited after the queue loaded. Review it again.";
 
     public const string NotFoundMessage = "That held post was not found.";
+
+    public const string ReinstateSuccessMessage =
+        "Member reinstated. Held and rejected posts stay hidden.";
+
+    public const string ReinstateNotFoundMessage =
+        "That auto-suspension was not found.";
 
     public async Task<ForumModerationActionResult> ExecuteAsync(
         int postId,
@@ -112,6 +124,37 @@ public sealed partial class ForumModerationService(
         }
 
         return failed;
+    }
+
+    public Task<IReadOnlyList<MemberAccount>> ListRecentAutoSuspensionsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var since = timeProvider.GetUtcNow() - AutoSuspendLookback;
+        return members.ListAutoSuspendedSinceAsync(
+            since, ForumPostWriteService.AutoModeratorEmail, cancellationToken);
+    }
+
+    public async Task<(bool Found, string Message)> ReinstateAutoSuspendAsync(
+        Guid memberId, CancellationToken cancellationToken = default)
+    {
+        var since = timeProvider.GetUtcNow() - AutoSuspendLookback;
+        var listed = await members.ListAutoSuspendedSinceAsync(
+            since, ForumPostWriteService.AutoModeratorEmail, cancellationToken);
+        if (listed.All(account => account.Id != memberId))
+        {
+            return (false, ReinstateNotFoundMessage);
+        }
+
+        var updated = await members.ReinstateAsync(memberId, cancellationToken);
+        if (updated is null)
+        {
+            return (false, ReinstateNotFoundMessage);
+        }
+
+        await forumWrites.UnhideAuthorForumContentAsync(memberId, updated.DisplayName, cancellationToken);
+        await coreSitemapService.InvalidateAsync(cancellationToken);
+        ForumAntiSpamTelemetry.Moderated("Reinstate", "Success");
+        return (true, ReinstateSuccessMessage);
     }
 
     private static string MessageFor(

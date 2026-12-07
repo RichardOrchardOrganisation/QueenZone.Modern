@@ -60,6 +60,7 @@ public sealed class WebRegistrationCharacterizationTests
             (typeof(ForumPostContentService), ServiceLifetime.Scoped),
             (typeof(ForumPostWriteEffects), ServiceLifetime.Scoped),
             (typeof(ForumPostModerationService), ServiceLifetime.Scoped),
+            (typeof(ForumAutoSuspendEvaluator), ServiceLifetime.Scoped),
             (typeof(ForumPostWriteService), ServiceLifetime.Scoped),
             (typeof(ForumPostEditService), ServiceLifetime.Scoped),
             (typeof(ForumPostReportService), ServiceLifetime.Scoped),

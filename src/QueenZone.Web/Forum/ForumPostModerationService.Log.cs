@@ -16,5 +16,16 @@ public sealed partial class ForumPostModerationService
             Guid memberId,
             string signature,
             double elapsedSeconds);
+
+        [LoggerMessage(
+            EventId = 1102,
+            EventName = "AutoSuspendedRuleA",
+            Level = LogLevel.Warning,
+            Message = "Auto-suspended member {MemberId}: Rule A ({LinkPosts} link posts / {WindowMinutes} min).")]
+        public static partial void AutoSuspendedRuleA(
+            ILogger logger,
+            Guid memberId,
+            int linkPosts,
+            int windowMinutes);
     }
 }

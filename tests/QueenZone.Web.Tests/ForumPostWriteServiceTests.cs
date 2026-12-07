@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 using QueenZone.Data;
 using QueenZone.Data.Entities;
 
@@ -243,6 +244,39 @@ public sealed class ForumPostWriteServiceTests : IClassFixture<QueenZoneWebAppli
         Assert.True(first.Succeeded);
         Assert.Equal(ForumWriteStatus.Duplicate, second.Status);
         Assert.False(second.Succeeded);
+    }
+
+    [Fact]
+    public async Task CreateReply_autosuspends_new_member_on_third_distinct_link_post()
+    {
+        var start = DateTimeOffset.UtcNow;
+        var clock = new FakeTimeProvider(start);
+        using var timed = new QueenZoneWebApplicationFactory().WithWebHostBuilder(
+            builder => builder.ConfigureServices(services => services.AddSingleton<TimeProvider>(clock)));
+        using var scope = timed.Services.CreateScope();
+        var memberId = await CreateMemberAsync(scope, start.UtcDateTime.AddDays(-1));
+        var service = scope.ServiceProvider.GetRequiredService<ForumPostWriteService>();
+        var first = await service.CreateReplyAsync(
+            memberId, "Service Tester", 1002, "See https://kinpict.com/one", attachments: null);
+        clock.SetUtcNow(start.AddMinutes(10));
+        var second = await service.CreateReplyAsync(
+            memberId, "Service Tester", 1002, "Try https://vidextend.com/two", attachments: null);
+        clock.SetUtcNow(start.AddMinutes(20));
+        var third = await service.CreateReplyAsync(
+            memberId, "Service Tester", 1002, "Buy https://postergenai.com/three", attachments: null);
+
+        Assert.True(first.Succeeded);
+        Assert.True(second.Succeeded);
+        Assert.True(third.Succeeded);
+        Assert.True(first.Held && second.Held && third.Held);
+        var account = await scope.ServiceProvider.GetRequiredService<IMemberAccountRepository>()
+            .FindByIdAsync(memberId);
+        Assert.True(account!.IsSuspended);
+        Assert.Equal(ForumPostWriteService.AutoModeratorEmail, account.SuspendedByAdminEmail);
+
+        var refused = await service.CreateReplyAsync(
+            memberId, "Service Tester", 1002, "More https://imagemotionai.com/four", attachments: null);
+        Assert.Equal(ForumWriteStatus.MemberSuspended, refused.Status);
     }
 
     [Fact]

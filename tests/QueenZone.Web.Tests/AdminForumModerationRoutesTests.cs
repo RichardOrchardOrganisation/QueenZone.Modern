@@ -38,7 +38,17 @@ public sealed partial class AdminForumModerationRoutesTests : IClassFixture<Quee
         using var admin = factory.CreateAdminClient(AdminEmail);
         var body = await admin.GetStringAsync("/admin/forum/moderation");
         Assert.Contains("data-testid=\"admin-forum-moderation-index\"", body);
+        Assert.Contains("data-testid=\"admin-forum-moderation-auto-suspend\"", body);
         Assert.Contains("Forum moderation", body);
+
+        Assert.Equal(
+            HttpStatusCode.Unauthorized,
+            (await anonymous.PostAsync(
+                $"/admin/forum/moderation/members/{Guid.NewGuid()}/reinstate", null)).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.Forbidden,
+            (await stranger.PostAsync(
+                $"/admin/forum/moderation/members/{Guid.NewGuid()}/reinstate", null)).StatusCode);
     }
 
     [Fact]
@@ -55,6 +65,7 @@ public sealed partial class AdminForumModerationRoutesTests : IClassFixture<Quee
         Assert.Contains($"/admin/forum/moderation/{created.StarterPostId}/approve", queue);
         Assert.Contains("Approve and trust", queue);
         Assert.Contains("name=\"ExpectedUpdatedAt\"", queue);
+        Assert.Contains(ForumHoldReason.Duplicate, queue);
 
         using var approved = await admin.PostAsync(
             $"/admin/forum/moderation/{created.StarterPostId}/approve",
@@ -267,21 +278,23 @@ public sealed partial class AdminForumModerationRoutesTests : IClassFixture<Quee
     {
         var memberId = Guid.NewGuid();
         var memberPost = new ForumHeldPost(1, 2, "Topic", true, "Body", memberId, "Fan", HeldAt);
-        var suspended = new ForumModerationQueueRow(memberPost, null, true, false);
+        var suspended = new ForumModerationQueueRow(memberPost, null, true, false, ForumHoldReason.Link);
         Assert.False(suspended.ShowApprove);
         Assert.False(suspended.ShowApproveAndTrust);
         Assert.False(suspended.ShowRejectAndSuspend);
         Assert.Equal("Suspended", suspended.AuthorFlag);
         Assert.Equal($"/admin/members/{memberId}", suspended.AuthorMemberHref);
+        Assert.Equal(ForumHoldReason.Link, suspended.HoldReason);
 
-        var trusted = new ForumModerationQueueRow(memberPost, null, false, true);
+        var trusted = new ForumModerationQueueRow(memberPost, null, false, true, ForumHoldReason.Duplicate);
         Assert.True(trusted.ShowApprove);
         Assert.True(trusted.ShowApproveAndTrust);
         Assert.True(trusted.ShowRejectAndSuspend);
         Assert.Equal("Trusted", trusted.AuthorFlag);
 
         var legacy = new ForumModerationQueueRow(
-            new ForumHeldPost(3, 2, "Topic", false, "Body", null, "Archive", HeldAt), null, false, false);
+            new ForumHeldPost(3, 2, "Topic", false, "Body", null, "Archive", HeldAt),
+            null, false, false, ForumHoldReason.Duplicate);
         Assert.True(legacy.ShowApprove);
         Assert.False(legacy.ShowApproveAndTrust);
         Assert.False(legacy.ShowRejectAndSuspend);
@@ -312,6 +325,48 @@ public sealed partial class AdminForumModerationRoutesTests : IClassFixture<Quee
         Assert.Contains("Edited while queued", after);
         Assert.Equal(created.StarterPostId, (await factory.Services.GetRequiredService<IForumHoldRepository>()
             .GetHeldAsync(created.StarterPostId))!.PostId);
+    }
+
+    [Fact]
+    public async Task AutoSuspendList_RequiresAdminAndReinstatesWithoutPublishingHeldPosts()
+    {
+        var author = await CreateMemberAsync("Auto suspend author");
+        var created = await CreateHeldThreadAsync(author, "See https://kinpict.com/held-reason");
+        await Members().SuspendAsync(
+            author.Id,
+            "Auto-flagged: new member with zero approved posts made 3 link posts within 30 minutes.",
+            ForumPostWriteService.AutoModeratorEmail,
+            DateTime.UtcNow);
+
+        using var anonymous = factory.CreateAnonymousClient(allowAutoRedirect: false);
+        Assert.Equal(
+            HttpStatusCode.Unauthorized,
+            (await anonymous.PostAsync(
+                $"/admin/forum/moderation/members/{author.Id}/reinstate", null)).StatusCode);
+
+        using var admin = factory.CreateAdminClient(AdminEmail);
+        var queue = System.Net.WebUtility.HtmlDecode(await admin.GetStringAsync("/admin/forum/moderation"));
+        Assert.Contains("Auto suspend author", queue);
+        Assert.Contains("See https://kinpict.com/held-reason", queue);
+        Assert.Contains(ForumHoldReason.Link, queue);
+        Assert.Contains($"data-testid=\"admin-forum-moderation-auto-suspend-row\"", queue);
+        Assert.Contains($"/admin/forum/moderation/members/{author.Id}/reinstate", queue);
+
+        using var reinstated = await admin.PostAsync(
+            $"/admin/forum/moderation/members/{author.Id}/reinstate",
+            Form(queue));
+        Assert.Equal(HttpStatusCode.Redirect, reinstated.StatusCode);
+        Assert.Equal("/admin/forum/moderation", reinstated.Headers.Location!.OriginalString);
+
+        var after = System.Net.WebUtility.HtmlDecode(await admin.GetStringAsync("/admin/forum/moderation"));
+        Assert.Contains(ForumModerationService.ReinstateSuccessMessage, after);
+        Assert.Contains("No auto-suspensions in the last 7 days.", after);
+        Assert.DoesNotContain($"/admin/forum/moderation/members/{author.Id}/reinstate", after);
+        Assert.Contains("Auto suspend author", after);
+        Assert.False((await Members().FindByIdAsync(author.Id))!.IsSuspended);
+        Assert.True((await Writes().GetThreadAsync(created.TopicId))!.IsHidden);
+        Assert.NotNull(await factory.Services.GetRequiredService<IForumHoldRepository>()
+            .GetHeldAsync(created.StarterPostId));
     }
 
     [Fact]
