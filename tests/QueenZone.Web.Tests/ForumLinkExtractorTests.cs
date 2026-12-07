@@ -75,7 +75,20 @@ public sealed class ForumLinkExtractorTests
     public void Unparseable_external_href_is_still_counted()
     {
         var hosts = ExtractDisplayed("""<p><a href="http://///">x</a></p>""");
-        Assert.Equal(ForumLinkExtractor.UnresolvedHost, Assert.Single(hosts));
+        var host = Assert.Single(hosts);
+        Assert.StartsWith(ForumLinkExtractor.UnresolvedHost, host, StringComparison.Ordinal);
+        Assert.NotEqual(ForumLinkExtractor.UnresolvedHost, host);
+    }
+
+    [Fact]
+    public void Distinct_unresolved_hrefs_are_not_collapsed()
+    {
+        var hosts = extractor.ExtractNonAllowlistedHosts(
+            """<p><a href="http://///">a</a><a href="http:\\\\">b</a></p>""");
+        Assert.Equal(2, hosts.Count);
+        Assert.All(hosts, host => Assert.StartsWith(
+            ForumLinkExtractor.UnresolvedHost, host, StringComparison.Ordinal));
+        Assert.Equal(hosts.Count, hosts.Distinct(StringComparer.Ordinal).Count());
     }
 
     [Fact]
@@ -103,21 +116,13 @@ public sealed class ForumLinkExtractorTests
     [Fact]
     public void Pathological_hyphenated_body_does_not_time_out()
     {
-        var body = string.Create(100_000, 0, static (span, _) =>
-        {
-            for (var i = 0; i < span.Length; i++)
-            {
-                span[i] = (i & 1) == 0 ? 'a' : '-';
-            }
-        });
-        var html = $"<p>{body}</p>";
-        var stopwatch = Stopwatch.StartNew();
-        var scan = extractor.ScanNonAllowlistedHosts(ugc.FormatForDisplay(ugc.Sanitize(html)));
-        stopwatch.Stop();
+        AssertPathologicalBodyDoesNotTimeOut(even => even ? 'a' : '-');
+    }
 
-        Assert.False(scan.TimedOut);
-        Assert.Empty(scan.Hosts);
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(1), stopwatch.Elapsed.ToString());
+    [Fact]
+    public void Pathological_dotted_body_does_not_time_out()
+    {
+        AssertPathologicalBodyDoesNotTimeOut(even => even ? 'a' : '.');
     }
 
     [Fact]
@@ -144,5 +149,24 @@ public sealed class ForumLinkExtractorTests
     {
         var displayed = ugc.FormatForDisplay(ugc.Sanitize(html));
         return extractor.ExtractNonAllowlistedHosts(displayed);
+    }
+
+    private void AssertPathologicalBodyDoesNotTimeOut(Func<bool, char> filler)
+    {
+        var body = string.Create(100_000, filler, static (span, choose) =>
+        {
+            for (var i = 0; i < span.Length; i++)
+            {
+                span[i] = choose((i & 1) == 0);
+            }
+        });
+        var html = $"<p>{body}</p>";
+        var stopwatch = Stopwatch.StartNew();
+        var scan = extractor.ScanNonAllowlistedHosts(ugc.FormatForDisplay(ugc.Sanitize(html)));
+        stopwatch.Stop();
+
+        Assert.False(scan.TimedOut);
+        Assert.Empty(scan.Hosts);
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(1), stopwatch.Elapsed.ToString());
     }
 }

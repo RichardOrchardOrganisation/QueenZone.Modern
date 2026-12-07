@@ -102,6 +102,41 @@ public sealed class ForumHoldEvaluatorTests
     }
 
     [Fact]
+    public void Hold_mode_off_does_not_hold_a_timed_out_scan()
+    {
+        var options = new ForumAntiSpamOptions();
+        options.NewMember.HoldMode = ForumHoldMode.Off;
+        Assert.False(ForumHoldEvaluator.ShouldHold(
+            isNew: true, new ForumLinkScan([], TimedOut: true), options));
+        Assert.False(ForumHoldEvaluator.ShouldHold(
+            isNew: false, new ForumLinkScan(["spam.example"], TimedOut: false), options));
+    }
+
+    [Fact]
+    public async Task Hold_mode_off_skips_create_scan()
+    {
+        var options = new ForumAntiSpamOptions();
+        options.NewMember.HoldMode = ForumHoldMode.Off;
+        var eleven = string.Join(' ', Enumerable.Range(0, 11).Select(i => $"https://spam{i}.example/x"));
+        var evaluation = await EvaluateCreateAsync(
+            Now.UtcDateTime.AddDays(-1), eleven, options: options);
+        Assert.False(evaluation.Hold);
+        Assert.True(evaluation.IsNew);
+    }
+
+    [Fact]
+    public async Task Edit_hold_mode_off_does_not_reject_new_hosts()
+    {
+        var options = new ForumAntiSpamOptions();
+        options.NewMember.HoldMode = ForumHoldMode.Off;
+        var writes = new InMemoryForumWriteRepository();
+        var evaluator = Create(writes, options);
+        Assert.False(await evaluator.ShouldRejectEditAsync(
+            MemberId, Now.UtcDateTime.AddDays(-1), null,
+            "Hello fans", "Hello https://kinpict.com", isAdmin: false, alreadyHeld: false, Now));
+    }
+
+    [Fact]
     public async Task Pathological_body_does_not_throw()
     {
         var body = string.Create(100_000, 0, static (span, _) =>

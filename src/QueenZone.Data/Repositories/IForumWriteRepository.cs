@@ -22,6 +22,14 @@ public interface IForumWriteRepository
     /// <summary>Counts member posts including hidden posts, excluding imported legacy posts with null AuthorMemberId.</summary>
     Task<int> CountPostsByMemberSinceAsync(Guid memberId, DateTimeOffset since, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Newest posts by this member, including hidden and held, for duplicate detection.
+    /// Test doubles may keep the empty default.
+    /// </summary>
+    Task<IReadOnlyList<ForumMemberRecentPost>> ListRecentPostsByMemberAsync(
+        Guid memberId, DateTimeOffset since, int take, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<ForumMemberRecentPost>>([]);
+
     /// <summary>Counts visible member posts, excluding imported legacy posts with null AuthorMemberId.</summary>
     Task<int> CountApprovedPostsByMemberAsync(Guid memberId, CancellationToken cancellationToken = default);
 

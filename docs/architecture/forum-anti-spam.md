@@ -19,8 +19,10 @@ Unknown IPs skip this check. Member checks run first, and denied IP attempts con
 capacity. These counters reset on restart and are not shared between instances.
 
 `NewMember:HoldMode` defaults to `Links`. `All` holds every new-member post;
-`Off` disables new-member hold (established members can still be held above
-`Established:MaxLinksPerPost`).
+`Off` skips hold evaluation entirely (no link scan, no timeout hold, no
+near-duplicate or link-host-reuse hold). Exact duplicate creates are still
+rejected. Established members can still be held above
+`Established:MaxLinksPerPost` when HoldMode is `Links` or `All`.
 
 A member with `MemberAccounts.ForumTrustedAt` set (via **Approve and trust** on the
 moderation queue) is always established.
@@ -47,8 +49,26 @@ responses stay 201 with additive `held: true`.
 Edits do not re-hold. If a new member adds a non-allowlisted host that was not
 in the previous body, the edit is rejected (`422`) with
 "New members can't add links yet. Post a new reply and a moderator will review it."
-Already-held posts remain editable. The existing 60-second auto-suspend regex is
-unchanged.
+Already-held posts remain editable. API clients that `PATCH` a held post without
+`updatedAt` receive Problem Details `409` (same concurrency message as a stale
+stamp). The existing 60-second auto-suspend regex is unchanged.
+
+## 2a. Duplicate detector
+
+`ForumDuplicateDetector` compares a create against the author's last 20 posts in
+the past 24 hours, including hidden and held rows. Bodies under 20 normalised
+characters are ignored. Normalisation strips tags, decodes entities, lowercases,
+drops `http(s)://` and `www.`, and collapses whitespace and punctuation.
+
+- Exact SHA-256 match inside 10 minutes: reject for everyone (website message,
+  `/api/v1` Problem Details `409`) with "You've already posted this."
+- Word 3-shingle Jaccard ≥ 0.80 inside 60 minutes: new members held
+  (`held_dup`); established members allowed.
+- The same non-allowlisted link host inside 24 hours: new members held
+  (`held_dup`); established members allowed.
+
+Near-duplicate and host-reuse holds use the existing hold storage, moderation
+queue, and `ForumHoldDecisionEffects`. They do not run when HoldMode is `Off`.
 
 ## 3. New-account auto-suspend heuristic
 

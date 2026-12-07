@@ -69,3 +69,8 @@ public sealed record ForumAuthorContentSummary(
     int PostCount,
     int ThreadCount,
     bool IsHidden);
+
+/// <summary>
+/// A recent post used by duplicate detection, including hidden and held rows.
+/// </summary>
+public sealed record ForumMemberRecentPost(string Body, DateTimeOffset PostedAt);

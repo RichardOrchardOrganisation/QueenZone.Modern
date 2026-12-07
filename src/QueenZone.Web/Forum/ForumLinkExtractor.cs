@@ -14,6 +14,8 @@ public sealed class ForumLinkExtractor(IOptions<ForumAntiSpamOptions> optionsAcc
 {
     internal const string UnresolvedHost = "!";
 
+    internal const int UnresolvedHostKeyMaxLength = 200;
+
     private static readonly SearchValues<char> ZeroWidth = SearchValues.Create(
         "\u200B\u200C\u200D\uFEFF\u2060\u180E");
 
@@ -114,7 +116,7 @@ public sealed class ForumLinkExtractor(IOptions<ForumAntiSpamOptions> optionsAcc
             return;
         }
 
-        hosts.Add(TryParseHost(normalized) ?? UnresolvedHost);
+        hosts.Add(TryParseHost(normalized) ?? UnresolvedHostKey(normalized));
     }
 
     internal static bool IsIgnorableHref(string href) =>
@@ -174,6 +176,17 @@ public sealed class ForumLinkExtractor(IOptions<ForumAntiSpamOptions> optionsAcc
         {
             hosts.Add(host);
         }
+    }
+
+    internal static string UnresolvedHostKey(string href)
+    {
+        var key = NormalizeToken(href).ToLowerInvariant();
+        if (key.Length > UnresolvedHostKeyMaxLength)
+        {
+            key = key[..UnresolvedHostKeyMaxLength];
+        }
+
+        return UnresolvedHost + key;
     }
 
     internal static string? HostFromToken(string? token) => TryParseHost(token);
@@ -378,8 +391,9 @@ public sealed class ForumLinkExtractor(IOptions<ForumAntiSpamOptions> optionsAcc
             return new Regex("(?!)", RegexOptions.Compiled, RegexDefaults.MatchTimeout);
         }
 
-        // Atomic, length-bounded labels so a-a-a… bodies cannot backtrack quadratically.
-        var pattern = $@"\b(?>[a-z0-9](?>[a-z0-9-]{{0,61}}[a-z0-9])?\.)+(?:{string.Join('|', escaped)})\b";
+        // Lookbehind plus atomic repetition: dotted a.a.a… bodies stay linear.
+        var pattern =
+            $@"(?<![a-z0-9.-])(?>(?>[a-z0-9](?>[a-z0-9-]{{0,61}}[a-z0-9])?\.)+)(?:{string.Join('|', escaped)})\b";
         return new Regex(
             pattern,
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled,

@@ -125,7 +125,17 @@ Uniqueness is **member id + operation kind + operation id**. The stored receipt 
 | Concurrent duplicates | Serialized on the unique index; the loser replays the winner |
 | Expired or unknown key | Treated as a new write. Receipts expire after 7 days and are cleaned up on subsequent use |
 
-Failed writes (validation, 403, 404, 429) do not persist a receipt.
+Failed writes (validation, 403, 404, 409, 429) do not persist a receipt.
+
+Exact-duplicate forum creates (`POST /api/v1/forum/categories/{id}/topics` and
+`POST /api/v1/forum/topics/{id}/posts`) return Problem Details `409` with
+`You've already posted this.` Same-body retries without an `Idempotency-Key`
+now conflict instead of inserting a second row.
+
+`PATCH /api/v1/forum/topics/{id}/posts/{postId}` of a held post without
+`updatedAt` returns Problem Details `409` (same concurrency detail as a stale
+stamp). Clients that previously omitted `updatedAt` on held edits now receive a
+conflict.
 
 ## OpenAPI
 
