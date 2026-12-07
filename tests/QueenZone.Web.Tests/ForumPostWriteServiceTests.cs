@@ -179,6 +179,23 @@ public sealed class ForumPostWriteServiceTests : IClassFixture<QueenZoneWebAppli
     }
 
     [Fact]
+    public async Task CreateReply_holds_link_from_new_member()
+    {
+        using var scope = factory.Services.CreateScope();
+        var memberId = await CreateMemberAsync(scope, DateTime.UtcNow.AddDays(-1));
+        var service = scope.ServiceProvider.GetRequiredService<ForumPostWriteService>();
+
+        var outcome = await service.CreateReplyAsync(
+            memberId, "Service Tester", 1002, "See https://kinpict.com/held", attachments: null);
+
+        Assert.True(outcome.Succeeded);
+        Assert.True(outcome.Held);
+        var held = await scope.ServiceProvider.GetRequiredService<IForumHoldRepository>().GetHeldAsync(outcome.PostId);
+        Assert.NotNull(held);
+        Assert.Contains("kinpict.com", held!.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task CreateTopic_trustedSystemAuthor_does_not_autosuspend_new_account_link_post()
     {
         using var scope = factory.Services.CreateScope();

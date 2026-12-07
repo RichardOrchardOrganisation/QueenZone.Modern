@@ -401,6 +401,18 @@ public abstract class MemberAccountRepositoryContractTests
         Assert.Equal(0, (await Repository.PurgeDeletedAccountsAsync(cutoff, Now.AddHours(1))).PurgedCount);
     }
 
+    [Fact]
+    public async Task ListByIdsAsync_ReturnsMatchingAccountsAndIgnoresUnknown()
+    {
+        var member = await SeedAsync("Listed fan");
+        var other = await SeedAsync("Other listed");
+        var found = await Repository.ListByIdsAsync([member.Id, other.Id, Guid.NewGuid()]);
+        Assert.Equal(2, found.Count);
+        Assert.Equal("Listed fan", found[member.Id].DisplayName);
+        Assert.Equal("Other listed", found[other.Id].DisplayName);
+        Assert.Empty(await Repository.ListByIdsAsync([]));
+    }
+
     private Task<MemberAccount> SeedAsync(
         string displayName = "Fan",
         string? passwordHash = null,

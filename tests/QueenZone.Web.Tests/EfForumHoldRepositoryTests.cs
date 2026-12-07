@@ -141,6 +141,27 @@ public sealed class EfForumHoldRepositoryTests : IAsyncDisposable
         Assert.Empty(dbContext.ChangeTracker.Entries());
     }
 
+    [Fact]
+    public async Task Approve_with_stale_updated_at_leaves_the_post_held()
+    {
+        var created = await CreateThreadAsync();
+        var held = await holds.GetHeldAsync(created.StarterPostId);
+        Assert.NotNull(held);
+        var stale = await holds.ApproveAsync(
+            created.StarterPostId,
+            CreatedAt.AddHours(1),
+            new ForumHoldDecisionContext(ExpectedUpdatedAt: CreatedAt.AddMinutes(1)));
+        Assert.Equal(ForumHoldDecisionStatus.ConcurrencyConflict, stale.Status);
+        Assert.NotNull((await holds.GetHeldAsync(created.StarterPostId))?.HeldAt);
+
+        var approved = await holds.ApproveAsync(
+            created.StarterPostId,
+            CreatedAt.AddHours(1),
+            new ForumHoldDecisionContext(ExpectedUpdatedAt: held!.UpdatedAt));
+        Assert.Equal(ForumHoldDecisionStatus.Success, approved.Status);
+        Assert.Null(await holds.GetHeldAsync(created.StarterPostId));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -363,6 +384,35 @@ public sealed class EfForumHoldRepositoryTests : IAsyncDisposable
         Assert.Equal(starter, thread.IsHidden);
         Assert.Equal(postId, (await holds.GetHeldAsync(postId))!.PostId);
         Assert.Equal(starter ? 0 : 1, await dbContext.ModernForumCategories.Select(category => category.LegacyPostCount).SingleAsync());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Approve_RollsBackLogAndTrustWhenStatsWriteFails(bool starter)
+    {
+        var created = await CreateThreadAsync(held: starter);
+        var postId = starter ? created.StarterPostId : await CreateReplyAsync(created.TopicId, CreatedAt.AddHours(1));
+        var member = await dbContext.MemberAccounts.SingleAsync();
+        var logs = new EfForumModerationLogRepository(dbContext);
+        var members = new EfMemberAccountRepository(dbContext);
+        var failing = new EfForumHoldRepository(
+            dbContext, new ThrowingForumHoldStatsWriter(), logs, members);
+        var now = CreatedAt.AddDays(1);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => failing.ApproveAsync(
+                postId,
+                now,
+                new ForumHoldDecisionContext(
+                    new NewForumModerationLog(
+                        postId, created.TopicId, nameof(ForumModerationActions.ApproveAndTrust),
+                        string.Empty, "admin@test.local", now, member.Id),
+                    member.Id)));
+        dbContext.ChangeTracker.Clear();
+        Assert.Empty(await logs.ListForPostAsync(postId));
+        Assert.Null((await dbContext.MemberAccounts.SingleAsync()).ForumTrustedAt);
+        Assert.NotNull((await dbContext.ModernForumPosts.SingleAsync(item => item.LegacyPostId == postId)).HeldAt);
     }
 
     private sealed class ThrowingForumHoldStatsWriter : IForumHoldStatsWriter

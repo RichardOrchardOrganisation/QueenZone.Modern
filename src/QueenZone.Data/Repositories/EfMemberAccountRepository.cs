@@ -24,6 +24,22 @@ public sealed class EfMemberAccountRepository : IMemberAccountRepository
             .AsNoTracking()
             .SingleOrDefaultAsync(account => account.Id == id, cancellationToken);
 
+    public async Task<IReadOnlyDictionary<Guid, MemberAccount>> ListByIdsAsync(
+        IReadOnlyCollection<Guid> memberIds,
+        CancellationToken cancellationToken = default)
+    {
+        var ids = memberIds.Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return new Dictionary<Guid, MemberAccount>();
+        }
+
+        return await dbContext.MemberAccounts
+            .AsNoTracking()
+            .Where(account => ids.Contains(account.Id))
+            .ToDictionaryAsync(account => account.Id, cancellationToken);
+    }
+
     public async Task<IReadOnlyDictionary<Guid, string>> ListDisplayNamesAsync(
         IReadOnlyCollection<Guid> memberIds,
         CancellationToken cancellationToken = default)

@@ -1,13 +1,18 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.Mvc.ViewFeatures;
+using Microsoft.Extensions.Options;
 using QueenZone.Data;
 using QueenZone.Web;
 
 namespace QueenZone.Web.Pages.Forum;
 
-public abstract class ForumCategoryPageModel(IForumRepository forumRepository) : PageModel
+public abstract class ForumCategoryPageModel(
+    IForumRepository forumRepository,
+    IOptions<CookieTempDataProviderOptions> tempDataCookieOptions) : PageModel
 {
+    private readonly CookieTempDataProviderOptions cookieOptions = tempDataCookieOptions.Value;
     public ForumCategorySummary? Category { get; private set; }
 
     public IReadOnlyList<ForumThreadSummary> Topics { get; private set; } = [];
@@ -21,6 +26,8 @@ public abstract class ForumCategoryPageModel(IForumRepository forumRepository) :
     public IReadOnlyList<BreadcrumbItem> Breadcrumbs { get; private set; } = [];
 
     public bool CanCreateThread { get; private set; }
+
+    public string? HoldStatusMessage { get; private set; }
 
     protected async Task<IActionResult> LoadCategoryPageAsync(
         int id,
@@ -89,6 +96,10 @@ public abstract class ForumCategoryPageModel(IForumRepository forumRepository) :
             ViewData["NextPath"] = ForumRoutes.GetCategoryCanonicalPath(categoryView, page + 1);
         }
 
+        var cookieName = cookieOptions.Cookie.Name ?? CookieTempDataProvider.CookieName;
+        HoldStatusMessage = Request.Cookies.ContainsKey(cookieName)
+            ? TempData[ForumPostWriteService.HeldMessageKey] as string
+            : null;
         return Page();
     }
 

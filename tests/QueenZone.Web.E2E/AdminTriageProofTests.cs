@@ -20,6 +20,44 @@ public class AdminTriageProofTests : AdminFeatureProofTest
         AssertAllAdminHandlerAccessAsync("web.admin.forumModeration.action", "/admin/forum/moderation/1");
 
     [Test]
+    public async Task ForumModeration_FixtureApproveAndReject()
+    {
+        var approve = await CreateAccountAsync();
+        var approvePage = await MemberPageAsync(approve.Id, approve.Name);
+        await PostHeldThreadAsync(approvePage, approve.Name);
+        await Expect(approvePage.Locator("[data-testid='forum-hold-banner']"))
+            .ToContainTextAsync("awaiting a quick moderator check");
+
+        await AssertAdminFeatureAsync("web.admin.forumModeration.index", "/admin/forum/moderation");
+        var approveRow = Page.GetByRole(AriaRole.Row).Filter(new() { HasText = approve.Name });
+        await Expect(approveRow).ToHaveCountAsync(1);
+        await approveRow.GetByRole(AriaRole.Button, new() { Name = "Approve", Exact = true }).ClickAsync();
+        await Expect(Page.GetByRole(AriaRole.Status)).ToContainTextAsync("Post approved.");
+        await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = approve.Name })).ToHaveCountAsync(0);
+
+        var reject = await CreateAccountAsync();
+        var rejectPage = await MemberPageAsync(reject.Id, reject.Name);
+        await PostHeldThreadAsync(rejectPage, reject.Name);
+        await Page.GotoAsync("/admin/forum/moderation");
+        var rejectRow = Page.GetByRole(AriaRole.Row).Filter(new() { HasText = reject.Name });
+        await Expect(rejectRow).ToHaveCountAsync(1);
+        await rejectRow.GetByRole(AriaRole.Button, new() { Name = "Reject", Exact = true }).ClickAsync();
+        await Expect(Page.GetByRole(AriaRole.Status)).ToContainTextAsync("Post rejected. It stays hidden.");
+        await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = reject.Name })).ToHaveCountAsync(0);
+        await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = approve.Name })).ToHaveCountAsync(0);
+    }
+
+    private async Task PostHeldThreadAsync(IPage member, string marker)
+    {
+        await member.GotoAsync("/forum/c/the-music/new-thread");
+        await member.GetByLabel("Subject").FillAsync(marker);
+        await member.Locator("[data-testid='rich-text-editor']").ClickAsync();
+        await member.Keyboard.InsertTextAsync(marker + " kinpict.com");
+        await member.GetByRole(AriaRole.Button, new() { Name = "Create thread" }).ClickAsync();
+        await Expect(member).ToHaveURLAsync(new Regex("/forum/1/the-music/?$"));
+    }
+
+    [Test]
     public async Task ForumReports_FixtureStatusChange()
     {
         var marker = FixturePrefix + Guid.NewGuid().ToString("N");

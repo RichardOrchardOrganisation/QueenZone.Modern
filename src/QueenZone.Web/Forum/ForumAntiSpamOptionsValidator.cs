@@ -20,6 +20,26 @@ public sealed class ForumAntiSpamOptionsValidator : IValidateOptions<ForumAntiSp
             failures.Add("Forum:AntiSpam:NewMember:HoldMode must be Off, Links or All.");
         }
 
+        if (options.NewMember.MaxLinksPerPost is < 0 or > 100)
+        {
+            failures.Add("Forum:AntiSpam:NewMember:MaxLinksPerPost must be between 0 and 100.");
+        }
+
+        if (options.Established.MaxLinksPerPost is < 1 or > 100)
+        {
+            failures.Add("Forum:AntiSpam:Established:MaxLinksPerPost must be between 1 and 100.");
+        }
+
+        if (options.NewMember.MaxLinksPerPost > options.Established.MaxLinksPerPost)
+        {
+            failures.Add("Forum:AntiSpam:NewMember:MaxLinksPerPost must be less than or equal to Established:MaxLinksPerPost.");
+        }
+
+        OptionsValidation.RequireNonBlankEntries(
+            failures, "Forum:AntiSpam:LinkHostAllowlist", options.LinkHostAllowlist, requireAtLeastOne: true);
+        OptionsValidation.RequireNonBlankEntries(
+            failures, "Forum:AntiSpam:LinkTlds", options.LinkTlds, requireAtLeastOne: true);
+
         if (options.NewMember.MaxPostsPerMinute > options.Established.MaxPostsPerMinute
             || options.NewMember.MaxPostsPer10Minutes > options.Established.MaxPostsPer10Minutes
             || options.NewMember.MaxPostsPerHour > options.Established.MaxPostsPerHour)

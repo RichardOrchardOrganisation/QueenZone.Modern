@@ -41,15 +41,7 @@ public sealed class IndexModel(
             .OfType<Guid>()
             .Distinct()
             .ToList();
-        var authors = new Dictionary<Guid, MemberAccount>();
-        foreach (var authorId in authorIds)
-        {
-            var author = await members.FindByIdAsync(authorId, cancellationToken);
-            if (author is not null)
-            {
-                authors[authorId] = author;
-            }
-        }
+        var authors = await members.ListByIdsAsync(authorIds, cancellationToken);
 
         Items = held.Select(item => ToRow(item, authors)).ToList();
         StatusMessage = TempData["ForumModerationMessage"] as string;

@@ -29,11 +29,16 @@
         "the music"
       ],
       "sources": [
-        "src/QueenZone.Web/Pages/Forum/Category.cshtml"
+        "src/QueenZone.Web/Pages/Forum/Category.cshtml",
+        "src/QueenZone.Web/Pages/Forum/_ForumStatusNotice.cshtml"
       ],
-      "specs": [],
-      "selectors": [],
-      "selectorsReason": "No stable identifier mapped. Use role/text locators for headings, links and inputs; add a selector if an interaction needs a stable hook.",
+      "specs": [
+        "tests/QueenZone.Web.E2E/SmokeTests.cs",
+        "tests/QueenZone.Web.E2E/AdminTriageProofTests.cs"
+      ],
+      "selectors": [
+        "[data-testid=\"forum-hold-banner\"]"
+      ],
       "signIn": "none",
       "recipe": ".cursor/skills/verify-queenzone/features/forum.md",
       "id": "web.forum.category",
@@ -45,11 +50,15 @@
     {
       "aliases": [],
       "sources": [
-        "src/QueenZone.Web/Pages/Forum/CategoryPage.cshtml"
+        "src/QueenZone.Web/Pages/Forum/CategoryPage.cshtml",
+        "src/QueenZone.Web/Pages/Forum/_ForumStatusNotice.cshtml"
       ],
-      "specs": [],
-      "selectors": [],
-      "selectorsReason": "No stable identifier mapped. Use role/text locators for headings, links and inputs; add a selector if an interaction needs a stable hook.",
+      "specs": [
+        "tests/QueenZone.Web.E2E/SmokeTests.cs"
+      ],
+      "selectors": [
+        "[data-testid=\"forum-hold-banner\"]"
+      ],
       "signIn": "none",
       "recipe": "",
       "id": "web.forum.categoryPage",
@@ -64,6 +73,7 @@
       ],
       "sources": [
         "src/QueenZone.Web/Pages/Forum/Topic.cshtml",
+        "src/QueenZone.Web/Pages/Forum/_ForumStatusNotice.cshtml",
         "src/QueenZone.Web/Pages/Forum/_ForumVideoBody.cshtml",
         "src/QueenZone.Web/Pages/Forum/_ForumPostList.cshtml",
         "src/QueenZone.Web/Pages/Forum/_ForumVideoCard.cshtml",
@@ -76,7 +86,8 @@
         "tests/QueenZone.Web.E2E/ForumYoutubeVideoTests.cs"
       ],
       "selectors": [
-        "[data-testid=\"forum-video-card\"]"
+        "[data-testid=\"forum-video-card\"]",
+        "[data-testid=\"forum-hold-banner\"]"
       ],
       "signIn": "none",
       "recipe": ".cursor/skills/verify-queenzone/features/forum.md",
@@ -90,6 +101,7 @@
       "aliases": [],
       "sources": [
         "src/QueenZone.Web/Pages/Forum/TopicPage.cshtml",
+        "src/QueenZone.Web/Pages/Forum/_ForumStatusNotice.cshtml",
         "src/QueenZone.Web/Pages/Forum/_ForumVideoBody.cshtml",
         "src/QueenZone.Web/Pages/Forum/_ForumPostList.cshtml",
         "src/QueenZone.Web/Pages/Forum/_ForumVideoCard.cshtml",
@@ -100,7 +112,8 @@
         "tests/QueenZone.Web.E2E/ForumYoutubeVideoTests.cs"
       ],
       "selectors": [
-        "[data-testid=\"forum-video-card\"]"
+        "[data-testid=\"forum-video-card\"]",
+        "[data-testid=\"forum-hold-banner\"]"
       ],
       "signIn": "none",
       "recipe": ".cursor/skills/verify-queenzone/features/forum.md",

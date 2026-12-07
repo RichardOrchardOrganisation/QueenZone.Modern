@@ -54,6 +54,7 @@ public sealed partial class AdminForumModerationRoutesTests : IClassFixture<Quee
         Assert.Contains("Thread starter", queue);
         Assert.Contains($"/admin/forum/moderation/{created.StarterPostId}/approve", queue);
         Assert.Contains("Approve and trust", queue);
+        Assert.Contains("name=\"ExpectedUpdatedAt\"", queue);
 
         using var approved = await admin.PostAsync(
             $"/admin/forum/moderation/{created.StarterPostId}/approve",
@@ -157,7 +158,9 @@ public sealed partial class AdminForumModerationRoutesTests : IClassFixture<Quee
         Assert.Contains(logs, log => log.Result == nameof(ForumHoldDecisionStatus.Success)
             && log.Action == nameof(ForumModerationAction.Approve));
         Assert.Contains(logs, log => log.Result == nameof(ForumHoldDecisionStatus.NotHeld)
-            && log.Action == nameof(ForumModerationAction.Reject));
+            && log.Action == nameof(ForumModerationAction.Reject)
+            && log.TopicId == 0
+            && log.AuthorMemberId is null);
     }
 
     [Fact]
@@ -184,6 +187,27 @@ public sealed partial class AdminForumModerationRoutesTests : IClassFixture<Quee
         Assert.Null((await Members().FindByIdAsync(author.Id))!.ForumTrustedAt);
         Assert.Equal(nameof(ForumHoldDecisionStatus.AuthorSuspended),
             Assert.Single(await Logs().ListForPostAsync(created.StarterPostId)).Result);
+    }
+
+    [Fact]
+    public async Task RejectAndSuspend_WhenAuthorAlreadySuspended_RejectsWithoutChangingSuspension()
+    {
+        var author = await CreateMemberAsync("Already suspended author");
+        await Members().SuspendAsync(author.Id, "prior", AdminEmail, DateTime.UtcNow);
+        var created = await CreateHeldThreadAsync(author, "Already suspended body");
+        using var admin = factory.CreateAdminClient(AdminEmail);
+        var queue = await admin.GetStringAsync("/admin/forum/moderation");
+        using var rejected = await admin.PostAsync(
+            $"/admin/forum/moderation/{created.StarterPostId}/rejectAndSuspend",
+            Form(queue));
+        Assert.Equal(HttpStatusCode.Redirect, rejected.StatusCode);
+
+        var after = System.Net.WebUtility.HtmlDecode(await admin.GetStringAsync("/admin/forum/moderation"));
+        Assert.Contains("Post rejected and the member is suspended.", after);
+        var account = await Members().FindByIdAsync(author.Id);
+        Assert.True(account!.IsSuspended);
+        Assert.Equal("prior", account.SuspendedReason);
+        Assert.DoesNotContain("Already suspended body", after);
     }
 
     [Fact]
@@ -266,6 +290,31 @@ public sealed partial class AdminForumModerationRoutesTests : IClassFixture<Quee
     }
 
     [Fact]
+    public async Task Approve_with_stale_updated_at_keeps_the_post_in_the_queue()
+    {
+        var author = await CreateMemberAsync("Stale approve author");
+        var created = await CreateHeldThreadAsync(author, "Stale approve body");
+        using var admin = factory.CreateAdminClient(AdminEmail);
+        var queue = System.Net.WebUtility.HtmlDecode(await admin.GetStringAsync("/admin/forum/moderation"));
+        var expectedUpdatedAt = ExtractExpectedUpdatedAt(queue);
+        var post = await Writes().GetPostAsync(created.StarterPostId);
+        Assert.NotNull(post);
+        var edited = await Writes().UpdatePostAsync(
+            created.StarterPostId, author.Id, "Edited while queued", false, -1, post!.UpdatedAt);
+        Assert.Equal(ForumPostUpdateStatus.Success, edited.Status);
+
+        using var stale = await admin.PostAsync(
+            $"/admin/forum/moderation/{created.StarterPostId}/approve",
+            Form(queue, expectedUpdatedAt));
+        Assert.Equal(HttpStatusCode.Redirect, stale.StatusCode);
+        var after = System.Net.WebUtility.HtmlDecode(await admin.GetStringAsync("/admin/forum/moderation"));
+        Assert.Contains(ForumModerationService.StaleQueueMessage, after);
+        Assert.Contains("Edited while queued", after);
+        Assert.Equal(created.StarterPostId, (await factory.Services.GetRequiredService<IForumHoldRepository>()
+            .GetHeldAsync(created.StarterPostId))!.PostId);
+    }
+
+    [Fact]
     public async Task MissingPost_ReturnsNotFound()
     {
         using var admin = factory.CreateAdminClient(AdminEmail);
@@ -302,11 +351,26 @@ public sealed partial class AdminForumModerationRoutesTests : IClassFixture<Quee
     private IForumModerationLogRepository Logs() =>
         factory.Services.GetRequiredService<IForumModerationLogRepository>();
 
-    private static FormUrlEncodedContent Form(string html) =>
-        new(new Dictionary<string, string>
+    private static FormUrlEncodedContent Form(string html, string? expectedUpdatedAt = null)
+    {
+        var fields = new Dictionary<string, string>
         {
             ["__RequestVerificationToken"] = ExtractAntiforgeryToken(html),
-        });
+        };
+        if (expectedUpdatedAt is not null)
+        {
+            fields["ExpectedUpdatedAt"] = expectedUpdatedAt;
+        }
+
+        return new FormUrlEncodedContent(fields);
+    }
+
+    private static string ExtractExpectedUpdatedAt(string html)
+    {
+        var match = ExpectedUpdatedAtRegex().Match(html);
+        Assert.True(match.Success, "ExpectedUpdatedAt was not found.");
+        return match.Groups["value"].Value;
+    }
 
     private static string ExtractAntiforgeryToken(string html)
     {
@@ -317,4 +381,7 @@ public sealed partial class AdminForumModerationRoutesTests : IClassFixture<Quee
 
     [GeneratedRegex("""name="__RequestVerificationToken"[^>]*value="(?<token>[^"]+)""", RegexOptions.IgnoreCase)]
     private static partial Regex AntiforgeryTokenRegex();
+
+    [GeneratedRegex("""name="ExpectedUpdatedAt"[^>]*value="(?<value>[^"]+)""", RegexOptions.IgnoreCase)]
+    private static partial Regex ExpectedUpdatedAtRegex();
 }

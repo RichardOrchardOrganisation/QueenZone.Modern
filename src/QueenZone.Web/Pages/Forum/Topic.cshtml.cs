@@ -101,6 +101,12 @@ public sealed class TopicModel : ForumTopicPageModel
                 var redirectPath = Header is null
                     ? ForumRoutes.GetTopicCanonicalPath(topicId, slug, lastPage)
                     : ForumRoutes.GetTopicCanonicalPath(Header, lastPage);
+                if (outcome.Held)
+                {
+                    TempData[ForumPostWriteService.HeldMessageKey] = ForumPostWriteService.HeldForReviewMessage;
+                    return Redirect(redirectPath);
+                }
+
                 return Redirect(redirectPath + $"#post-{outcome.PostId}");
             case ForumWriteStatus.TopicNotFound:
                 return NotFound();

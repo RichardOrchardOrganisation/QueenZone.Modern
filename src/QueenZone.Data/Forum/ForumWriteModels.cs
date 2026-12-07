@@ -55,6 +55,7 @@ public enum ForumPostUpdateStatus
     EditingDisabled,
     ConcurrencyConflict,
     ValidationFailed,
+    LinksNotAllowed,
 }
 
 public sealed record ForumPostUpdateResult(

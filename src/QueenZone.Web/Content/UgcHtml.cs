@@ -186,7 +186,7 @@ public sealed partial class UgcHtml(IOptions<BlobUploadOptions> blobUploadOption
         return false;
     }
 
-    private static bool IsInternalHref(string href)
+    internal static bool IsInternalHref(string href)
     {
         var normalized = string.Concat(href.Where(character => character > '\u001f' && character != '\u007f')).Trim();
         return normalized.StartsWith('/')

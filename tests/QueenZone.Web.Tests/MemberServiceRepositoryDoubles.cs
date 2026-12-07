@@ -12,6 +12,11 @@ internal sealed class FailingUpdateAvatarRepository(IMemberAccountRepository inn
     public Task<MemberAccount?> FindByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
         inner.FindByIdAsync(id, cancellationToken);
 
+    public Task<IReadOnlyDictionary<Guid, MemberAccount>> ListByIdsAsync(
+        IReadOnlyCollection<Guid> memberIds,
+        CancellationToken cancellationToken = default) =>
+        inner.ListByIdsAsync(memberIds, cancellationToken);
+
     public Task<IReadOnlyDictionary<Guid, string>> ListDisplayNamesAsync(
         IReadOnlyCollection<Guid> memberIds,
         CancellationToken cancellationToken = default) =>

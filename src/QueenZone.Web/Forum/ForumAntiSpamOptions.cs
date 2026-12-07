@@ -9,6 +9,26 @@ public sealed class ForumAntiSpamOptions
     public ForumNewMemberLimits NewMember { get; set; } = new();
 
     public ForumEstablishedLimits Established { get; set; } = new();
+
+    public string[] LinkHostAllowlist { get; set; } =
+    [
+        "queenzone.org",
+        "youtube.com",
+        "youtu.be",
+        "wikipedia.org",
+        "spotify.com",
+        "music.apple.com",
+        "imdb.com",
+        "bbc.co.uk",
+        "discogs.com",
+        "setlist.fm",
+        "queenonline.com",
+    ];
+
+    public string[] LinkTlds { get; set; } =
+    [
+        "com", "net", "org", "io", "ai", "xyz", "shop", "online", "site", "app", "info", "biz", "click", "ru",
+    ];
 }
 
 public class ForumMemberLimits
@@ -33,7 +53,10 @@ public sealed class ForumNewMemberLimits : ForumMemberLimits
     /// <summary>Counts only posts by new members from that IP.</summary>
     public int MaxPostsPerIp10Minutes { get; set; } = 10;
 
-    /// <summary>Links = default pending Richard's decision between Links and All; consumed by the link-hold PR.</summary>
+    /// <summary>Non-allowlisted hosts in a post before it is held. 0 means any link.</summary>
+    public int MaxLinksPerPost { get; set; }
+
+    /// <summary>Links = default pending Richard's decision between Links and All.</summary>
     public ForumHoldMode HoldMode { get; set; } = ForumHoldMode.Links;
 }
 
@@ -48,4 +71,7 @@ public sealed class ForumEstablishedLimits : ForumMemberLimits
 
     /// <summary>Counts every member's posts from that IP, applied to all posts.</summary>
     public int MaxPostsPerIp10Minutes { get; set; } = 30;
+
+    /// <summary>Non-allowlisted hosts in a post before anyone is held.</summary>
+    public int MaxLinksPerPost { get; set; } = 10;
 }

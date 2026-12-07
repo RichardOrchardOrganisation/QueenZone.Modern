@@ -1,0 +1,9 @@
+@model (string? HoldMessage, string? ReportMessage)
+@if (Model.HoldMessage is string holdMessage)
+{
+  <output class="qz-status-block qz-account-notice qz-account-notice--success" data-testid="forum-hold-banner">@holdMessage</output>
+}
+@if (Model.ReportMessage is string reportMessage)
+{
+  <output class="qz-status-block qz-account-notice qz-account-notice--success">@reportMessage</output>
+}
