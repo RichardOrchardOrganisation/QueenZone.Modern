@@ -447,8 +447,12 @@ ios_driver_process_is_leftover() {
     *xcodebuild*|*maestro*|*Maestro*|*xcuitest*|*XCTest*|*maestro-ios*)
       return 0
       ;;
+    *)
+      # Predicate is false for non-driver processes. Do not fail cleanup for
+      # unrelated processes on a shared Mac.
+      return 1
+      ;;
   esac
-  return 1
 }
 
 kill_leftover_ios_driver_processes() {
