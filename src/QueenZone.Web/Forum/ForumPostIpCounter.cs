@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Sockets;
 
 namespace QueenZone.Web;
 
@@ -19,7 +18,7 @@ public sealed class ForumPostIpCounter(TimeProvider timeProvider)
             return true;
         }
 
-        var key = Normalize(ip);
+        var key = ForumClientIp.Normalize(ip);
         lock (sync)
         {
             var now = timeProvider.GetUtcNow();
@@ -68,22 +67,5 @@ public sealed class ForumPostIpCounter(TimeProvider timeProvider)
         {
             hits.Dequeue();
         }
-    }
-
-    private static IPAddress Normalize(IPAddress ip)
-    {
-        if (ip.IsIPv4MappedToIPv6)
-        {
-            return ip.MapToIPv4();
-        }
-
-        if (ip.AddressFamily != AddressFamily.InterNetworkV6)
-        {
-            return ip;
-        }
-
-        var bytes = ip.GetAddressBytes();
-        Array.Clear(bytes, 8, 8);
-        return new IPAddress(bytes);
     }
 }

@@ -10,6 +10,8 @@ public sealed class StartupOptionsRegistrationTests
     [Theory]
     [InlineData("Forum:AntiSpam:NewMember:MaxPostsPerMinute", "0", typeof(ForumAntiSpamOptions))]
     [InlineData("Forum:AntiSpam:Established:MaxPostsPerIp10Minutes", "10001", typeof(ForumAntiSpamOptions))]
+    [InlineData("Forum:AntiSpam:Signup:MaxAccountsPerIpPerHour", "0", typeof(ForumAntiSpamOptions))]
+    [InlineData("Forum:AntiSpam:Signup:MaxAccountsPerIpPerDay", "10001", typeof(ForumAntiSpamOptions))]
     [InlineData("NewsSuggestions:MaxSubmissionsPerMemberPerDay", "0", typeof(NewsSuggestionOptions))]
     [InlineData("FanPerformanceSubmissions:StaleAfterDays", "0", typeof(FanPerformanceSubmissionOptions))]
     [InlineData("HelpRequests:MaxAnonymousPerIpPerHour", "0", typeof(HelpRequestOptions))]

@@ -119,6 +119,43 @@ public sealed class ForumAntiSpamOptionsTests
         Assert.Equal(30, options.Established.MaxPostsPer10Minutes);
         Assert.Equal(120, options.Established.MaxPostsPerHour);
         Assert.Equal(30, options.Established.MaxPostsPerIp10Minutes);
+        Assert.Equal(3, options.Signup.MaxAccountsPerIpPerHour);
+        Assert.Equal(8, options.Signup.MaxAccountsPerIpPerDay);
+        Assert.True(new ForumAntiSpamOptionsValidator().Validate(null, options).Succeeded);
+    }
+
+    [Theory]
+    [InlineData("MaxAccountsPerIpPerHour", 0)]
+    [InlineData("MaxAccountsPerIpPerHour", 10001)]
+    [InlineData("MaxAccountsPerIpPerDay", 0)]
+    [InlineData("MaxAccountsPerIpPerDay", 10001)]
+    public void Invalid_signup_values_are_rejected_with_config_path(string property, int value)
+    {
+        var key = $"{ForumAntiSpamOptions.SectionName}:Signup:{property}";
+        var config = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { [key] = value.ToString(System.Globalization.CultureInfo.InvariantCulture) }).Build();
+        var options = config.GetSection(ForumAntiSpamOptions.SectionName).Get<ForumAntiSpamOptions>()!;
+        var result = new ForumAntiSpamOptionsValidator().Validate(null, options);
+        Assert.True(result.Failed);
+        Assert.Contains(key, string.Join(" ", result.Failures));
+    }
+
+    [Fact]
+    public void Signup_hour_cap_may_not_exceed_day_cap()
+    {
+        var options = new ForumAntiSpamOptions();
+        options.Signup.MaxAccountsPerIpPerHour = options.Signup.MaxAccountsPerIpPerDay + 1;
+        var result = new ForumAntiSpamOptionsValidator().Validate(null, options);
+        Assert.True(result.Failed);
+        Assert.Contains("Forum:AntiSpam:Signup:MaxAccountsPerIpPerHour", string.Join(" ", result.Failures), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Matching_signup_hour_and_day_caps_are_valid()
+    {
+        var options = new ForumAntiSpamOptions();
+        options.Signup.MaxAccountsPerIpPerHour = 8;
+        options.Signup.MaxAccountsPerIpPerDay = 8;
         Assert.True(new ForumAntiSpamOptionsValidator().Validate(null, options).Succeeded);
     }
 

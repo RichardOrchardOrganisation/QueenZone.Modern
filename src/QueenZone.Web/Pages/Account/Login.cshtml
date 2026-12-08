@@ -21,6 +21,10 @@
     {
       <p class="qz-account-notice qz-account-notice--error">@ExternalLoginMessages.ExpiredLink</p>
     }
+    @if (Model.ShowSignupThrottledMessage)
+    {
+      <p class="qz-account-notice qz-account-notice--error">Too many QueenZone accounts were created from this network just now. Try again later or <a href="/contact">contact us</a>.</p>
+    }
     <div class="qz-account-providers">
       @if (Model.GoogleEnabled)
       {

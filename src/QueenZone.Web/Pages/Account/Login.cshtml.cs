@@ -18,6 +18,8 @@ public sealed class LoginModel(
 
     public bool ShowExpiredExternalLink { get; private set; }
 
+    public bool ShowSignupThrottledMessage { get; private set; }
+
     [BindProperty]
     public PasswordSignInInput Input { get; set; } = new();
 
@@ -28,7 +30,8 @@ public sealed class LoginModel(
         string? signedOut = null,
         string? suspended = null,
         string? externalEmail = null,
-        string? externalLink = null)
+        string? externalLink = null,
+        string? signupThrottled = null)
     {
         ViewData["Title"] = "Sign in | QueenZone";
         ReturnUrl = ResolveReturnUrl(returnUrl);
@@ -37,6 +40,7 @@ public sealed class LoginModel(
         ShowSuspendedMessage = string.Equals(suspended, "1", StringComparison.OrdinalIgnoreCase);
         ShowUnverifiedExternalEmail = string.Equals(externalEmail, "unverified", StringComparison.OrdinalIgnoreCase);
         ShowExpiredExternalLink = string.Equals(externalLink, "expired", StringComparison.OrdinalIgnoreCase);
+        ShowSignupThrottledMessage = string.Equals(signupThrottled, "1", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>

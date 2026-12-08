@@ -57,6 +57,21 @@ public sealed class ForumAntiSpamOptionsValidator : IValidateOptions<ForumAntiSp
             failures.Add("Forum:AntiSpam:NewMember:MaxPostsPerIp10Minutes must be less than or equal to Established:MaxPostsPerIp10Minutes.");
         }
 
+        OptionsValidation.RequirePositiveAtMost(
+            failures,
+            "Forum:AntiSpam:Signup:MaxAccountsPerIpPerHour",
+            options.Signup.MaxAccountsPerIpPerHour,
+            10_000);
+        OptionsValidation.RequirePositiveAtMost(
+            failures,
+            "Forum:AntiSpam:Signup:MaxAccountsPerIpPerDay",
+            options.Signup.MaxAccountsPerIpPerDay,
+            10_000);
+        if (options.Signup.MaxAccountsPerIpPerHour > options.Signup.MaxAccountsPerIpPerDay)
+        {
+            failures.Add("Forum:AntiSpam:Signup:MaxAccountsPerIpPerHour must be less than or equal to Signup:MaxAccountsPerIpPerDay.");
+        }
+
         return OptionsValidation.Result(failures);
     }
 

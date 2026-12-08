@@ -1,4 +1,6 @@
+using System.Net;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using QueenZone.Data;
 using QueenZone.Data.Entities;
@@ -23,7 +25,10 @@ public sealed class MemberAuthenticationService(
     IMemberAccountRepository memberAccountRepository,
     LegacyAccountLinkService legacyLinks,
     TimeProvider timeProvider,
-    IOptions<PasswordSignInLockoutOptions> passwordLockout)
+    IOptions<PasswordSignInLockoutOptions> passwordLockout,
+    ForumSignupIpCounter? signupIpCounter = null,
+    IOptions<ForumAntiSpamOptions>? antiSpam = null,
+    ILogger<MemberAuthenticationService>? logger = null)
 {
     private readonly TimeProvider clock = timeProvider;
     private readonly PasswordSignInLockoutOptions lockout = passwordLockout.Value;
@@ -137,12 +142,24 @@ public sealed class MemberAuthenticationService(
         AcceptedRehashNeeded,
     }
 
+    public Task<ExternalLoginResolution> FindOrCreateFromExternalLoginAsync(
+        string provider,
+        string providerKey,
+        string? email,
+        string? displayName,
+        bool emailVerified,
+        CancellationToken cancellationToken = default) =>
+        FindOrCreateFromExternalLoginAsync(
+            provider, providerKey, email, displayName, emailVerified, null, ForumWriteRoute.Web, cancellationToken);
+
     public async Task<ExternalLoginResolution> FindOrCreateFromExternalLoginAsync(
         string provider,
         string providerKey,
         string? email,
         string? displayName,
         bool emailVerified,
+        IPAddress? clientIp,
+        ForumWriteRoute route,
         CancellationToken cancellationToken = default)
     {
         provider = MemberAuthenticationSchemes.NormalizeExternalProvider(provider) ?? provider;
@@ -173,6 +190,15 @@ public sealed class MemberAuthenticationService(
             return existingByEmail.IsSuspended
                 ? ExternalLoginResolution.Suspended(existingByEmail)
                 : ExternalLoginResolution.ConfirmationRequired(existingByEmail);
+        }
+
+        if (signupIpCounter is not null &&
+            antiSpam is not null &&
+            !signupIpCounter.TryRecord(clientIp, antiSpam.Value))
+        {
+            logger?.LogWarning("Forum signup throttled.");
+            ForumAntiSpamTelemetry.Denied("signup_throttled", route, isNew: true);
+            return ExternalLoginResolution.SignupThrottled();
         }
 
         var account = new MemberAccount

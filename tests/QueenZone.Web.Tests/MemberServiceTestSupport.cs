@@ -14,9 +14,12 @@ internal static class MemberServiceTestSupport
         IMemberAccountRepository? memberAccountRepository = null,
         ILegacyMemberLookupRepository? legacyMemberLookupRepository = null,
         TimeProvider? timeProvider = null,
-        PasswordSignInLockoutOptions? passwordLockout = null)
+        PasswordSignInLockoutOptions? passwordLockout = null,
+        ForumSignupIpCounter? signupIpCounter = null,
+        ForumAntiSpamOptions? antiSpam = null)
     {
         var repository = memberAccountRepository ?? new InMemoryMemberAccountRepository();
+        var clock = timeProvider ?? TimeProvider.System;
         return new MemberAuthenticationService(
             repository,
             new LegacyAccountLinkService(
@@ -24,8 +27,10 @@ internal static class MemberServiceTestSupport
                 legacyMemberLookupRepository ?? new InMemoryLegacyMemberLookupRepository(
                     new Dictionary<string, LegacyMemberMatch>()),
                 new MemberProfileService(repository)),
-            timeProvider ?? TimeProvider.System,
-            Options.Create(passwordLockout ?? new PasswordSignInLockoutOptions()));
+            clock,
+            Options.Create(passwordLockout ?? new PasswordSignInLockoutOptions()),
+            signupIpCounter,
+            signupIpCounter is null ? null : Options.Create(antiSpam ?? new ForumAntiSpamOptions()));
     }
 
     internal static Task<MemberAccountResult> RegisterAccountAsync(

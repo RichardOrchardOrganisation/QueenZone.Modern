@@ -40,6 +40,8 @@ public sealed class ExternalLoginCallbackModel(
             email,
             displayName,
             emailVerified,
+            HttpContext.Connection.RemoteIpAddress,
+            ForumWriteRoute.Web,
             cancellationToken);
 
         var pending = await ExternalLoginLinkCookie.ReadAsync(HttpContext);
@@ -74,6 +76,8 @@ public sealed class ExternalLoginCallbackModel(
                 return Redirect(ExternalLoginLinkCookie.PagePath);
             case ExternalLoginStatus.Suspended:
                 return Redirect("/account/login?suspended=1");
+            case ExternalLoginStatus.SignupThrottled:
+                return Redirect("/account/login?signupThrottled=1");
             default:
                 return Redirect("/account/login?externalEmail=unverified");
         }
