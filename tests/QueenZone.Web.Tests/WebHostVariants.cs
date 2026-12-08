@@ -507,6 +507,26 @@ public static partial class WebHostVariants
         ]),
         HostServiceProfile.None);
 
+    public static readonly WebHostVariant ExternalCookieSignupVelocity = new(
+        nameof(ExternalCookieSignupVelocity),
+        "Testing",
+        ImmutableSortedDictionary.CreateRange(
+        [
+            KeyValuePair.Create<string, string?>("Forum:AntiSpam:Signup:MaxAccountsPerIpPerHour", "3"),
+            KeyValuePair.Create<string, string?>("Forum:AntiSpam:Signup:MaxAccountsPerIpPerDay", "8"),
+        ]),
+        HostServiceProfile.ExternalCookie);
+
+    public static readonly WebHostVariant ExternalCookieMobilePkceSignupVelocity = new(
+        nameof(ExternalCookieMobilePkceSignupVelocity),
+        "Testing",
+        ImmutableSortedDictionary.CreateRange(
+        [
+            KeyValuePair.Create<string, string?>("Forum:AntiSpam:Signup:MaxAccountsPerIpPerHour", "3"),
+            KeyValuePair.Create<string, string?>("Forum:AntiSpam:Signup:MaxAccountsPerIpPerDay", "8"),
+        ]),
+        HostServiceProfile.ExternalCookieMobilePkce);
+
     // The shared Testing host raises IP caps because all TestServer clients use loopback.
     public static readonly WebHostVariant TestingForumIpLimit1 = new(
         nameof(TestingForumIpLimit1),

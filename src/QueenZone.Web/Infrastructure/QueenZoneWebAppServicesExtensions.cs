@@ -90,6 +90,7 @@ internal static class QueenZoneWebAppServicesExtensions
     {
         services.AddScoped<ForumPostRateLimiter>();
         services.AddSingleton<ForumPostIpCounter>();
+        services.AddSingleton<ForumSignupIpCounter>();
         services.AddSingleton<MemberUploadQuotaService>();
         services.AddScoped<ForumAttachmentValidator>();
         services.AddScoped<ForumAttachmentUploadService>();

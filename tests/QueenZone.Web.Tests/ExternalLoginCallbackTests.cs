@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using QueenZone.Data;
+using QueenZone.Web.Pages.Account;
 
 namespace QueenZone.Web.Tests;
 
@@ -437,6 +438,16 @@ public sealed partial class ExternalLoginCallbackTests : IClassFixture<ExternalC
 
         Assert.Equal(HttpStatusCode.Redirect, returned.StatusCode);
         Assert.Equal("/news", returned.Headers.Location!.OriginalString);
+    }
+
+    [Theory]
+    [InlineData(ExternalLoginStatus.Suspended, "/account/login?suspended=1")]
+    [InlineData(ExternalLoginStatus.SignupThrottled, "/account/login?signupThrottled=1")]
+    [InlineData(ExternalLoginStatus.UnverifiedEmail, "/account/login?externalEmail=unverified")]
+    [InlineData(ExternalLoginStatus.SignedIn, "/account/login?externalEmail=unverified")]
+    public void Unresolved_login_paths_are_status_specific(ExternalLoginStatus status, string path)
+    {
+        Assert.Equal(path, ExternalLoginCallbackModel.LoginPathForUnresolved(status));
     }
 
     private HttpClient CreateExternalClient(string provider, string subject, string email, string name)

@@ -162,6 +162,7 @@ public static class MobileAuthEndpoints
             emailValue,
             displayName,
             emailVerified,
+            httpContext.Connection.RemoteIpAddress,
             cancellationToken);
 
         if (completed.RequiresConfirmation)

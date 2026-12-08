@@ -8,6 +8,7 @@ public enum ExternalLoginStatus
     LinkConfirmationRequired = 1,
     UnverifiedEmail = 2,
     Suspended = 3,
+    SignupThrottled = 4,
 }
 
 public sealed record ExternalLoginResolution(ExternalLoginStatus Status, MemberAccount? Account)
@@ -23,4 +24,7 @@ public sealed record ExternalLoginResolution(ExternalLoginStatus Status, MemberA
 
     public static ExternalLoginResolution Suspended(MemberAccount account) =>
         new(ExternalLoginStatus.Suspended, account);
+
+    public static ExternalLoginResolution SignupThrottled() =>
+        new(ExternalLoginStatus.SignupThrottled, null);
 }

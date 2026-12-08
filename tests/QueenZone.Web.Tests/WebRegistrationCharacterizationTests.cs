@@ -54,6 +54,7 @@ public sealed class WebRegistrationCharacterizationTests
             (typeof(FanPerformanceDurationResolver), ServiceLifetime.Scoped),
             (typeof(FanPerformanceAudioUploadService), ServiceLifetime.Scoped),
             (typeof(ForumPostRateLimiter), ServiceLifetime.Scoped),
+            (typeof(ForumSignupIpCounter), ServiceLifetime.Singleton),
             (typeof(MemberUploadQuotaService), ServiceLifetime.Singleton),
             (typeof(ForumAttachmentValidator), ServiceLifetime.Scoped),
             (typeof(ForumAttachmentUploadService), ServiceLifetime.Scoped),

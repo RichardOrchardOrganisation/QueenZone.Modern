@@ -1,8 +1,8 @@
 # Forum anti-spam defenses
 
-Ship A for #2626 (Bob's locked design). PRs 1–6 are in: tiered limits, hold storage, the
-moderation queue, link hold, duplicate detection, and auto-suspend Rule A.
-PR 7 (signup velocity) is pending. Turnstile is optional and needs Richard.
+Ship A for #2626 (Bob's locked design). PRs 1–7 are in: tiered limits, hold storage, the
+moderation queue, link hold, duplicate detection, auto-suspend Rule A, and signup velocity.
+Turnstile is optional and needs Richard.
 
 This note records what shipped, not the pre-hold 60-second-only heuristic.
 
@@ -135,15 +135,34 @@ stay visible and unsuspended.
 
 One `Meter` counter `forum.antispam.decisions`, tags limited to `reason`
 (`member_rate`, `ip_rate`, `duplicate`, `held_link`, `held_dup`,
-`suspend_rule_a`, and later `signup_throttled`), `route` (`web`/`api`) and
+`suspend_rule_a`, `signup_throttled`), `route` (`web`/`api`) and
 `tier` (`new`/`established`). No bodies, emails, or IPs. #1646 wires export.
 
-## 7. Signup velocity (PR 7, not shipped)
+## 7. Signup velocity (PR 7, shipped)
 
-Public sign-in is social-only with provider-verified email. PR 7 will cap
-**3 new accounts per IP per hour, 8 per day** on the create branch only.
-`MemberAccountService.RegisterAsync` still only checks for a duplicate email.
-No disposable-domain blocklist in this scope (#1648).
+Public sign-in is social-only with a provider-verified email
+(`MemberAuthenticationService.FindOrCreateFromExternalLoginAsync`). There is no
+public registration form, so signup defenses are a per-IP velocity cap only:
+**3 new accounts per client IP per hour and 8 per day** (`Forum:AntiSpam:Signup`).
+The cap is enforced only on the account-create branch; existing members always
+sign in. Website `ExternalLoginCallback` and mobile
+`MobileAuthService.CompleteExternalLoginAsync` pass
+`HttpContext.Connection.RemoteIpAddress`. IPv4-mapped addresses normalize to
+IPv4; IPv6 addresses share a /64 bucket, using the same `ForumClientIp` helper
+as the post IP counter. Unknown IPs skip the check. Counters are process-local
+(production is single-instance) and reset on restart. IPs are never stored,
+logged, or used as metric tags.
+
+Over the limit, no account is created. The website shows a friendly “try again
+later or contact us” message on `/account/login?signupThrottled=1`.
+`/api/v1/auth/callback` keeps the RFC 6749 error object (or app redirect) with
+`error: temporarily_unavailable` and `ExternalLoginMessages.SignupThrottled`,
+so older app builds keep working. One warning log line is written without the
+IP, and `forum.antispam.decisions` is emitted with `reason=signup_throttled`.
+
+There is no disposable-domain blocklist, honeypot, or extra email-shape check
+at signup (#1648). `MemberAuthenticationService.RegisterAsync` is the out-of-band
+reviewer/password path and still only checks for a duplicate email.
 
 ## 8. Turnstile (optional, needs Richard)
 
@@ -182,7 +201,7 @@ via Google/Microsoft and the native API cannot carry a captcha (#1642).
 | Near-duplicate | ≥ 0.80 within 60 min, hold | allow |
 | Link host reuse | 24h, hold | allow |
 | Rule A auto-suspend | zero approved posts and ≥ 3 link posts / 30 min | n/a |
-| Signups per IP | 3 / hour, 8 / day (PR 7) | n/a |
+| Signups per IP | 3 / hour, 8 / day | n/a |
 
 Starter allowlist: queenzone.org, youtube.com, youtu.be, wikipedia.org,
 spotify.com, music.apple.com, imdb.com, bbc.co.uk, discogs.com, setlist.fm,
@@ -208,3 +227,8 @@ auto-suspension Reinstate list.
 
 `tests/QueenZone.SqlServerTests/MemberAccountAutoSuspendSqlServerTests.cs`
 covers `ListAutoSuspendedSinceAsync` against SQL Server.
+
+`ForumSignupIpCounterTests` covers hour and day caps, IPv6 /64 grouping,
+unknown IPs, and window roll-off with `FakeTimeProvider`.
+`ForumSignupVelocityTests` covers existing-member sign-in (never throttled)
+and website/mobile over-limit behaviour (no account created).

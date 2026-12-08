@@ -43,6 +43,7 @@ public class QueenZoneWebApplicationFactory : WebApplicationFactory<Program>, IR
     public virtual async Task ResetAsync()
     {
         Services.GetService<HelpRequestRateLimiter>()?.Reset();
+        Services.GetService<ForumSignupIpCounter>()?.Reset();
         if (Services.GetService<IEditorialArticleRepository>() is InMemoryEditorialArticleRepository editorial)
         {
             editorial.Clear();

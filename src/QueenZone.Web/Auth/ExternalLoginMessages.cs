@@ -21,4 +21,7 @@ public static class ExternalLoginMessages
         "That provider account is already linked to a different QueenZone member.";
 
     public const string UnknownProvider = "Unknown sign-in provider.";
+
+    public const string SignupThrottled =
+        "Too many accounts were created from this network. Try again later or contact us.";
 }

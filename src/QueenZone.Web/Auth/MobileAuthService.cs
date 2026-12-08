@@ -1,3 +1,4 @@
+using System.Net;
 using Microsoft.Extensions.Options;
 using QueenZone.Data;
 using QueenZone.Data.Entities;
@@ -79,6 +80,17 @@ public sealed class MobileAuthService(
         return MobileAuthStartResult.Started(session);
     }
 
+    public Task<MobileAuthCallbackResult> CompleteExternalLoginAsync(
+        string? requestId,
+        string provider,
+        string providerKey,
+        string email,
+        string displayName,
+        bool emailVerified,
+        CancellationToken cancellationToken) =>
+        CompleteExternalLoginAsync(
+            requestId, provider, providerKey, email, displayName, emailVerified, null, cancellationToken);
+
     public async Task<MobileAuthCallbackResult> CompleteExternalLoginAsync(
         string? requestId,
         string provider,
@@ -86,6 +98,7 @@ public sealed class MobileAuthService(
         string email,
         string displayName,
         bool emailVerified,
+        IPAddress? clientIp,
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(requestId))
@@ -115,6 +128,8 @@ public sealed class MobileAuthService(
             email,
             displayName,
             emailVerified,
+            clientIp,
+            ForumWriteRoute.Api,
             cancellationToken);
 
         switch (resolution.Status)
@@ -126,6 +141,13 @@ public sealed class MobileAuthService(
                 return MobileAuthCallbackResult.Failed(
                     "access_denied",
                     "account_suspended",
+                    session.RedirectUri,
+                    session.State);
+            case ExternalLoginStatus.SignupThrottled:
+                sessions.Take(requestId);
+                return MobileAuthCallbackResult.Failed(
+                    "temporarily_unavailable",
+                    ExternalLoginMessages.SignupThrottled,
                     session.RedirectUri,
                     session.State);
             case ExternalLoginStatus.SignedIn when resolution.Account is not null:

@@ -40,6 +40,8 @@ public sealed class ExternalLoginCallbackModel(
             email,
             displayName,
             emailVerified,
+            HttpContext.Connection.RemoteIpAddress,
+            ForumWriteRoute.Web,
             cancellationToken);
 
         var pending = await ExternalLoginLinkCookie.ReadAsync(HttpContext);
@@ -50,6 +52,27 @@ public sealed class ExternalLoginCallbackModel(
             return await ResumePendingLinkAsync(resolution, pending);
         }
 
+        return await FinishExternalLoginAsync(
+            resolution,
+            provider,
+            providerKey,
+            email,
+            displayName,
+            safeReturnUrl,
+            protectedAppleToken,
+            cancellationToken);
+    }
+
+    private async Task<IActionResult> FinishExternalLoginAsync(
+        ExternalLoginResolution resolution,
+        string provider,
+        string providerKey,
+        string? email,
+        string displayName,
+        string safeReturnUrl,
+        string? protectedAppleToken,
+        CancellationToken cancellationToken)
+    {
         switch (resolution.Status)
         {
             case ExternalLoginStatus.SignedIn when resolution.Account is not null:
@@ -72,12 +95,17 @@ public sealed class ExternalLoginCallbackModel(
                         MobileRequestId: null,
                         ProtectedAppleRefreshToken: protectedAppleToken));
                 return Redirect(ExternalLoginLinkCookie.PagePath);
-            case ExternalLoginStatus.Suspended:
-                return Redirect("/account/login?suspended=1");
             default:
-                return Redirect("/account/login?externalEmail=unverified");
+                return Redirect(LoginPathForUnresolved(resolution.Status));
         }
     }
+
+    internal static string LoginPathForUnresolved(ExternalLoginStatus status) => status switch
+    {
+        ExternalLoginStatus.Suspended => "/account/login?suspended=1",
+        ExternalLoginStatus.SignupThrottled => "/account/login?signupThrottled=1",
+        _ => "/account/login?externalEmail=unverified",
+    };
 
     private async Task<IActionResult> ResumePendingLinkAsync(
         ExternalLoginResolution resolution,

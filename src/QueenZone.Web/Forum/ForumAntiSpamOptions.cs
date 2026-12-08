@@ -10,6 +10,8 @@ public sealed class ForumAntiSpamOptions
 
     public ForumEstablishedLimits Established { get; set; } = new();
 
+    public ForumSignupLimits Signup { get; set; } = new();
+
     public string[] LinkHostAllowlist { get; set; } =
     [
         "queenzone.org",
@@ -83,4 +85,13 @@ public sealed class ForumEstablishedLimits : ForumMemberLimits
 
     /// <summary>Non-allowlisted hosts in a post before anyone is held.</summary>
     public int MaxLinksPerPost { get; set; } = 10;
+}
+
+public sealed class ForumSignupLimits
+{
+    /// <summary>New accounts from one client IP (IPv6 grouped by /64) per rolling hour.</summary>
+    public int MaxAccountsPerIpPerHour { get; set; } = 3;
+
+    /// <summary>New accounts from one client IP (IPv6 grouped by /64) per rolling day.</summary>
+    public int MaxAccountsPerIpPerDay { get; set; } = 8;
 }
