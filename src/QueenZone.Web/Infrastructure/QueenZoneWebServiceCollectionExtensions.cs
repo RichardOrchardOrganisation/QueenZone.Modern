@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using QueenZone.Data;
@@ -47,6 +48,12 @@ public static class QueenZoneWebServiceCollectionExtensions
                     .Tag(PublicOutputCachePolicies.PublicHtmlTag));
             }
         });
+        services.AddOptions<OutputCacheOptions>()
+            .Configure<IOptions<PublicOutputCacheOptions>>((options, configured) =>
+            {
+                options.SizeLimit = configured.Value.SizeLimit;
+                options.MaximumBodySize = configured.Value.MaximumBodySize;
+            });
         services.AddScoped<PublicQueryCacheStore>();
         services.AddScoped<PublicEditorialQueryCache>();
         services.AddScoped<PublicForumQueryCache>();

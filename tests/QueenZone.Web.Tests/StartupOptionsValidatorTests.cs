@@ -666,6 +666,33 @@ public sealed class StartupOptionsValidatorTests
     }
 
     [Fact]
+    public void PublicOutputCacheOptionsValidator_accepts_defaults()
+    {
+        var options = new PublicOutputCacheOptions();
+        var result = new PublicOutputCacheOptionsValidator().Validate(null, options);
+        Assert.False(result.Failed);
+        Assert.Equal(32L * 1024 * 1024, options.SizeLimit);
+        Assert.Equal(1024 * 1024, options.MaximumBodySize);
+    }
+
+    [Theory]
+    [InlineData(0, 1024)]
+    [InlineData(-1, 1024)]
+    [InlineData(1024, 0)]
+    [InlineData(1024, -1)]
+    [InlineData(PublicOutputCacheOptionsValidator.MaximumSizeLimit + 1, 1024)]
+    [InlineData(1024, PublicOutputCacheOptionsValidator.MaximumBodySizeCeiling + 1)]
+    public void PublicOutputCacheOptionsValidator_rejects_non_positive_or_oversized_limits(
+        long sizeLimit,
+        long maximumBodySize)
+    {
+        var result = new PublicOutputCacheOptionsValidator().Validate(
+            null,
+            new PublicOutputCacheOptions { SizeLimit = sizeLimit, MaximumBodySize = maximumBodySize });
+        Assert.True(result.Failed);
+    }
+
+    [Fact]
     public void PublicQueryCacheOptionsValidator_rejects_non_positive_durations()
     {
         var result = new PublicQueryCacheOptionsValidator().Validate(
