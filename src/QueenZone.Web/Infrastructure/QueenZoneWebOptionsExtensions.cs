@@ -106,6 +106,11 @@ internal static class QueenZoneWebOptionsExtensions
             .ValidateOnStart();
         services.AddSingleton<IValidateOptions<PublicQueryCacheOptions>, PublicQueryCacheOptionsValidator>();
 
+        services.AddOptions<PublicOutputCacheOptions>()
+            .Bind(configuration.GetSection(PublicOutputCacheOptions.SectionName))
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<PublicOutputCacheOptions>, PublicOutputCacheOptionsValidator>();
+
         services.AddOptions<StartupWarmupOptions>()
             .Bind(configuration.GetSection(StartupWarmupOptions.SectionName))
             .ValidateOnStart();

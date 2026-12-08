@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -105,6 +106,15 @@ public sealed class QueenZoneWebCompositionTests
             provider.GetRequiredService<IOptions<MutationRateLimitingOptions>>()
                 .Value.AuthenticatedIpPermitLimit);
         Assert.Equal(10 * 1024 * 1024, provider.GetRequiredService<IOptions<BlobUploadOptions>>().Value.DefaultMaxBytes);
+        var outputCache = provider.GetRequiredService<IOptions<OutputCacheOptions>>().Value;
+        Assert.Equal(PublicOutputCacheOptions.DefaultSizeLimit, outputCache.SizeLimit);
+        Assert.Equal(PublicOutputCacheOptions.DefaultMaximumBodySize, outputCache.MaximumBodySize);
+        Assert.Equal(
+            PublicOutputCacheOptions.DefaultSizeLimit,
+            provider.GetRequiredService<IOptions<PublicOutputCacheOptions>>().Value.SizeLimit);
+        Assert.Equal(
+            PublicOutputCacheOptions.DefaultMaximumBodySize,
+            provider.GetRequiredService<IOptions<PublicOutputCacheOptions>>().Value.MaximumBodySize);
         Assert.Equal(
             25 * 1024 * 1024,
             provider.GetRequiredService<IOptions<BlobUploadOptions>>().Value
