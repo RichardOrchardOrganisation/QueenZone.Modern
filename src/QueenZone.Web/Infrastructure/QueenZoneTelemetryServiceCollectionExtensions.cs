@@ -1,6 +1,7 @@
 using Azure.Monitor.OpenTelemetry.AspNetCore;
 using Microsoft.Extensions.Logging;
 using OpenTelemetry.Logs;
+using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 
@@ -37,6 +38,7 @@ public static class QueenZoneTelemetryServiceCollectionExtensions
         // The startup warm-up summary is the only way to see cold-start timing in App Insights
         // (request telemetry is sampled); one Information line per process start (#2391, #2629).
         logging.AddFilter<OpenTelemetryLoggerProvider>(StartupWarmupHostedService.LogCategory, LogLevel.Information);
+        logging.AddFilter<OpenTelemetryLoggerProvider>(GcRuntimeStartupLog.LogCategory, LogLevel.Information);
 
         // Azure Monitor 1.6 defaults these to true when unset. Set them before
         // its options initialize, and redact again before exporters receive spans.
@@ -59,7 +61,8 @@ public static class QueenZoneTelemetryServiceCollectionExtensions
                 options.EnableLiveMetrics = enableLiveMetrics;
                 options.EnableTraceBasedLogsSampler = enableTraceBasedLogsSampler;
             })
-            .WithTracing(tracing => tracing.AddSource(QueenZoneTelemetry.ActivitySourceName));
+            .WithTracing(tracing => tracing.AddSource(QueenZoneTelemetry.ActivitySourceName))
+            .WithMetrics(metrics => metrics.AddMeter("System.Runtime"));
 
         return services;
     }

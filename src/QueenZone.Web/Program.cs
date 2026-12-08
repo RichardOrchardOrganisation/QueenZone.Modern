@@ -38,6 +38,7 @@ public partial class Program
         builder.Services.AddRazorPages(QueenZoneRazorPagesConventions.ConfigureRazorPages);
 
         var app = builder.Build();
+        GcRuntimeStartupLog.Write(app.Services.GetRequiredService<ILoggerFactory>());
 
         if (QueenZoneEnvironments.UsesTestAuth(app.Environment))
             await LocalHostSupport.Require().SeedAsync(app.Environment, app.Configuration, app.Services);
