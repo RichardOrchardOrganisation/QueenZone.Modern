@@ -20,6 +20,12 @@ public class AdminTriageProofTests : AdminFeatureProofTest
         AssertAllAdminHandlerAccessAsync("web.admin.forumModeration.action", "/admin/forum/moderation/1");
 
     [Test]
+    public Task ForumModeration_ReinstateHandlerAccessIsDeniedForAnonymousAndMembers() =>
+        AssertAdminHandlerAccessAsync(
+            "web.admin.forumModeration.reinstate",
+            "/admin/forum/moderation/members/00000000-0000-0000-0000-000000000001/reinstate");
+
+    [Test]
     public async Task ForumModeration_FixtureApproveAndReject()
     {
         var approve = await CreateAccountAsync();
@@ -45,6 +51,30 @@ public class AdminTriageProofTests : AdminFeatureProofTest
         await Expect(Page.GetByRole(AriaRole.Status)).ToContainTextAsync("Post rejected. It stays hidden.");
         await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = reject.Name })).ToHaveCountAsync(0);
         await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = approve.Name })).ToHaveCountAsync(0);
+    }
+
+    [Test]
+    public async Task ForumModeration_FixtureReinstateKeepsHeldPostsHidden()
+    {
+        var member = await CreateAccountAsync();
+        var memberPage = await MemberPageAsync(member.Id, member.Name);
+        await memberPage.GotoAsync("/forum/c/the-music/new-thread");
+        await memberPage.GetByLabel("Subject").FillAsync(member.Name);
+        await memberPage.Locator("[data-testid='rich-text-editor']").ClickAsync();
+        await memberPage.Keyboard.InsertTextAsync(member.Name + " https://kinpict.com/e2e-reinstate");
+        await memberPage.GetByRole(AriaRole.Button, new() { Name = "Create thread" }).ClickAsync();
+        await Expect(memberPage).ToHaveURLAsync(new Regex("/forum/1/the-music/?$"));
+
+        await Page.GotoAsync("/admin/forum/moderation");
+        var suspendRow = Page.Locator("[data-testid='admin-forum-moderation-auto-suspend-row']")
+            .Filter(new() { HasText = member.Name });
+        await Expect(suspendRow).ToHaveCountAsync(1);
+        await suspendRow.GetByRole(AriaRole.Button, new() { Name = "Reinstate" }).ClickAsync();
+        await Expect(Page.GetByRole(AriaRole.Status))
+            .ToContainTextAsync("Held and rejected posts stay hidden");
+        await Expect(Page.Locator("[data-testid='admin-forum-moderation-auto-suspend-row']")
+            .Filter(new() { HasText = member.Name })).ToHaveCountAsync(0);
+        await Expect(Page.GetByRole(AriaRole.Row).Filter(new() { HasText = member.Name })).ToHaveCountAsync(1);
     }
 
     private async Task PostHeldThreadAsync(IPage member, string marker)

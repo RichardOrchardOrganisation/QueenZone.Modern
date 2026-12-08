@@ -523,6 +523,29 @@ public sealed class InMemoryMemberAccountRepository : IMemberAccountRepository
         }
     }
 
+    public Task<IReadOnlyList<MemberAccount>> ListAutoSuspendedSinceAsync(
+        DateTimeOffset since,
+        string suspendedByAdminEmail,
+        CancellationToken cancellationToken = default)
+    {
+        var sinceUtc = since.UtcDateTime;
+        lock (gate)
+        {
+            return Task.FromResult<IReadOnlyList<MemberAccount>>(
+                accounts
+                    .Where(account => account.IsSuspended
+                        && account.SuspendedAt is DateTime at
+                        && at >= sinceUtc
+                        && string.Equals(
+                            account.SuspendedByAdminEmail,
+                            suspendedByAdminEmail,
+                            StringComparison.OrdinalIgnoreCase))
+                    .OrderByDescending(account => account.SuspendedAt)
+                    .ThenBy(account => account.Id)
+                    .ToList());
+        }
+    }
+
     public Task<MemberAccount?> MarkForumTrustedAsync(
         Guid memberId, DateTime trustedAt, CancellationToken cancellationToken = default)
     {

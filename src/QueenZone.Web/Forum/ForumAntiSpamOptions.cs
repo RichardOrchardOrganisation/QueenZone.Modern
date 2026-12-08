@@ -58,6 +58,15 @@ public sealed class ForumNewMemberLimits : ForumMemberLimits
 
     /// <summary>Links = default pending Richard's decision between Links and All.</summary>
     public ForumHoldMode HoldMode { get; set; } = ForumHoldMode.Links;
+
+    /// <summary>
+    /// Rule A: a new member with zero approved posts who makes this many
+    /// non-allowlisted link posts (including held and hidden) is auto-suspended.
+    /// </summary>
+    public int RuleALinkPosts { get; set; } = 3;
+
+    /// <summary>Rolling window for <see cref="RuleALinkPosts"/>.</summary>
+    public int RuleAWindowMinutes { get; set; } = 30;
 }
 
 public sealed class ForumEstablishedLimits : ForumMemberLimits

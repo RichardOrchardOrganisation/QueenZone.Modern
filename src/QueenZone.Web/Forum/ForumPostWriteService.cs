@@ -262,7 +262,8 @@ public sealed class ForumPostWriteService(
             if (!trustedSystemAuthor)
             {
                 await FlagIfLikelySpamAsync(
-                    memberId, author.AccountCreatedAt, author.Email, createdAt, sanitizedBody, cancellationToken);
+                    memberId, author.AccountCreatedAt, author.Email, createdAt, sanitizedBody,
+                    author.ForumTrustedAt, request.Client, cancellationToken);
             }
 
             return ForumWriteOutcome.Created(
@@ -376,7 +377,8 @@ public sealed class ForumPostWriteService(
                 attachmentValidation.AcceptedFiles,
                 cancellationToken);
             await FlagIfLikelySpamAsync(
-                memberId, author.AccountCreatedAt, author.Email, createdAt, sanitizedBody, cancellationToken);
+                memberId, author.AccountCreatedAt, author.Email, createdAt, sanitizedBody,
+                author.ForumTrustedAt, client ?? ForumClientContext.Unknown, cancellationToken);
             var created = ForumWriteOutcome.Created(topicId, postId, sanitizedBody, title, createDecision.Hold);
             if (!createDecision.Hold)
             {
@@ -447,7 +449,9 @@ public sealed class ForumPostWriteService(
     /// </summary>
     private Task FlagIfLikelySpamAsync(
         Guid memberId, DateTime? accountCreatedAt, string? email, DateTimeOffset postedAt,
-        string sanitizedBody, CancellationToken cancellationToken) =>
+        string sanitizedBody, DateTime? forumTrustedAt, ForumClientContext client,
+        CancellationToken cancellationToken) =>
         moderationService.FlagIfLikelySpamAsync(
-            memberId, accountCreatedAt, email, postedAt, sanitizedBody, cancellationToken);
+            memberId, accountCreatedAt, email, postedAt, sanitizedBody, cancellationToken,
+            forumTrustedAt, client.Route);
 }

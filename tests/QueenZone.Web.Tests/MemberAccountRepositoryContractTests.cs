@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using QueenZone.Data;
 using QueenZone.Data.Entities;
+using QueenZone.Web;
 
 namespace QueenZone.Web.Tests;
 
@@ -399,6 +400,36 @@ public abstract class MemberAccountRepositoryContractTests
         Assert.Empty(await Repository.ListPendingDeletionBlobsAsync(10));
         Assert.Equal(new MemberDeletionProgress(true), await Repository.GetDeletionProgressAsync(member.Id));
         Assert.Equal(0, (await Repository.PurgeDeletedAccountsAsync(cutoff, Now.AddHours(1))).PurgedCount);
+    }
+
+    [Fact]
+    public async Task ListAutoSuspendedSinceAsync_ReturnsRecentAutomodRowsNewestFirst()
+    {
+        var older = await SeedAsync("Older automod");
+        var recent = await SeedAsync("Recent automod");
+        var human = await SeedAsync("Human suspend");
+        var reinstated = await SeedAsync("Reinstated automod");
+        var stale = await SeedAsync("Stale automod");
+        await Repository.SuspendAsync(
+            older.Id, "older", ForumPostWriteService.AutoModeratorEmail, Now.AddHours(-2));
+        await Repository.SuspendAsync(
+            recent.Id, "recent", ForumPostWriteService.AutoModeratorEmail, Now.AddMinutes(-10));
+        await Repository.SuspendAsync(human.Id, "human", "admin@example.test", Now);
+        await Repository.SuspendAsync(
+            reinstated.Id, "temp", ForumPostWriteService.AutoModeratorEmail, Now);
+        await Repository.ReinstateAsync(reinstated.Id);
+        await Repository.SuspendAsync(
+            stale.Id, "stale", ForumPostWriteService.AutoModeratorEmail, Now.AddDays(-8));
+
+        var listed = await Repository.ListAutoSuspendedSinceAsync(
+            Now.AddDays(-7), ForumPostWriteService.AutoModeratorEmail);
+        Assert.Equal([recent.Id, older.Id], listed.Select(account => account.Id));
+        Assert.All(listed, account =>
+        {
+            Assert.True(account.IsSuspended);
+            Assert.Equal(ForumPostWriteService.AutoModeratorEmail, account.SuspendedByAdminEmail);
+        });
+        Assert.Empty(await Repository.ListAutoSuspendedSinceAsync(Now.AddMinutes(-1), ForumPostWriteService.AutoModeratorEmail));
     }
 
     [Fact]

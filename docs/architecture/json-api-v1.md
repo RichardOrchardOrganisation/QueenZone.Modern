@@ -137,6 +137,10 @@ now conflict instead of inserting a second row.
 stamp). Clients that previously omitted `updatedAt` on held edits now receive a
 conflict.
 
+A new member with zero approved posts who creates three non-allowlisted link
+posts within 30 minutes is auto-suspended. Further creates return Problem
+Details `403` (`This account cannot post.`).
+
 ## OpenAPI
 
 ### Crossword play versions

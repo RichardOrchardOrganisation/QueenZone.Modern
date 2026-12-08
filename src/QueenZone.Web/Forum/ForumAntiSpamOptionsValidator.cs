@@ -25,6 +25,11 @@ public sealed class ForumAntiSpamOptionsValidator : IValidateOptions<ForumAntiSp
             failures.Add("Forum:AntiSpam:NewMember:MaxLinksPerPost must be between 0 and 100.");
         }
 
+        OptionsValidation.RequirePositiveAtMost(
+            failures, "Forum:AntiSpam:NewMember:RuleALinkPosts", options.NewMember.RuleALinkPosts, 100);
+        OptionsValidation.RequirePositiveAtMost(
+            failures, "Forum:AntiSpam:NewMember:RuleAWindowMinutes", options.NewMember.RuleAWindowMinutes, 24 * 60);
+
         if (options.Established.MaxLinksPerPost is < 1 or > 100)
         {
             failures.Add("Forum:AntiSpam:Established:MaxLinksPerPost must be between 1 and 100.");

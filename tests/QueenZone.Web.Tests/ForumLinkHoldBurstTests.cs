@@ -26,19 +26,26 @@ public sealed class ForumLinkHoldBurstTests
         using var client = CreateBearerClient(factory, memberId);
         var outcomes = await ReplayAsync(client, clock, start);
 
-        Assert.All(outcomes.Take(4), item =>
+        Assert.All(outcomes.Take(3), item =>
         {
             Assert.Equal(HttpStatusCode.Created, item.Status);
             Assert.True(item.Held);
         });
-        Assert.Equal(HttpStatusCode.TooManyRequests, outcomes[4].Status);
-        Assert.False(outcomes[4].Held);
+        Assert.All(outcomes.Skip(3), item =>
+        {
+            Assert.NotEqual(HttpStatusCode.Created, item.Status);
+            Assert.False(item.Held);
+        });
+        Assert.All(outcomes.Skip(3), item =>
+            Assert.True(
+                item.Status is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized,
+                $"Post after Rule A should be refused, not {item.Status}."));
 
         var payload = await ReadVisibleTopicBodiesAsync(client);
         Assert.DoesNotContain("kinpict.com", payload, StringComparison.OrdinalIgnoreCase);
         using var scope = factory.Services.CreateScope();
-        Assert.Equal(4, await scope.ServiceProvider.GetRequiredService<IForumHoldRepository>().CountHeldAsync());
-        Assert.False((await scope.ServiceProvider.GetRequiredService<IMemberAccountRepository>()
+        Assert.Equal(3, await scope.ServiceProvider.GetRequiredService<IForumHoldRepository>().CountHeldAsync());
+        Assert.True((await scope.ServiceProvider.GetRequiredService<IMemberAccountRepository>()
             .FindByIdAsync(memberId))!.IsSuspended);
     }
 
@@ -63,6 +70,8 @@ public sealed class ForumLinkHoldBurstTests
         Assert.Contains("kinpict.com/burst-4", payload, StringComparison.OrdinalIgnoreCase);
         using var scope = factory.Services.CreateScope();
         Assert.Equal(0, await scope.ServiceProvider.GetRequiredService<IForumHoldRepository>().CountHeldAsync());
+        Assert.False((await scope.ServiceProvider.GetRequiredService<IMemberAccountRepository>()
+            .FindByIdAsync(memberId))!.IsSuspended);
     }
 
     private static WebApplicationFactory<Program> CreateFactory(FakeTimeProvider clock) =>

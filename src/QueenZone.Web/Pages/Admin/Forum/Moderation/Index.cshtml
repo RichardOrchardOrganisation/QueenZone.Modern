@@ -36,4 +36,42 @@
   {
     <p>No posts are waiting for review.</p>
   }
+
+  <section data-testid="admin-forum-moderation-auto-suspend">
+    <h2>Auto-suspensions (last 7 days)</h2>
+    <p>These accounts were suspended by automod. Reinstate restores sign-in and unhides ordinary posts; held and rejected posts stay hidden.</p>
+    @if (Model.HasAutoSuspensions)
+    {
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Suspended</th>
+            <th>Member</th>
+            <th>Reason</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+        @foreach (var item in Model.AutoSuspensions)
+        {
+          <tr data-testid="admin-forum-moderation-auto-suspend-row" data-member-id="@item.MemberId">
+            <td>@item.SuspendedAt.ToString("u")</td>
+            <td><a href="@item.MemberHref">@item.DisplayName</a></td>
+            <td>@item.Reason</td>
+            <td>
+              <form method="post" action="@item.ReinstateHref" class="admin-inline-form">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="qz-button">Reinstate</button>
+              </form>
+            </td>
+          </tr>
+        }
+        </tbody>
+      </table>
+    }
+    else
+    {
+      <p>No auto-suspensions in the last 7 days.</p>
+    }
+  </section>
 </div>
