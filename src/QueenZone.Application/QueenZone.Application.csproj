@@ -5,6 +5,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="System.Security.Cryptography.Pkcs" />
     <ProjectReference Include="..\QueenZone.Data\QueenZone.Data.csproj" />
     <ProjectReference Include="..\QueenZone.Storage\QueenZone.Storage.csproj" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
