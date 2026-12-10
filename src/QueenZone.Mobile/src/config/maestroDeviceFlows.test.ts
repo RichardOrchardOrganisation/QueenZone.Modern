@@ -352,6 +352,10 @@ describe('device-smoke harness (#1281)', () => {
 
   it('releases Gradle memory and isolates hosted journeys from P0 Android runners', () => {
     const workflow = readRepo('mobile-device-smoke.yml', workflowsDir);
+    const smokeJob = workflow.slice(
+      workflow.indexOf('  mobile-android-smoke:'),
+      workflow.indexOf('  choose-ios-runner:'),
+    );
     const journeysJob = workflow.slice(
       workflow.indexOf('  mobile-android-journeys:'),
       workflow.indexOf('  mobile-android-release:'),
@@ -360,7 +364,16 @@ describe('device-smoke harness (#1281)', () => {
       workflow.indexOf('  mobile-android-release:'),
       workflow.indexOf('  mobile-ios-journeys:'),
     );
-    assert.equal((workflow.match(/\.\/gradlew --stop/g) ?? []).length, 3);
+    // Assemble stop is required on every Android job; leftover-daemon stop is
+    // self-hosted only (#2620/#2624). Ignore comment mentions of the command.
+    const assembleThenStop = /cd android\n\s+\.\/gradlew assembleRelease\n\s+\.\/gradlew --stop/;
+    const leftoverGradleStop = /name: Stop leftover build daemons[\s\S]*\.\/gradlew --stop/;
+    assert.match(smokeJob, assembleThenStop);
+    assert.match(journeysJob, assembleThenStop);
+    assert.match(releaseJob, assembleThenStop);
+    assert.match(smokeJob, leftoverGradleStop);
+    assert.match(releaseJob, leftoverGradleStop);
+    assert.doesNotMatch(journeysJob, leftoverGradleStop);
     assert.equal((journeysJob.match(/api-level: 34/g) ?? []).length, 2);
     assert.equal((journeysJob.match(/-gpu swiftshader_indirect/g) ?? []).length, 2);
     assert.match(journeysJob, /runs-on: ubuntu-latest/);
