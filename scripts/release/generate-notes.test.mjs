@@ -261,7 +261,7 @@ test('release notes stay off deploy and CI gates', () => {
   assert.match(notes, /node scripts\/release\/generate-notes\.mjs draft/);
   assert.match(notes, /node scripts\/release\/generate-notes\.mjs publish/);
   assert.match(notes, /actions\/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1/);
-  assert.match(notes, /actions\/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1/);
+  assert.match(notes, /actions\/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce/);
   assert.doesNotMatch(notes, /release-drafter/i);
 
   assert.doesNotMatch(deploy, /release-notes/);

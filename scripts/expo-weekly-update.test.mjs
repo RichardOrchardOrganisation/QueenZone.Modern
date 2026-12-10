@@ -418,7 +418,7 @@ test('the weekly workflow uses a PAT, remote doctor, the pin script, and is not 
   assert.match(workflow, new RegExp(WEEKLY_BRANCH));
   assert.match(workflow, /scripts\/expo-weekly-update\.mjs check-pin --json/);
   assert.match(workflow, /uses: actions\/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1/);
-  assert.match(workflow, /uses: actions\/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1/);
+  assert.match(workflow, /uses: actions\/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce/);
   assert.match(workflow, /^permissions: \{\}$/m);
   assert.doesNotMatch(workflow, /workflow_run:/);
   assert.doesNotMatch(ci, /expo-weekly-update/);
