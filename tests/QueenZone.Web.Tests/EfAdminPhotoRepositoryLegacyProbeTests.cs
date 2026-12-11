@@ -54,6 +54,6 @@ public sealed class EfAdminPhotoRepositoryLegacyProbeTests
             Assert.True(searched.TotalCount >= 1);
         }
 
-        Assert.NotNull(await repository.GetReferencedBlobNamesAsync(photo.CatId));
+        Assert.NotEmpty(await repository.GetReferencedBlobUrlsAsync());
     }
 }

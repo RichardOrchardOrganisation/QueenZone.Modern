@@ -30,7 +30,8 @@ param(
         'member-account-deletion',
         'gallery-orphan-sweep',
         'private-message-report-purge',
-        'fan-performance-submission-purge')]
+        'fan-performance-submission-purge',
+        'expired-token-purge')]
     [string]$Schedule,
 
     [switch]$SampleData

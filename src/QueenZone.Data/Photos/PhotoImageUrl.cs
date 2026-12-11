@@ -91,6 +91,38 @@ public static class PhotoImageUrl
         return container.Length > 0 && blobName.Length > 0;
     }
 
+    /// <summary>
+    /// The container and blob a stored <c>Url</c>/<c>Thumb_URL</c> is served from, by the same
+    /// rule as <see cref="Build"/> and <see cref="ToBlobStorageUrl"/>. The folder comes from the
+    /// stored path, not the photo's current category: moving a photo does not move its blob.
+    /// </summary>
+    public static bool TryGetServedBlob(string? storedUrl, out string container, out string blobName)
+    {
+        if (string.IsNullOrWhiteSpace(storedUrl))
+        {
+            container = string.Empty;
+            blobName = string.Empty;
+            return false;
+        }
+
+        if (TryParseBlobLocation(storedUrl, out container, out blobName))
+        {
+            return true;
+        }
+
+        var segments = storedUrl.Trim().Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Length < 2)
+        {
+            container = string.Empty;
+            blobName = string.Empty;
+            return false;
+        }
+
+        container = NormalizeContainer(segments[0]);
+        blobName = segments[^1];
+        return true;
+    }
+
     internal static string NormalizeContainer(string folderOrContainer)
     {
         var normalized = folderOrContainer.Trim().ToLowerInvariant().Replace('_', '-');

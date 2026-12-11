@@ -34,12 +34,12 @@ public sealed class InMemoryAdminPhotoRepository(SharedPhotoStore store) : IAdmi
     public Task<AdminPhotoCategory?> GetCategoryByIdAsync(int catId, CancellationToken cancellationToken = default) =>
         Task.FromResult(store.GetCategory(catId));
 
-    public Task<IReadOnlyList<string>> GetReferencedBlobNamesAsync(int catId, CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<string>> GetReferencedBlobUrlsAsync(CancellationToken cancellationToken = default)
     {
-        var photos = store.GetPhotos(new AdminPhotoListFilter(CatId: catId));
+        var photos = store.GetPhotos(new AdminPhotoListFilter());
         IReadOnlyList<string> names = photos
             .SelectMany(photo => new[] { photo.LegacyUrl, photo.LegacyThumbUrl })
-            .Select(url => url.Split('/').Last())
+            .Where(url => !string.IsNullOrWhiteSpace(url))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
         return Task.FromResult(names);

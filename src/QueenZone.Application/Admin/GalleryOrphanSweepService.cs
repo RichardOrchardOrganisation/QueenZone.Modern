@@ -11,7 +11,7 @@ public sealed record GalleryOrphanSweepResult(
     int DeleteFailures);
 
 /// <summary>
-/// Compares gallery blob storage against <c>PIC_FILES_T</c> per category and removes (or, in
+/// Compares each category's gallery container against the blobs <c>PIC_FILES_T</c> URLs point at and removes (or, in
 /// dry-run mode, reports) blobs with no referencing row that are older than the configured
 /// grace period. Complements the compensating delete in
 /// photo submission promotion (#590) by catching orphans left behind by the
@@ -37,9 +37,9 @@ public sealed class GalleryOrphanSweepService(
         var deleted = 0;
         var failures = 0;
 
-        // Categories sweep blob storage in parallel, but the scoped repository shares one
-        // DbContext/connection, which rejects overlapping queries ("already an open DataReader").
-        using var databaseGate = new SemaphoreSlim(1, 1);
+        // One read for every category: a photo moved to another category keeps its blob in the
+        // old container, so references are grouped by the container the stored URL points at.
+        var referencedByContainer = await LoadReferencedBlobsAsync(cancellationToken);
 
         await Parallel.ForEachAsync(
             categories,
@@ -51,20 +51,14 @@ public sealed class GalleryOrphanSweepService(
             async (category, categoryCancellationToken) =>
             {
                 var container = PhotoLegacyPath.BlobContainerName(category.Name);
-                HashSet<string>? referencedNames = null;
+                var referencedNames = referencedByContainer.GetValueOrDefault(container);
 
                 // Stream the listing page by page instead of holding a whole container (#1677).
                 await foreach (var blob in galleryPhotoBlobService.ListBlobsAsync(container, categoryCancellationToken))
                 {
                     Interlocked.Increment(ref scanned);
 
-                    // Loaded on the first blob so empty containers skip the database query.
-                    referencedNames ??= await LoadReferencedNamesAsync(
-                        category.CatId,
-                        databaseGate,
-                        categoryCancellationToken);
-
-                    if (referencedNames.Contains(blob.BlobName) || blob.LastModified > cutoff)
+                    if (referencedNames?.Contains(blob.BlobName) == true || blob.LastModified > cutoff)
                     {
                         continue;
                     }
@@ -105,20 +99,26 @@ public sealed class GalleryOrphanSweepService(
         return new GalleryOrphanSweepResult(scanned, found, deleted, failures);
     }
 
-    private async Task<HashSet<string>> LoadReferencedNamesAsync(
-        int catId,
-        SemaphoreSlim databaseGate,
+    private async Task<Dictionary<string, HashSet<string>>> LoadReferencedBlobsAsync(
         CancellationToken cancellationToken)
     {
-        await databaseGate.WaitAsync(cancellationToken);
-        try
+        var referenced = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var storedUrl in await adminPhotoRepository.GetReferencedBlobUrlsAsync(cancellationToken))
         {
-            var referenced = await adminPhotoRepository.GetReferencedBlobNamesAsync(catId, cancellationToken);
-            return new HashSet<string>(referenced, StringComparer.OrdinalIgnoreCase);
+            if (!PhotoImageUrl.TryGetServedBlob(storedUrl, out var container, out var blobName))
+            {
+                continue;
+            }
+
+            if (!referenced.TryGetValue(container, out var names))
+            {
+                names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                referenced[container] = names;
+            }
+
+            names.Add(blobName);
         }
-        finally
-        {
-            databaseGate.Release();
-        }
+
+        return referenced;
     }
 }

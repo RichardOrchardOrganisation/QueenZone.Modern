@@ -161,8 +161,10 @@ public sealed class EfIdempotencyStoreTests : IAsyncDisposable
         Assert.Equal(IdempotencyExecuteKind.Conflict, conflict.Kind);
     }
 
+    // CleanupExpiredAsync is a set-based delete over datetimeoffset that SQLite cannot translate;
+    // ExpiredTokenPurgeSqlServerTests covers it on SQL Server.
     [Fact]
-    public async Task Cleanup_RemovesExpiredRows()
+    public async Task Execute_runs_again_once_the_receipt_has_expired()
     {
         var clock = new FakeTimeProvider(DateTimeOffset.Parse("2026-08-30T00:00:00Z"));
         var timed = new EfIdempotencyStore(dbContext, clock);
@@ -177,9 +179,6 @@ public sealed class EfIdempotencyStoreTests : IAsyncDisposable
             _ => Task.FromResult<(string, IdempotencyReceipt?)>(("ok", Success("hash-a"))));
 
         clock.Advance(IdempotencyLimits.ReceiptLifetime + TimeSpan.FromMinutes(1));
-        Assert.Equal(1, await timed.CleanupExpiredAsync());
-        Assert.Equal(0, await dbContext.IdempotencyReceipts.CountAsync());
-
         var writes = 0;
         var again = await timed.ExecuteAsync(
             memberId,
@@ -194,6 +193,7 @@ public sealed class EfIdempotencyStoreTests : IAsyncDisposable
 
         Assert.Equal(IdempotencyExecuteKind.Ran, again.Kind);
         Assert.Equal(1, writes);
+        Assert.Equal(1, await dbContext.IdempotencyReceipts.CountAsync());
     }
 
     public async ValueTask DisposeAsync()

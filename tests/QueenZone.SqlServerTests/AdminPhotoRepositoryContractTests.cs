@@ -78,9 +78,10 @@ public sealed class AdminPhotoRepositoryContractTests : IAsyncLifetime
         Assert.Equal(["Brian May", "Roger Taylor"], (await Repository.GetCategoriesAsync()).Select(c => c.Name));
         Assert.Equal(new AdminPhotoCategory(9, "Brian May", "brian-may"), await Repository.GetCategoryByIdAsync(9));
         Assert.Null(await Repository.GetCategoryByIdAsync(999));
+        Assert.Empty(await Repository.GetReferencedBlobUrlsAsync());
         await Repository.CreateAsync(Request(), Editor);
-        Assert.Equal(["photo.jpg", "thumb.jpg"], (await Repository.GetReferencedBlobNamesAsync(9)).Order());
-        Assert.Empty(await Repository.GetReferencedBlobNamesAsync(11));
+        await Repository.CreateAsync(Request(cat: 11), Editor);
+        Assert.Equal(["/gallery/photo.jpg", "/gallery/thumb.jpg"], (await Repository.GetReferencedBlobUrlsAsync()).Order());
     }
 
     [Fact]

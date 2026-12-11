@@ -75,20 +75,12 @@ public sealed class EfIdempotencyStore(QueenZoneDbContext dbContext, TimeProvide
         }
     }
 
-    public async Task<int> CleanupExpiredAsync(CancellationToken cancellationToken = default)
+    public Task<int> CleanupExpiredAsync(CancellationToken cancellationToken = default)
     {
         var now = clock.GetUtcNow();
-        var expired = (await dbContext.IdempotencyReceipts.ToListAsync(cancellationToken))
+        return dbContext.IdempotencyReceipts
             .Where(row => row.ExpiresAt <= now)
-            .ToList();
-        if (expired.Count == 0)
-        {
-            return 0;
-        }
-
-        dbContext.IdempotencyReceipts.RemoveRange(expired);
-        await dbContext.SaveChangesAsync(cancellationToken);
-        return expired.Count;
+            .ExecuteDeleteAsync(cancellationToken);
     }
 
     private Task<IdempotencyReceiptEntity?> FindAsync(

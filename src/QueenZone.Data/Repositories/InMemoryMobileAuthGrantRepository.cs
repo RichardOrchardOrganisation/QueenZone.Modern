@@ -134,6 +134,16 @@ public sealed class InMemoryMobileAuthGrantRepository(SharedMobileAuthGrantStore
             RedeemedAt = code.RedeemedAt,
         };
 
+    public Task<int> PurgeExpiredAsync(DateTime expiredBefore, CancellationToken cancellationToken = default)
+    {
+        lock (store.Gate)
+        {
+            return Task.FromResult(
+                store.AuthorizationCodes.RemoveAll(code => code.ExpiresAt < expiredBefore)
+                + store.RefreshTokens.RemoveAll(token => token.ExpiresAt < expiredBefore));
+        }
+    }
+
     private static MobileAuthRefreshTokenEntity CloneRefresh(MobileAuthRefreshTokenEntity token) =>
         new()
         {

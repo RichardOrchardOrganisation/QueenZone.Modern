@@ -123,4 +123,12 @@ public sealed class EfMobileAuthGrantRepository(QueenZoneDbContext dbContext) : 
             .ExecuteUpdateAsync(
                 setters => setters.SetProperty(token => token.RevokedAt, utcNow),
                 cancellationToken);
+
+    public async Task<int> PurgeExpiredAsync(DateTime expiredBefore, CancellationToken cancellationToken = default) =>
+        await dbContext.MobileAuthAuthorizationCodes
+            .Where(code => code.ExpiresAt < expiredBefore)
+            .ExecuteDeleteAsync(cancellationToken)
+        + await dbContext.MobileAuthRefreshTokens
+            .Where(token => token.ExpiresAt < expiredBefore)
+            .ExecuteDeleteAsync(cancellationToken);
 }

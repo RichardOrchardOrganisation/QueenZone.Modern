@@ -52,4 +52,10 @@ public interface IMobileAuthGrantRepository
         Guid memberAccountId,
         DateTime utcNow,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Deletes authorization codes and refresh tokens that expired before
+    /// <paramref name="expiredBefore"/>, revoked or not. Returns the number of rows removed.
+    /// </summary>
+    Task<int> PurgeExpiredAsync(DateTime expiredBefore, CancellationToken cancellationToken = default);
 }

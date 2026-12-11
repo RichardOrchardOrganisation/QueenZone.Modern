@@ -14,8 +14,9 @@ The gallery orphan sweep lists every blob in every gallery container and compare
 | Gallery orphan sweep | `gallery-orphan-sweep` | Reports (or, with `GalleryOrphanSweep:DryRun=false`, deletes) gallery blobs with no `PIC_FILES_T` row that are older than the grace period | 6 hours |
 | Private-message report purge | `private-message-report-purge` | Deletes reports 180 days after a terminal status (ADR 0015) | 24 hours |
 | Fan-performance submission purge | `fan-performance-submission-purge` | Deletes pending audio for Rejected/Withdrawn submissions after 30 days | 24 hours |
+| Expired token purge | `expired-token-purge` | Deletes expired idempotency receipts, and mobile auth codes and refresh tokens 30 days after they expire | 24 hours |
 
-`six-hourly` runs the first two, `daily` the last two, and `all` runs all four. The jobs live in the ASP.NET-free `QueenZone.Application` library (#2439): the worker and the web hosted services both call `MaintenanceJobs` (`src/QueenZone.Application/Maintenance/MaintenanceJobs.cs`), which calls the existing purge and sweep services.
+`six-hourly` runs the first two, `daily` the last three, and `all` runs all five. The jobs live in the ASP.NET-free `QueenZone.Application` library (#2439): the worker and the web hosted services both call `MaintenanceJobs` (`src/QueenZone.Application/Maintenance/MaintenanceJobs.cs`), which calls the existing purge and sweep services.
 
 Each job runs in its own DI scope. A failing job is logged and the remaining jobs still run. The exit code is `1` when any job failed, so Task Scheduler shows the run as failed.
 
@@ -23,7 +24,7 @@ The gallery sweep streams each container listing page by page (`IGalleryPhotoBlo
 
 ## Web host behaviour
 
-`MaintenanceJobs:RunInWebHost` controls the four hosted services:
+`MaintenanceJobs:RunInWebHost` controls the five hosted services:
 
 | Environment | Value | Effect |
 |-------------|-------|--------|
