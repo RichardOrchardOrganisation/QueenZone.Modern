@@ -38,7 +38,7 @@ The current main baseline already contains
 - `TryRotate_ConcurrentRotationsOfOneGrantHaveOneWinner`: four independent contexts, one winner and one stored successor
 - `NewContext` enables the production SQL Server retrying execution strategy
 
-SQLite `EfMobileAuthGrantRepositoryTests` also covers atomic outcome, missing/replayed
+SQLite `EfMobileAuthGrantRepositoryContractTests` also covers atomic outcome, missing/replayed
 grants and insert-failure rollback. `MobileAuthRefreshTokenRotationTests` covers losing refresh
 races, retry guidance, and recovery within the replacement-token grace window.
 The retry regressions below extend those existing fixtures.
