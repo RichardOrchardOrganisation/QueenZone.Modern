@@ -394,6 +394,10 @@ describe('device-smoke harness (#1281)', () => {
       workflow.indexOf('  mobile-android-smoke:'),
       workflow.indexOf('  mobile-ios-smoke:'),
     );
+    const releaseJob = workflow.slice(
+      workflow.indexOf('  mobile-android-release:'),
+      workflow.indexOf('  mobile-ios-journeys:'),
+    );
     assert.match(smokeJob, /runs-on: \[self-hosted, macOS, ARM64, queenzone\]/);
     assert.match(smokeJob, /run-mobile-android-smoke-self-hosted\.sh/);
     assert.match(smokeJob, /Export installed Android SDK/);
@@ -412,8 +416,14 @@ describe('device-smoke harness (#1281)', () => {
     assert.doesNotMatch(smokeJob, /Enable KVM/);
     assert.doesNotMatch(smokeJob, /ANDROID_RELEASE_AVD/);
     assert.doesNotMatch(smokeJob, /ANDROID_RELEASE_EMULATOR_PORT/);
+    assert.match(smokeJob, /ADB_LIBUSB: ["']?1["']?/);
+    assert.match(releaseJob, /ADB_LIBUSB: ["']?1["']?/);
+    assert.doesNotMatch(workflow.slice(workflow.indexOf('  mobile-android-journeys:'), workflow.indexOf('  mobile-android-release:')), /ADB_LIBUSB/);
     assert.match(runner, /ANDROID_SMOKE_AVD:-QueenZone_CI_Smoke_API_36/);
     assert.match(runner, /ANDROID_SMOKE_EMULATOR_PORT:-5558/);
+    assert.match(runner, /ANDROID_ADB_START_SERVER_TIMEOUT_SECONDS:-120/);
+    assert.match(runner, /adb start-server/);
+    assert.match(runner, /ADB server start failed or timed out/);
     assert.match(runner, /system-images;android-36;google_apis;arm64-v8a/);
     assert.match(runner, /preinstall-android-emulator\.sh/);
     assert.match(runner, /ANDROID_EMULATOR_INSTALL_EMULATOR=0/);

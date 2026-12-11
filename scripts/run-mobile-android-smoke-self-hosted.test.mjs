@@ -86,6 +86,7 @@ if [ "\${FAKE_ADB_HANG:-}" = "$1" ]; then
   exec sleep 60
 fi
 case "\$1" in
+  start-server) exit 0 ;;
   devices) exit 0 ;;
   emu)
     rm -f "${state}/emulator-alive"
@@ -180,6 +181,11 @@ test('installs the API 36 arm64 system image, verifies system.img, then creates 
     assert.equal(existsSync(path.join(s.imageDir, 'system.img')), true);
     assert.match(s.calls(), /avdmanager create avd/);
     assert.match(s.calls(), /--package system-images;android-36;google_apis;arm64-v8a/);
+    const calls = s.calls();
+    const startServer = calls.indexOf('adb start-server');
+    const devices = calls.indexOf('adb devices');
+    assert.ok(startServer !== -1, 'must start the adb server before probing devices');
+    assert.ok(devices !== -1 && startServer < devices, 'adb start-server must run before adb devices');
     assert.equal(existsSync(path.join(s.results, 'android-boot-failure')), false);
     assert.equal(existsSync(path.join(s.results, 'android-install-failure')), false);
   } finally {
@@ -237,11 +243,12 @@ test('labels an emulator exit with no initial system image as infra and writes a
   }
 });
 
-for (const command of ['devices', 'emu', 'get-state', 'shell']) {
+for (const command of ['start-server', 'devices', 'emu', 'get-state', 'shell']) {
   test(`fails fast with infrastructure evidence when adb ${command} hangs`, () => {
     const s = setup();
     s.env.FAKE_ADB_HANG = command;
     s.env.ANDROID_ADB_PROBE_TIMEOUT_SECONDS = '1';
+    s.env.ANDROID_ADB_START_SERVER_TIMEOUT_SECONDS = '1';
     try {
       const r = s.run();
       assert.equal(r.error, undefined, 'the harness must terminate itself before the test deadline');

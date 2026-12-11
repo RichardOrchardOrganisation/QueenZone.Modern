@@ -94,6 +94,10 @@ jobs:
     # Reversible: previous path was GitHub-hosted Linux qemu.
     runs-on: [self-hosted, macOS, ARM64, queenzone]
     timeout-minutes: 90
+    env:
+      # Veronica's IOKit USB backend hangs on a cold adb start (#2637).
+      # libusb finishes in about 4s; keep later probes at 10s.
+      ADB_LIBUSB: "1"
     defaults:
       run:
         working-directory: src/QueenZone.Mobile
@@ -1140,6 +1144,9 @@ jobs:
       && (github.event.inputs.platform == 'android' || github.event.inputs.platform == 'both')
     runs-on: [self-hosted, macOS, ARM64, queenzone]
     timeout-minutes: 90
+    env:
+      # Same Mac as Android smoke: cold adb start hangs in usb_init without this (#2637).
+      ADB_LIBUSB: "1"
     defaults:
       run:
         working-directory: src/QueenZone.Mobile
