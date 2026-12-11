@@ -335,3 +335,32 @@ test('iOS driver timeout is classified as infra instead of selector_miss', () =>
   const selector = script.lastIndexOf('Maestro failing cause: selector or assertion miss');
   assert.ok(driver !== -1 && selector !== -1 && driver < selector);
 });
+
+test('host warm-up requests news list and published detail with bounded, logged requests', () => {
+  const host = readFileSync(new URL('../tests/QueenZone.Testing/MobileApiContractHost.cs', import.meta.url), 'utf8');
+  const publishedId = host.match(/const int PublishedNewsId = (\d+);/)[1];
+  const fn = extractFunction('warm_up_host');
+  for (const status of [0, 22, 28]) {
+    const r = bash(`set -euo pipefail
+port=5098
+curl(){ printf '%s\n' "$*" >&2; printf '0.250'; return ${status}; }
+${fn}
+warm_up_host
+echo continued`);
+    assert.equal(r.status, 0, r.stderr);
+    const calls = r.stderr.trim().split('\n');
+    assert.equal(calls.length, 2);
+    for (const [index, endpoint] of ['/api/v1/content/news', `/api/v1/content/news/${publishedId}`].entries()) {
+      assert.ok(calls[index].endsWith(`http://127.0.0.1:5098${endpoint}`));
+      assert.match(calls[index], /--max-time 60/);
+      assert.match(calls[index], /--fail/);
+      assert.match(calls[index], /--output \/dev\/null --write-out %\{time_total\}/);
+    }
+    assert.equal((r.stdout.match(/0\.250s/g) ?? []).length, 2);
+    assert.equal((r.stdout.match(/failed after/g) ?? []).length, status === 0 ? 0 : 2);
+    assert.match(r.stdout, /continued/);
+  }
+  const start = extractFunction('start_host');
+  assert.ok(start.indexOf('  warm_up_host') > start.indexOf('/health'));
+  assert.ok(start.indexOf('  warm_up_host') < start.indexOf('Contract host ready'));
+});

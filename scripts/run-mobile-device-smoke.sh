@@ -934,6 +934,23 @@ assert_single_ios_target() {
   fi
 }
 
+# Keep first-use news mapping/sanitizer work out of the device smoke journey.
+# Best effort: a slow or failed warm-up must not replace the real flow result.
+warm_up_host() {
+  # MobileApiContractHost.PublishedNewsId (not exposed in the fixture JSON).
+  local published_news_id=1003
+  local endpoint elapsed
+  for endpoint in /api/v1/content/news "/api/v1/content/news/${published_news_id}"; do
+    if elapsed=$(curl --fail --silent --show-error --max-time 60 \
+      --output /dev/null --write-out '%{time_total}' \
+      "http://127.0.0.1:${port}${endpoint}"); then
+      echo "Contract host warm-up ${endpoint}: ${elapsed}s"
+    else
+      echo "Contract host warm-up ${endpoint} failed after ${elapsed}s; continuing."
+    fi
+  done
+}
+
 start_host() {
   export ASPNETCORE_ENVIRONMENT=Testing
   export QUEENZONE_MOBILE_CONTRACT_HOST=1
@@ -993,6 +1010,7 @@ start_host() {
     exit 1
   fi
 
+  warm_up_host
   echo "Contract host ready at http://127.0.0.1:${port}"
 }
 
