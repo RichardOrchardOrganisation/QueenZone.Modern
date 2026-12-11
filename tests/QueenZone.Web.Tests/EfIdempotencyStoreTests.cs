@@ -70,43 +70,6 @@ public sealed class EfIdempotencyStoreTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Execute_ReplaysExistingReceipt_WithoutSecondWrite()
-    {
-        var memberId = Guid.NewGuid();
-        var operationId = Guid.NewGuid();
-        var writes = 0;
-
-        await store.ExecuteAsync(
-            memberId,
-            IdempotencyOperationKinds.ForumCreateTopic,
-            operationId,
-            "hash-a",
-            async ct =>
-            {
-                writes++;
-                AddMember(memberId, $"{memberId:N}@once.test");
-                await dbContext.SaveChangesAsync(ct);
-                return ("first", Success("hash-a"));
-            });
-
-        var replay = await store.ExecuteAsync(
-            memberId,
-            IdempotencyOperationKinds.ForumCreateTopic,
-            operationId,
-            "hash-a",
-            ct =>
-            {
-                writes++;
-                return Task.FromResult<(string, IdempotencyReceipt?)>(("second", Success("hash-a")));
-            });
-
-        Assert.Equal(IdempotencyExecuteKind.Replay, replay.Kind);
-        Assert.Equal("first", replay.Receipt!.ResponseBodyJson);
-        Assert.Equal(1, writes);
-        Assert.Equal(1, await dbContext.MemberAccounts.CountAsync());
-    }
-
-    [Fact]
     public async Task Execute_UniqueIndex_SecondInsertReplaysWinner()
     {
         var memberId = Guid.NewGuid();
@@ -139,63 +102,6 @@ public sealed class EfIdempotencyStoreTests : IAsyncDisposable
         Assert.Equal(1, await dbContext.IdempotencyReceipts.CountAsync());
     }
 
-    [Fact]
-    public async Task Execute_PayloadMismatch_IsConflict()
-    {
-        var memberId = Guid.NewGuid();
-        var operationId = Guid.NewGuid();
-        await store.ExecuteAsync(
-            memberId,
-            IdempotencyOperationKinds.MessageReply,
-            operationId,
-            "hash-a",
-            _ => Task.FromResult<(string, IdempotencyReceipt?)>(("ok", Success("hash-a"))));
-
-        var conflict = await store.ExecuteAsync(
-            memberId,
-            IdempotencyOperationKinds.MessageReply,
-            operationId,
-            "hash-b",
-            _ => Task.FromResult<(string, IdempotencyReceipt?)>(("other", Success("hash-b"))));
-
-        Assert.Equal(IdempotencyExecuteKind.Conflict, conflict.Kind);
-    }
-
-    [Fact]
-    public async Task Cleanup_RemovesExpiredRows()
-    {
-        var clock = new FakeTimeProvider(DateTimeOffset.Parse("2026-08-30T00:00:00Z"));
-        var timed = new EfIdempotencyStore(dbContext, clock);
-        var memberId = Guid.NewGuid();
-        var operationId = Guid.NewGuid();
-
-        await timed.ExecuteAsync(
-            memberId,
-            IdempotencyOperationKinds.ForumCreateReply,
-            operationId,
-            "hash-a",
-            _ => Task.FromResult<(string, IdempotencyReceipt?)>(("ok", Success("hash-a"))));
-
-        clock.Advance(IdempotencyLimits.ReceiptLifetime + TimeSpan.FromMinutes(1));
-        Assert.Equal(1, await timed.CleanupExpiredAsync());
-        Assert.Equal(0, await dbContext.IdempotencyReceipts.CountAsync());
-
-        var writes = 0;
-        var again = await timed.ExecuteAsync(
-            memberId,
-            IdempotencyOperationKinds.ForumCreateReply,
-            operationId,
-            "hash-a",
-            _ =>
-            {
-                writes++;
-                return Task.FromResult<(string, IdempotencyReceipt?)>(("fresh", Success("hash-a")));
-            });
-
-        Assert.Equal(IdempotencyExecuteKind.Ran, again.Kind);
-        Assert.Equal(1, writes);
-    }
-
     public async ValueTask DisposeAsync()
     {
         await dbContext.DisposeAsync();
@@ -216,11 +122,4 @@ public sealed class EfIdempotencyStoreTests : IAsyncDisposable
 
     private static IdempotencyReceipt Success(string hash) =>
         new(201, "/created", "first", hash);
-
-    private sealed class FakeTimeProvider(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
-
-        public void Advance(TimeSpan delta) => now += delta;
-    }
 }

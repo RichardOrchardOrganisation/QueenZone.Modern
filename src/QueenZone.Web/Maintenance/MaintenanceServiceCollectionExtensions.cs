@@ -23,6 +23,7 @@ public static class MaintenanceServiceCollectionExtensions
             services.AddHostedService<PrivateMessageReportPurgeHostedService>();
             services.AddHostedService<FanPerformanceSubmissionPurgeHostedService>();
             services.AddHostedService<GalleryOrphanSweepHostedService>();
+            services.AddHostedService<ExpiredTokenPurgeHostedService>();
             return services;
         }
 

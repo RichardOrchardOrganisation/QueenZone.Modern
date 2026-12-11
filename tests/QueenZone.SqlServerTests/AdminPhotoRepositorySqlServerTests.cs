@@ -128,9 +128,12 @@ public sealed class AdminPhotoRepositorySqlServerTests : IAsyncLifetime
         await CreateAsync("Other category", catId: 11, year: 1982, dateTime: BaseTime,
             url: "/gallery/photos/c.jpg", thumbUrl: "/gallery/photos/thumbs/c.jpg");
 
-        // Duplicates collapse case-insensitively; the query has no ORDER BY, so compare sorted.
-        var blobNames = await repository.GetReferencedBlobNamesAsync(9);
-        Assert.Equal(["a.jpg", "b.jpg"], blobNames.Select(name => name.ToLowerInvariant()).Order());
+        // Every category, duplicates collapsed case-insensitively; no ORDER BY, so compare sorted.
+        var urls = await repository.GetReferencedBlobUrlsAsync();
+        Assert.Equal(
+            ["/gallery/photos/a.jpg", "/gallery/photos/c.jpg", "/gallery/photos/thumbs/a.jpg",
+                "/gallery/photos/thumbs/b.jpg", "/gallery/photos/thumbs/c.jpg"],
+            urls.Select(url => url.ToLowerInvariant()).Order());
     }
 
     [Fact]

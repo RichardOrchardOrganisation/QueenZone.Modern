@@ -279,5 +279,8 @@ public sealed class AdminMemberSuspendServiceTests
             DateTime utcNow,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(false);
+
+        public Task<int> PurgeExpiredAsync(DateTime expiredBefore, CancellationToken cancellationToken = default) =>
+            Task.FromResult(0);
     }
 }

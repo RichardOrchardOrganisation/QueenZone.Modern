@@ -131,7 +131,43 @@ public sealed class GalleryOrphanSweepServiceTests
     }
 
     [Fact]
-    public async Task SweepAsync_never_overlaps_repository_queries_across_parallel_categories()
+    public async Task SweepAsync_KeepsBlobOfPhotoMovedToAnotherCategory()
+    {
+        var store = new SharedPhotoStore(SamplePhotoData.CreateSeedCategories());
+        var adminPhotoRepository = new InMemoryAdminPhotoRepository(store);
+        var categories = await adminPhotoRepository.GetCategoriesAsync();
+        var queen = categories.Single(c => c.Name == "Queen");
+        var other = categories.First(c => c.CatId != queen.CatId);
+        var picId = await adminPhotoRepository.CreateAsync(
+            new AdminPhotoCreateRequest(
+                queen.CatId, "Moved", null, 1986, DateTime.UtcNow, true,
+                PhotoLegacyPath.BuildLegacyPath(queen.Name, "moved.webp"),
+                PhotoLegacyPath.BuildLegacyPath(queen.Name, "moved_thumb.webp"),
+                200, 200, 800, 600),
+            "admin@test.local");
+
+        // The admin edit changes Cat_ID only; the blob and stored URL stay in the Queen container.
+        var photo = (await adminPhotoRepository.GetByIdAsync(picId))!;
+        await adminPhotoRepository.UpdateAsync(
+            picId,
+            new AdminPhotoUpdateRequest(photo.Title, photo.Keywords, photo.Year, photo.DateTime, other.CatId),
+            "admin@test.local");
+
+        var galleryPhotoBlobService = new RecordingGalleryPhotoBlobService();
+        var container = PhotoLegacyPath.BlobContainerName(queen.Name);
+        galleryPhotoBlobService.Seed(container, "moved.webp", Now - TimeSpan.FromHours(2));
+        galleryPhotoBlobService.Seed(container, "moved_thumb.webp", Now - TimeSpan.FromHours(2));
+
+        var service = CreateService(adminPhotoRepository, galleryPhotoBlobService, dryRun: false);
+
+        var result = await service.SweepAsync();
+
+        Assert.Equal(0, result.OrphansFound);
+        Assert.Empty(galleryPhotoBlobService.Deleted);
+    }
+
+    [Fact]
+    public async Task SweepAsync_reads_references_once_for_all_parallel_categories()
     {
         var store = new SharedPhotoStore(SamplePhotoData.CreateSeedCategories());
         var repository = new SingleConnectionAdminPhotoRepository(new InMemoryAdminPhotoRepository(store));
@@ -150,7 +186,7 @@ public sealed class GalleryOrphanSweepServiceTests
 
         var result = await service.SweepAsync();
 
-        Assert.Equal(categories.Count, repository.ReferencedNameQueries);
+        Assert.Equal(1, repository.ReferencedNameQueries);
         Assert.Equal(categories.Count, result.OrphansFound);
     }
 
@@ -175,8 +211,7 @@ public sealed class GalleryOrphanSweepServiceTests
 
         public int ReferencedNameQueries;
 
-        public async Task<IReadOnlyList<string>> GetReferencedBlobNamesAsync(
-            int catId,
+        public async Task<IReadOnlyList<string>> GetReferencedBlobUrlsAsync(
             CancellationToken cancellationToken = default)
         {
             if (Interlocked.Increment(ref active) > 1)
@@ -189,7 +224,7 @@ public sealed class GalleryOrphanSweepServiceTests
             {
                 Interlocked.Increment(ref ReferencedNameQueries);
                 await Task.Delay(20, cancellationToken);
-                return await inner.GetReferencedBlobNamesAsync(catId, cancellationToken);
+                return await inner.GetReferencedBlobUrlsAsync(cancellationToken);
             }
             finally
             {

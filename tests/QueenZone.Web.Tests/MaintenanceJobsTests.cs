@@ -19,6 +19,7 @@ public sealed class MaintenanceJobsTests
         typeof(PrivateMessageReportPurgeHostedService),
         typeof(FanPerformanceSubmissionPurgeHostedService),
         typeof(GalleryOrphanSweepHostedService),
+        typeof(ExpiredTokenPurgeHostedService),
     ];
 
     [Fact]
@@ -32,17 +33,22 @@ public sealed class MaintenanceJobsTests
 
         Assert.Equal(PrivateMessageReportPurgeHostedService.DefaultRunInterval, TimeSpan.FromHours(24));
         Assert.Equal(FanPerformanceSubmissionPurgeHostedService.DefaultRunInterval, TimeSpan.FromHours(24));
+        Assert.Equal(ExpiredTokenPurgeHostedService.DefaultRunInterval, TimeSpan.FromHours(24));
         Assert.Equal(
-            [MaintenanceJobs.PrivateMessageReportPurge, MaintenanceJobs.FanPerformanceSubmissionPurge],
+            [
+                MaintenanceJobs.PrivateMessageReportPurge,
+                MaintenanceJobs.FanPerformanceSubmissionPurge,
+                MaintenanceJobs.ExpiredTokenPurge,
+            ],
             MaintenanceJobs.Daily);
 
-        Assert.Equal(4, MaintenanceJobs.All.Count);
+        Assert.Equal(5, MaintenanceJobs.All.Count);
     }
 
     [Theory]
     [InlineData("six-hourly", "member-account-deletion,gallery-orphan-sweep")]
-    [InlineData("daily", "private-message-report-purge,fan-performance-submission-purge")]
-    [InlineData("all", "member-account-deletion,gallery-orphan-sweep,private-message-report-purge,fan-performance-submission-purge")]
+    [InlineData("daily", "private-message-report-purge,fan-performance-submission-purge,expired-token-purge")]
+    [InlineData("all", "member-account-deletion,gallery-orphan-sweep,private-message-report-purge,fan-performance-submission-purge,expired-token-purge")]
     [InlineData("gallery-orphan-sweep", "gallery-orphan-sweep")]
     public void Parse_expands_selectors(string selector, string expected)
     {
@@ -121,7 +127,41 @@ public sealed class MaintenanceJobsTests
         Assert.Contains($"Maintenance job {MaintenanceJobs.MemberAccountDeletion} completed", logs.Text);
         Assert.Contains($"Maintenance job {MaintenanceJobs.GalleryOrphanSweep} completed", logs.Text);
         Assert.Contains($"Maintenance job {MaintenanceJobs.FanPerformanceSubmissionPurge} completed", logs.Text);
+        Assert.Contains($"Maintenance job {MaintenanceJobs.ExpiredTokenPurge} completed", logs.Text);
     }
+
+    [Fact]
+    public async Task Expired_token_purge_removes_only_grants_past_the_retention_window()
+    {
+        var now = new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);
+        var store = new SharedMobileAuthGrantStore();
+        var grants = new InMemoryMobileAuthGrantRepository(store);
+        await grants.StoreRefreshTokenAsync(Grant("long-expired", now.UtcDateTime - MaintenanceJobs.ExpiredGrantRetention - TimeSpan.FromDays(1)));
+        await grants.StoreRefreshTokenAsync(Grant("recently-expired", now.UtcDateTime - TimeSpan.FromDays(1)));
+        await grants.StoreRefreshTokenAsync(Grant("live", now.UtcDateTime + TimeSpan.FromDays(1)));
+        var services = new ServiceCollection();
+        services.AddSingleton<IMobileAuthGrantRepository>(grants);
+        services.AddSingleton<IIdempotencyStore>(new InMemoryIdempotencyStore());
+        await using var provider = services.BuildServiceProvider();
+
+        await MaintenanceJobs.RunExpiredTokenPurgeAsync(
+            provider,
+            new Microsoft.Extensions.Time.Testing.FakeTimeProvider(now),
+            NullLogger.Instance,
+            CancellationToken.None);
+
+        Assert.Equal(["recently-expired", "live"], store.RefreshTokens.Select(token => token.TokenHash));
+    }
+
+    private static QueenZone.Data.Entities.MobileAuthRefreshTokenEntity Grant(string hash, DateTime expiresAt) => new()
+    {
+        Id = Guid.NewGuid(),
+        TokenHash = hash,
+        MemberAccountId = Guid.NewGuid(),
+        ClientId = "client",
+        CreatedAt = expiresAt.AddDays(-30),
+        ExpiresAt = expiresAt,
+    };
 
     [Fact]
     public async Task Worker_stops_when_cancelled()

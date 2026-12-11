@@ -193,6 +193,9 @@ internal sealed class ThrowingRevokeMobileAuthGrantRepository : IMobileAuthGrant
         DateTime utcNow,
         CancellationToken cancellationToken = default) =>
         Task.FromResult(false);
+
+    public Task<int> PurgeExpiredAsync(DateTime expiredBefore, CancellationToken cancellationToken = default) =>
+        Task.FromResult(0);
 }
 
 internal static class AdminHomePollPublishFailures

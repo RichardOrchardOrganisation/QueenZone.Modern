@@ -30,6 +30,29 @@ public sealed class MobileAuthAccountRateLimiterTests
         });
     }
 
+    [Fact]
+    public async Task IsAllowed_holds_the_limit_under_parallel_requests()
+    {
+        var limiter = new MobileAuthAccountRateLimiter(
+            new MemoryCache(new MemoryCacheOptions()),
+            TimeProvider.System,
+            Options.Create(new AuthRateLimitingOptions { AccountPermitLimit = 10, AccountWindowMinutes = 60 }),
+            new RecordingLogger());
+        var member = Guid.NewGuid();
+        using var start = new ManualResetEventSlim();
+
+        var attempts = Enumerable.Range(0, 200)
+            .Select(_ => Task.Run(() =>
+            {
+                start.Wait();
+                return limiter.IsAllowed(member);
+            }))
+            .ToArray();
+        start.Set();
+
+        Assert.Equal(10, (await Task.WhenAll(attempts)).Count(allowed => allowed));
+    }
+
     private sealed class RecordingLogger : ILogger<MobileAuthAccountRateLimiter>
     {
         public List<string> Messages { get; } = [];

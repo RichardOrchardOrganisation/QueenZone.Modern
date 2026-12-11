@@ -117,6 +117,9 @@ internal static class MobileAuthServiceTestDoubles
             DateTime utcNow,
             CancellationToken cancellationToken = default) =>
             inner.RevokeAllRefreshTokensForMemberAsync(memberAccountId, utcNow, cancellationToken);
+
+        public Task<int> PurgeExpiredAsync(DateTime expiredBefore, CancellationToken cancellationToken = default) =>
+            inner.PurgeExpiredAsync(expiredBefore, cancellationToken);
     }
 
     internal sealed class RecordingServiceLogger : ILogger<MobileAuthService>

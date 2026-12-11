@@ -41,8 +41,9 @@ internal static class QueenZoneWebRateLimitingExtensions
         return services;
     }
 
-    private static string GetClientIpPartition(HttpContext context) =>
-        context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+    // IPv6 is grouped by /64, the block one subscriber controls (same rule as the forum counters).
+    internal static string GetClientIpPartition(HttpContext context) =>
+        context.Connection.RemoteIpAddress is { } ip ? ForumClientIp.Normalize(ip).ToString() : "unknown";
 
     private static string GetMemberOrIpPartition(HttpContext context) =>
         context.User.FindFirstValue(ClaimTypes.NameIdentifier)

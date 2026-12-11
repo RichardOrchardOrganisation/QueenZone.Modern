@@ -65,7 +65,8 @@ internal static class MutationRateLimitPartitions
     {
         if (context.Connection.RemoteIpAddress is { } remoteIp)
         {
-            return remoteIp.ToString();
+            // One IPv6 subscriber holds a whole /64; keying the full address lets it rotate past every limit.
+            return ForumClientIp.Normalize(remoteIp).ToString();
         }
 
         if (!string.IsNullOrWhiteSpace(context.Connection.Id))

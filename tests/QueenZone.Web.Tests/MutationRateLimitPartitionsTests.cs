@@ -130,6 +130,23 @@ public sealed class MutationRateLimitPartitionsTests
         Assert.True(second.IsAcquired);
     }
 
+    [Theory]
+    [InlineData("2001:db8:1:2:aaaa::1", "2001:db8:1:2:bbbb::2", true)]
+    [InlineData("2001:db8:1:2::1", "2001:db8:1:3::1", false)]
+    [InlineData("::ffff:203.0.113.10", "203.0.113.10", true)]
+    [InlineData("203.0.113.10", "203.0.113.11", false)]
+    public void Client_ip_keys_group_ipv6_by_64_prefix(string firstIp, string secondIp, bool shared)
+    {
+        var first = CreateContext(firstIp);
+        var second = CreateContext(secondIp);
+
+        Assert.Equal(shared, MutationRateLimitPartitions.ClientKey(first) == MutationRateLimitPartitions.ClientKey(second));
+        Assert.Equal(
+            shared,
+            QueenZoneWebRateLimitingExtensions.GetClientIpPartition(first)
+                == QueenZoneWebRateLimitingExtensions.GetClientIpPartition(second));
+    }
+
     [Fact]
     public void ClientKey_does_not_share_unknown_bucket_without_network_metadata()
     {
