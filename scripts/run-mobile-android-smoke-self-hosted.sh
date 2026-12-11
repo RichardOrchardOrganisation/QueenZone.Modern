@@ -87,8 +87,6 @@ if ! command -v adb >/dev/null; then
 fi
 # A cold adb start on Veronica can take well over 10s (or hang in usb_init).
 # Start the server with a generous deadline before the short devices probe (#2637).
-# TEMPORARY #2637 verification only: force a cold start (Gilfoyle left a warm server).
-run_with_timeout "$adb_timeout" adb kill-server >/dev/null 2>&1 || true
 if ! run_with_timeout "$adb_start_timeout" adb start-server; then
   infra_fail "boot_failure" "ADB server start failed or timed out after ${adb_start_timeout}s."
 fi
