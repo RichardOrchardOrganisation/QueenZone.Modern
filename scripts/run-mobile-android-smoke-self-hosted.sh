@@ -28,6 +28,7 @@ printf 'avd=%s\nserial=%s\n' "$avd_name" "$serial" > "$results_dir/harness.log"
 script_dir="$(cd "$(dirname "$0")" && pwd)"
 source "$script_dir/run-with-timeout.sh"
 adb_timeout="${ANDROID_ADB_PROBE_TIMEOUT_SECONDS:-10}"
+adb_start_timeout="${ANDROID_ADB_START_SERVER_TIMEOUT_SECONDS:-120}"
 sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
 
 # Package form: system-images;android-<api>;<target>;<arch>
@@ -83,6 +84,11 @@ fi
 if ! command -v adb >/dev/null; then
   echo "adb is not installed or is not on PATH." >&2
   exit 1
+fi
+# A cold adb start on Veronica can take well over 10s (or hang in usb_init).
+# Start the server with a generous deadline before the short devices probe (#2637).
+if ! run_with_timeout "$adb_start_timeout" adb start-server; then
+  infra_fail "boot_failure" "ADB server start failed or timed out after ${adb_start_timeout}s."
 fi
 if ! devices="$(run_with_timeout "$adb_timeout" adb devices)"; then
   infra_fail "boot_failure" "ADB device discovery failed or timed out after ${adb_timeout}s."

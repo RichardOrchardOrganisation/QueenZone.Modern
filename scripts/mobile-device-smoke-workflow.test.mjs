@@ -96,6 +96,15 @@ test('Android Mac isolation stays on the dedicated AVD and port', () => {
   assert.match(androidJourneys, /runs-on: ubuntu-latest/);
 });
 
+test('self-hosted Android smoke and P0 jobs set ADB_LIBUSB so cold adb start cannot hang (#2637)', () => {
+  assert.match(androidSmoke, /^\s+ADB_LIBUSB: ["']?1["']?$/m);
+  assert.match(androidRelease, /^\s+ADB_LIBUSB: ["']?1["']?$/m);
+  assert.doesNotMatch(androidJourneys, /ADB_LIBUSB/);
+  assert.doesNotMatch(iosSmoke, /ADB_LIBUSB/);
+  assert.doesNotMatch(iosJourneys, /ADB_LIBUSB/);
+  assert.doesNotMatch(smoke.slice(0, smoke.indexOf('\njobs:')), /ADB_LIBUSB/);
+});
+
 test('self-hosted Android jobs skip GitHub dependency caches and bound leftover-daemon cleanup', () => {
   for (const [name, block] of [
     ['mobile-android-smoke', androidSmoke],
