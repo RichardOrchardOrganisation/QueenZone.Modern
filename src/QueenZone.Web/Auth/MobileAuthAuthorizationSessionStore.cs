@@ -10,6 +10,8 @@ public sealed class MobileAuthAuthorizationSessionStore(TimeProvider timeProvide
 {
     private readonly ConcurrentDictionary<string, MobileAuthAuthorizationSession> sessions = new(StringComparer.Ordinal);
 
+    internal int Count => sessions.Count;
+
     public MobileAuthAuthorizationSession Create(
         string clientId,
         string redirectUri,
@@ -18,6 +20,16 @@ public sealed class MobileAuthAuthorizationSessionStore(TimeProvider timeProvide
         string provider,
         TimeSpan lifetime)
     {
+        // Abandoned sign-ins never reach Peek or Take, so drop expired ones here or they stay until restart.
+        var now = timeProvider.GetUtcNow();
+        foreach (var (requestId, pending) in sessions)
+        {
+            if (pending.ExpiresAt <= now)
+            {
+                sessions.TryRemove(requestId, out _);
+            }
+        }
+
         var session = new MobileAuthAuthorizationSession(
             RequestId: MobileAuthPkce.CreateOpaqueToken(),
             ClientId: clientId,
@@ -25,7 +37,7 @@ public sealed class MobileAuthAuthorizationSessionStore(TimeProvider timeProvide
             CodeChallenge: codeChallenge,
             State: state,
             Provider: provider,
-            ExpiresAt: timeProvider.GetUtcNow().Add(lifetime));
+            ExpiresAt: now.Add(lifetime));
 
         sessions[session.RequestId] = session;
         return session;

@@ -40,6 +40,35 @@ public sealed class MobileAuthAuthorizationSessionStoreTests
         Assert.Null(second);
     }
 
+    [Fact]
+    public void Create_DropsAbandonedExpiredSessions()
+    {
+        var time = new FakeTimeProvider(new DateTimeOffset(2026, 8, 19, 12, 0, 0, TimeSpan.Zero));
+        var store = new MobileAuthAuthorizationSessionStore(time);
+        for (var i = 0; i < 3; i++)
+        {
+            store.Create(
+                MobileAuthOptions.DefaultClientId,
+                MobileAuthPkceTestData.RedirectUri,
+                "challenge",
+                "state",
+                MemberAuthenticationSchemes.Google,
+                TimeSpan.FromMinutes(5));
+        }
+
+        time.Advance(TimeSpan.FromMinutes(6));
+        var live = store.Create(
+            MobileAuthOptions.DefaultClientId,
+            MobileAuthPkceTestData.RedirectUri,
+            "challenge",
+            "state",
+            MemberAuthenticationSchemes.Google,
+            TimeSpan.FromMinutes(5));
+
+        Assert.Equal(1, store.Count);
+        Assert.NotNull(store.Peek(live.RequestId));
+    }
+
     private sealed class FakeTimeProvider(DateTimeOffset start) : TimeProvider
     {
         private DateTimeOffset now = start;
