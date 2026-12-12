@@ -113,6 +113,8 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+          # Release builds never restore caches another workflow could have written.
+          package-manager-cache: false
       - name: Verify production tip gates
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -145,6 +147,8 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+          # Release builds never restore caches another workflow could have written.
+          package-manager-cache: false
       - name: Validate override reason and ref
         env:
           GATE_OVERRIDE_REASON: ${{ inputs.gate_override_reason }}
@@ -173,6 +177,8 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+          # Release builds never restore caches another workflow could have written.
+          package-manager-cache: false
       - name: Log override on #2222
         env:
           GATE_OVERRIDE_REASON: ${{ inputs.gate_override_reason }}
@@ -211,6 +217,8 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+          # Release builds never restore caches another workflow could have written.
+          package-manager-cache: false
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
@@ -288,10 +296,8 @@ jobs:
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
-          cache: true
-          cache-dependency-path: |
-            **/*.csproj
-            .config/dotnet-tools.json
+          # Release builds never restore caches another workflow could have written.
+          cache: false
 
       - name: Restore
         run: |

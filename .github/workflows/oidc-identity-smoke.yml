@@ -5,11 +5,13 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
   login:
     name: OIDC login (${{ matrix.identity }})
+    permissions:
+      contents: read
+      id-token: write
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -39,6 +41,9 @@ jobs:
 
   login-prod-deploy-gated:
     name: OIDC login (prod-deploy-gated)
+    permissions:
+      contents: read
+      id-token: write
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 10

@@ -1,0 +1,7 @@
+# actionlint configuration (https://github.com/rhysd/actionlint/blob/main/docs/config.md).
+self-hosted-runner:
+  # Custom labels on the GLORY11 and macOS self-hosted runners.
+  labels:
+    - e2e
+    - queenzone
+    - ios-signing
