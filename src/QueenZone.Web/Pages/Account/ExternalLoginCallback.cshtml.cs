@@ -34,12 +34,9 @@ public sealed class ExternalLoginCallbackModel(
             : appleTokens.Protect(appleRefreshToken);
         var safeReturnUrl = LocalReturnUrl.Resolve(returnUrl);
 
+        var identity = new ExternalLoginIdentity(provider, providerKey, email, displayName, emailVerified);
         var resolution = await memberAccountService.FindOrCreateFromExternalLoginAsync(
-            provider,
-            providerKey,
-            email,
-            displayName,
-            emailVerified,
+            identity,
             HttpContext.Connection.RemoteIpAddress,
             ForumWriteRoute.Web,
             cancellationToken);
@@ -54,9 +51,7 @@ public sealed class ExternalLoginCallbackModel(
 
         return await FinishExternalLoginAsync(
             resolution,
-            provider,
-            providerKey,
-            email,
+            identity,
             displayName,
             safeReturnUrl,
             protectedAppleToken,
@@ -65,14 +60,13 @@ public sealed class ExternalLoginCallbackModel(
 
     private async Task<IActionResult> FinishExternalLoginAsync(
         ExternalLoginResolution resolution,
-        string provider,
-        string providerKey,
-        string? email,
+        ExternalLoginIdentity identity,
         string displayName,
         string safeReturnUrl,
         string? protectedAppleToken,
         CancellationToken cancellationToken)
     {
+        var (provider, providerKey, email, _, _) = identity;
         switch (resolution.Status)
         {
             case ExternalLoginStatus.SignedIn when resolution.Account is not null:

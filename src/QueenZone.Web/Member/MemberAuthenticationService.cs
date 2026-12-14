@@ -150,18 +150,16 @@ public sealed class MemberAuthenticationService(
         bool emailVerified,
         CancellationToken cancellationToken = default) =>
         FindOrCreateFromExternalLoginAsync(
-            provider, providerKey, email, displayName, emailVerified, null, ForumWriteRoute.Web, cancellationToken);
+            new ExternalLoginIdentity(provider, providerKey, email, displayName, emailVerified),
+            null, ForumWriteRoute.Web, cancellationToken);
 
     public async Task<ExternalLoginResolution> FindOrCreateFromExternalLoginAsync(
-        string provider,
-        string providerKey,
-        string? email,
-        string? displayName,
-        bool emailVerified,
+        ExternalLoginIdentity identity,
         IPAddress? clientIp,
         ForumWriteRoute route,
         CancellationToken cancellationToken = default)
     {
+        var (provider, providerKey, email, displayName, emailVerified) = identity;
         provider = MemberAuthenticationSchemes.NormalizeExternalProvider(provider) ?? provider;
 
         var existingByLogin = await memberAccountRepository.FindByExternalLoginAsync(provider, providerKey, cancellationToken);

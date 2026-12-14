@@ -101,9 +101,12 @@ internal static class QueenZoneWebAppServicesExtensions
         services.AddScoped<ForumHoldEvaluator>();
         services.AddScoped<ForumDuplicateDetector>();
         services.AddScoped<ForumAutoSuspendEvaluator>();
+        services.AddScoped<ForumPostModerationServices>();
         services.AddScoped<ForumPostWriteService>();
+        services.AddScoped<ForumEditHoldServices>();
         services.AddScoped<ForumPostEditService>();
         services.AddScoped<ForumPostReportService>();
+        services.AddScoped<ForumModerationEffects>();
         services.AddScoped<ForumModerationService>();
     }
 

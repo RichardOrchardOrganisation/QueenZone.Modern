@@ -94,6 +94,11 @@ public sealed class ForumWriteOutcome
         };
 }
 
+public sealed record ForumPostModerationServices(
+    ForumPostModerationService ModerationService,
+    ForumHoldEvaluator HoldEvaluator,
+    ForumDuplicateDetector DuplicateDetector);
+
 /// <summary>
 /// Shared create-topic and reply pipeline used by Razor Pages and
 /// <c>/api/v1/forum</c> writes so mobile posts hit the same sanitization,
@@ -105,9 +110,7 @@ public sealed class ForumPostWriteService(
     ForumPostRateLimiter rateLimiter,
     ForumPostContentService contentService,
     ForumPostWriteEffects writeEffects,
-    ForumPostModerationService moderationService,
-    ForumHoldEvaluator holdEvaluator,
-    ForumDuplicateDetector duplicateDetector,
+    ForumPostModerationServices moderation,
     TimeProvider timeProvider)
 {
     public const int SubjectMinLength = 5;
@@ -182,7 +185,7 @@ public sealed class ForumPostWriteService(
             return ForumWriteOutcome.Fail(ForumWriteStatus.CategoryNotFound);
         }
 
-        var author = await moderationService.ResolveAuthorAsync(memberId, identityName, cancellationToken);
+        var author = await moderation.ModerationService.ResolveAuthorAsync(memberId, identityName, cancellationToken);
         if (author.Status != ForumWriteStatus.Success)
         {
             return ForumWriteOutcome.Fail(author.Status);
@@ -223,7 +226,7 @@ public sealed class ForumPostWriteService(
         {
             var createdAt = timeProvider.GetUtcNow();
             var createDecision = await EvaluateCreateDecisionAsync(
-                memberId, author.AccountCreatedAt, author.ForumTrustedAt, sanitizedBody,
+                new ForumMemberContext(memberId, author.AccountCreatedAt, author.ForumTrustedAt), sanitizedBody,
                 trustedSystemAuthor, createdAt, request.Client, cancellationToken);
             if (createDecision.Reject is ForumWriteStatus reject)
             {
@@ -259,8 +262,8 @@ public sealed class ForumPostWriteService(
             if (!trustedSystemAuthor)
             {
                 await FlagIfLikelySpamAsync(
-                    memberId, author.AccountCreatedAt, author.Email, createdAt, sanitizedBody,
-                    author.ForumTrustedAt, request.Client, cancellationToken);
+                    new ForumMemberContext(memberId, author.AccountCreatedAt, author.ForumTrustedAt),
+                    author.Email, createdAt, sanitizedBody, request.Client, cancellationToken);
             }
 
             return ForumWriteOutcome.Created(
@@ -318,7 +321,7 @@ public sealed class ForumPostWriteService(
             return ForumWriteOutcome.Fail(ForumWriteStatus.TopicLocked);
         }
 
-        var author = await moderationService.ResolveAuthorAsync(memberId, identityName, cancellationToken);
+        var author = await moderation.ModerationService.ResolveAuthorAsync(memberId, identityName, cancellationToken);
         if (author.Status != ForumWriteStatus.Success)
         {
             return ForumWriteOutcome.Fail(author.Status);
@@ -354,7 +357,7 @@ public sealed class ForumPostWriteService(
         {
             var createdAt = timeProvider.GetUtcNow();
             var createDecision = await EvaluateCreateDecisionAsync(
-                memberId, author.AccountCreatedAt, author.ForumTrustedAt, sanitizedBody,
+                new ForumMemberContext(memberId, author.AccountCreatedAt, author.ForumTrustedAt), sanitizedBody,
                 trustedSystemAuthor: false, createdAt, client ?? ForumClientContext.Unknown, cancellationToken);
             if (createDecision.Reject is ForumWriteStatus reject)
             {
@@ -382,8 +385,8 @@ public sealed class ForumPostWriteService(
                 attachmentValidation.AcceptedFiles,
                 cancellationToken);
             await FlagIfLikelySpamAsync(
-                memberId, author.AccountCreatedAt, author.Email, createdAt, sanitizedBody,
-                author.ForumTrustedAt, client ?? ForumClientContext.Unknown, cancellationToken);
+                new ForumMemberContext(memberId, author.AccountCreatedAt, author.ForumTrustedAt),
+                author.Email, createdAt, sanitizedBody, client ?? ForumClientContext.Unknown, cancellationToken);
             var created = ForumWriteOutcome.Created(topicId, postId, sanitizedBody, title, createDecision.Hold);
             if (!createDecision.Hold)
             {
@@ -409,16 +412,15 @@ public sealed class ForumPostWriteService(
     private readonly record struct ForumCreateDecision(bool Hold, ForumWriteStatus? Reject);
 
     private async Task<ForumCreateDecision> EvaluateCreateDecisionAsync(
-        Guid memberId,
-        DateTime? accountCreatedAt,
-        DateTime? forumTrustedAt,
+        ForumMemberContext member,
         string sanitizedBody,
         bool trustedSystemAuthor,
         DateTimeOffset createdAt,
         ForumClientContext client,
         CancellationToken cancellationToken)
     {
-        var hold = await holdEvaluator.EvaluateCreateAsync(
+        var (memberId, accountCreatedAt, forumTrustedAt) = member;
+        var hold = await moderation.HoldEvaluator.EvaluateCreateAsync(
             memberId, accountCreatedAt, forumTrustedAt, sanitizedBody,
             trustedSystemAuthor, createdAt, cancellationToken);
         if (trustedSystemAuthor)
@@ -426,7 +428,7 @@ public sealed class ForumPostWriteService(
             return new ForumCreateDecision(false, null);
         }
 
-        var duplicate = await duplicateDetector.EvaluateCreateAsync(
+        var duplicate = await moderation.DuplicateDetector.EvaluateCreateAsync(
             memberId, sanitizedBody, hold.IsNew, createdAt, cancellationToken);
         if (duplicate.Kind == ForumDuplicateKind.Exact)
         {
@@ -453,10 +455,9 @@ public sealed class ForumPostWriteService(
     /// admin reinstatement, the same recovery path as a manual suspension.
     /// </summary>
     private Task FlagIfLikelySpamAsync(
-        Guid memberId, DateTime? accountCreatedAt, string? email, DateTimeOffset postedAt,
-        string sanitizedBody, DateTime? forumTrustedAt, ForumClientContext client,
+        ForumMemberContext member, string? email, DateTimeOffset postedAt,
+        string sanitizedBody, ForumClientContext client,
         CancellationToken cancellationToken) =>
-        moderationService.FlagIfLikelySpamAsync(
-            memberId, accountCreatedAt, email, postedAt, sanitizedBody, cancellationToken,
-            forumTrustedAt, client.Route);
+        moderation.ModerationService.FlagIfLikelySpamAsync(
+            member, email, postedAt, sanitizedBody, cancellationToken, client.Route);
 }

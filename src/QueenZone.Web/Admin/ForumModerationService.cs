@@ -20,12 +20,15 @@ public sealed record ForumModerationActionResult(
     string Message,
     bool SuspendFailed = false);
 
+public sealed record ForumModerationEffects(
+    ForumPostWriteEffects WriteEffects,
+    ICoreSitemapService CoreSitemapService);
+
 public sealed partial class ForumModerationService(
     IForumHoldRepository holds,
     IMemberAccountRepository members,
     AdminMemberSuspendService suspendService,
-    ForumPostWriteEffects writeEffects,
-    ICoreSitemapService coreSitemapService,
+    ForumModerationEffects effects,
     IForumWriteRepository forumWrites,
     TimeProvider timeProvider,
     ILogger<ForumModerationService> logger)
@@ -96,11 +99,11 @@ public sealed partial class ForumModerationService(
     private async Task ApplyApprovedEffectsAsync(
         ForumHeldPost held, int postId, bool starter, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        await writeEffects.UpsertThreadAsync(held.TopicId, held.TopicSubject, now, cancellationToken);
-        writeEffects.InvalidateForumStatsCache();
+        await effects.WriteEffects.UpsertThreadAsync(held.TopicId, held.TopicSubject, now, cancellationToken);
+        effects.WriteEffects.InvalidateForumStatsCache();
         if (!starter && held.AuthorMemberId is Guid authorId)
         {
-            await writeEffects.NotifyReplyAsync(
+            await effects.WriteEffects.NotifyReplyAsync(
                 held.TopicId, postId, authorId, held.TopicSubject, cancellationToken);
         }
     }
@@ -152,7 +155,7 @@ public sealed partial class ForumModerationService(
         }
 
         await forumWrites.UnhideAuthorForumContentAsync(memberId, updated.DisplayName, cancellationToken);
-        await coreSitemapService.InvalidateAsync(cancellationToken);
+        await effects.CoreSitemapService.InvalidateAsync(cancellationToken);
         ForumAntiSpamTelemetry.Moderated("Reinstate", "Success");
         return (true, ReinstateSuccessMessage);
     }

@@ -24,7 +24,7 @@ public sealed class ForumSignupVelocityTests
         for (var i = 0; i < 3; i++)
         {
             var created = await service.FindOrCreateFromExternalLoginAsync(
-                "Google", $"sub-create-{i}", $"create-{i}@example.com", "Fan", true, ip, ForumWriteRoute.Web);
+                new ExternalLoginIdentity("Google", $"sub-create-{i}", $"create-{i}@example.com", "Fan", true), ip, ForumWriteRoute.Web);
             Assert.Equal(ExternalLoginStatus.SignedIn, created.Status);
         }
 
@@ -46,7 +46,7 @@ public sealed class ForumSignupVelocityTests
         });
         listener.Start();
         var blocked = await service.FindOrCreateFromExternalLoginAsync(
-            "Google", "sub-blocked", "blocked@example.com", "Fan", true, ip, ForumWriteRoute.Web);
+            new ExternalLoginIdentity("Google", "sub-blocked", "blocked@example.com", "Fan", true), ip, ForumWriteRoute.Web);
 
         Assert.Equal(ExternalLoginStatus.SignupThrottled, blocked.Status);
         Assert.Null(blocked.Account);
@@ -66,22 +66,22 @@ public sealed class ForumSignupVelocityTests
         var service = CreateAuthenticationService(repository, signupIpCounter: counter);
         var ip = IPAddress.Parse("198.51.100.2");
         var first = await service.FindOrCreateFromExternalLoginAsync(
-            "Google", "sub-existing", "existing@example.com", "Fan", true, ip, ForumWriteRoute.Web);
+            new ExternalLoginIdentity("Google", "sub-existing", "existing@example.com", "Fan", true), ip, ForumWriteRoute.Web);
         Assert.Equal(ExternalLoginStatus.SignedIn, first.Status);
 
         for (var i = 0; i < 2; i++)
         {
             var extra = await service.FindOrCreateFromExternalLoginAsync(
-                "Google", $"sub-extra-{i}", $"extra-{i}@example.com", "Fan", true, ip, ForumWriteRoute.Web);
+                new ExternalLoginIdentity("Google", $"sub-extra-{i}", $"extra-{i}@example.com", "Fan", true), ip, ForumWriteRoute.Web);
             Assert.Equal(ExternalLoginStatus.SignedIn, extra.Status);
         }
 
         var blocked = await service.FindOrCreateFromExternalLoginAsync(
-            "Google", "sub-new-blocked", "new-blocked@example.com", "Fan", true, ip, ForumWriteRoute.Web);
+            new ExternalLoginIdentity("Google", "sub-new-blocked", "new-blocked@example.com", "Fan", true), ip, ForumWriteRoute.Web);
         Assert.Equal(ExternalLoginStatus.SignupThrottled, blocked.Status);
 
         var again = await service.FindOrCreateFromExternalLoginAsync(
-            "Google", "sub-existing", "existing@example.com", "Fan", true, ip, ForumWriteRoute.Web);
+            new ExternalLoginIdentity("Google", "sub-existing", "existing@example.com", "Fan", true), ip, ForumWriteRoute.Web);
         Assert.Equal(ExternalLoginStatus.SignedIn, again.Status);
         Assert.Equal(first.Account!.Id, again.Account!.Id);
         Assert.Null(await repository.FindByEmailAsync("new-blocked@example.com"));
@@ -98,14 +98,14 @@ public sealed class ForumSignupVelocityTests
         for (var i = 0; i < 3; i++)
         {
             Assert.Equal(ExternalLoginStatus.SignedIn, (await service.FindOrCreateFromExternalLoginAsync(
-                "Google", $"sub-roll-{i}", $"roll-{i}@example.com", "Fan", true, ip, ForumWriteRoute.Web)).Status);
+                new ExternalLoginIdentity("Google", $"sub-roll-{i}", $"roll-{i}@example.com", "Fan", true), ip, ForumWriteRoute.Web)).Status);
         }
 
         Assert.Equal(ExternalLoginStatus.SignupThrottled, (await service.FindOrCreateFromExternalLoginAsync(
-            "Google", "sub-roll-blocked", "roll-blocked@example.com", "Fan", true, ip, ForumWriteRoute.Web)).Status);
+            new ExternalLoginIdentity("Google", "sub-roll-blocked", "roll-blocked@example.com", "Fan", true), ip, ForumWriteRoute.Web)).Status);
         clock.Advance(TimeSpan.FromHours(1));
         var later = await service.FindOrCreateFromExternalLoginAsync(
-            "Google", "sub-roll-later", "roll-later@example.com", "Fan", true, ip, ForumWriteRoute.Web);
+            new ExternalLoginIdentity("Google", "sub-roll-later", "roll-later@example.com", "Fan", true), ip, ForumWriteRoute.Web);
         Assert.Equal(ExternalLoginStatus.SignedIn, later.Status);
         Assert.NotNull(await repository.FindByEmailAsync("roll-later@example.com"));
         Assert.Null(await repository.FindByEmailAsync("roll-blocked@example.com"));
@@ -209,11 +209,7 @@ public sealed class ForumSignupVelocityTests
             MemberAuthenticationSchemes.Google);
         return await service.CompleteExternalLoginAsync(
             started.Session!.RequestId,
-            MemberAuthenticationSchemes.Google,
-            subject,
-            email,
-            "Fan",
-            true,
+            new ExternalLoginIdentity(MemberAuthenticationSchemes.Google, subject, email, "Fan", true),
             ip,
             CancellationToken.None);
     }

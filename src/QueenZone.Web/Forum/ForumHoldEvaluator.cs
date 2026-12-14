@@ -37,9 +37,7 @@ public sealed class ForumHoldEvaluator(
     }
 
     public async Task<bool> ShouldRejectEditAsync(
-        Guid memberId,
-        DateTime? accountCreatedAt,
-        DateTime? forumTrustedAt,
+        ForumMemberContext member,
         string previousBody,
         string newBody,
         bool isAdmin,
@@ -47,6 +45,7 @@ public sealed class ForumHoldEvaluator(
         DateTimeOffset now,
         CancellationToken cancellationToken = default)
     {
+        var (memberId, accountCreatedAt, forumTrustedAt) = member;
         if (isAdmin || alreadyHeld)
         {
             return false;

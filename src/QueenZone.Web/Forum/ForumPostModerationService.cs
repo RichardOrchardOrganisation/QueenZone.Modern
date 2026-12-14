@@ -41,15 +41,14 @@ public sealed partial class ForumPostModerationService(
     }
 
     public async Task FlagIfLikelySpamAsync(
-        Guid memberId,
-        DateTime? accountCreatedAt,
+        ForumMemberContext member,
         string? email,
         DateTimeOffset postedAt,
         string sanitizedBody,
         CancellationToken cancellationToken,
-        DateTime? forumTrustedAt = null,
         ForumWriteRoute route = ForumWriteRoute.Web)
     {
+        var (memberId, accountCreatedAt, forumTrustedAt) = member;
         if (await TryFlagRegistrationWindowAsync(
             memberId, accountCreatedAt, email, postedAt, sanitizedBody, cancellationToken))
         {

@@ -22,8 +22,9 @@ internal static class ForumEditServiceTestFactory
             effects,
             forumOptions,
             members ?? new InMemoryMemberAccountRepository(),
-            holds ?? new InMemoryForumHoldRepository(new InMemoryForumWriteRepository()),
-            new ForumHoldEvaluator(repository, antiSpam, new ForumLinkExtractor(antiSpam)),
+            new ForumEditHoldServices(
+                holds ?? new InMemoryForumHoldRepository(new InMemoryForumWriteRepository()),
+                new ForumHoldEvaluator(repository, antiSpam, new ForumLinkExtractor(antiSpam))),
             TimeProvider.System);
     }
 }

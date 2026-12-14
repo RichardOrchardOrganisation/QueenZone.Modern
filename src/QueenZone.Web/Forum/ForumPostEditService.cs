@@ -13,14 +13,17 @@ public sealed record ForumPostEditResult(
     string TopicSubject = "",
     int PositionInThread = 1);
 
+public sealed record ForumEditHoldServices(
+    IForumHoldRepository Holds,
+    ForumHoldEvaluator HoldEvaluator);
+
 public sealed class ForumPostEditService(
     IForumWriteRepository forumWriteRepository,
     UgcHtml ugcHtml,
     ForumPostWriteEffects writeEffects,
     IOptions<ForumOptions> forumOptions,
     IMemberAccountRepository members,
-    IForumHoldRepository holds,
-    ForumHoldEvaluator holdEvaluator,
+    ForumEditHoldServices holdServices,
     TimeProvider timeProvider)
 {
     public async Task<ForumPostEditResult> EditAsync(
@@ -45,7 +48,7 @@ public sealed class ForumPostEditService(
             return new(ForumPostUpdateStatus.NotFound, sanitizedBody);
         }
 
-        var alreadyHeld = await holds.GetHeldAsync(post.PostId, cancellationToken) is not null;
+        var alreadyHeld = await holdServices.Holds.GetHeldAsync(post.PostId, cancellationToken) is not null;
         if (alreadyHeld && expectedUpdatedAt is null)
         {
             return new(
@@ -76,10 +79,8 @@ public sealed class ForumPostEditService(
         CancellationToken cancellationToken)
     {
         var account = await members.FindByIdAsync(actor.MemberId, cancellationToken);
-        return await holdEvaluator.ShouldRejectEditAsync(
-            actor.MemberId,
-            account?.CreatedAt,
-            account?.ForumTrustedAt,
+        return await holdServices.HoldEvaluator.ShouldRejectEditAsync(
+            new ForumMemberContext(actor.MemberId, account?.CreatedAt, account?.ForumTrustedAt),
             post.Body,
             sanitizedBody,
             actor.IsAdmin,
