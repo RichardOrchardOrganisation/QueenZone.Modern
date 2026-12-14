@@ -5,7 +5,7 @@ namespace QueenZone.Web;
 /// <summary>Process-local rolling signup counters. Addresses never leave the in-memory keys.</summary>
 public sealed class ForumSignupIpCounter(TimeProvider timeProvider)
 {
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private readonly Dictionary<IPAddress, Queue<DateTimeOffset>> buckets = [];
     private DateTimeOffset nextSweep;
 

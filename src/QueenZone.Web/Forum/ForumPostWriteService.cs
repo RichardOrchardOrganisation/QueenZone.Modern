@@ -190,10 +190,7 @@ public sealed class ForumPostWriteService(
 
         var trimmedSubject = subject?.Trim() ?? string.Empty;
         var fieldErrors = new List<ForumWriteFieldError>();
-        if (trimmedSubject.Length < SubjectMinLength || trimmedSubject.Length > SubjectMaxLength)
-        {
-            fieldErrors.Add(new ForumWriteFieldError("Subject", SubjectLengthMessage));
-        }
+        ValidateSubject(trimmedSubject, fieldErrors);
 
         var sanitizedBody = contentService.NormalizeForStorage(body);
         if (string.IsNullOrWhiteSpace(sanitizedBody))
@@ -284,6 +281,14 @@ public sealed class ForumPostWriteService(
         catch (InvalidOperationException)
         {
             return ForumWriteOutcome.Fail(ForumWriteStatus.CategoryNotFound, sanitizedBody);
+        }
+    }
+
+    private static void ValidateSubject(string subject, List<ForumWriteFieldError> fieldErrors)
+    {
+        if (subject.Length < SubjectMinLength || subject.Length > SubjectMaxLength)
+        {
+            fieldErrors.Add(new ForumWriteFieldError("Subject", SubjectLengthMessage));
         }
     }
 

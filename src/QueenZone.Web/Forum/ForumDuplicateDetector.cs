@@ -110,14 +110,7 @@ public sealed partial class ForumDuplicateDetector(
             return 0;
         }
 
-        var intersection = 0;
-        foreach (var item in left)
-        {
-            if (right.Contains(item))
-            {
-                intersection++;
-            }
-        }
+        var intersection = left.Count(right.Contains);
 
         return (double)intersection / (left.Count + right.Count - intersection);
     }
