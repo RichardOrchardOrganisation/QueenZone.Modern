@@ -148,7 +148,7 @@ public sealed class ForumHoldEvaluatorTests
         var writes = new InMemoryForumWriteRepository();
         var evaluator = Create(writes, options);
         Assert.False(await evaluator.ShouldRejectEditAsync(
-            MemberId, Now.UtcDateTime.AddDays(-1), null,
+            new ForumMemberContext(MemberId, Now.UtcDateTime.AddDays(-1), null),
             "Hello fans", "Hello https://kinpict.com", isAdmin: false, alreadyHeld: false, Now));
     }
 
@@ -198,7 +198,7 @@ public sealed class ForumHoldEvaluatorTests
         var writes = new InMemoryForumWriteRepository();
         await SeedApprovedAsync(writes, approved);
         return await Create(writes).ShouldRejectEditAsync(
-            MemberId, createdAt, null, previous, next, isAdmin, alreadyHeld, Now);
+            new ForumMemberContext(MemberId, createdAt, null), previous, next, isAdmin, alreadyHeld, Now);
     }
 
     private static async Task SeedApprovedAsync(InMemoryForumWriteRepository writes, int approved)

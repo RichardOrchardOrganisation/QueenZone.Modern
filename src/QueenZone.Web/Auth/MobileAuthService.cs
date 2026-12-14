@@ -89,15 +89,12 @@ public sealed class MobileAuthService(
         bool emailVerified,
         CancellationToken cancellationToken) =>
         CompleteExternalLoginAsync(
-            requestId, provider, providerKey, email, displayName, emailVerified, null, cancellationToken);
+            requestId, new ExternalLoginIdentity(provider, providerKey, email, displayName, emailVerified),
+            null, cancellationToken);
 
     public async Task<MobileAuthCallbackResult> CompleteExternalLoginAsync(
         string? requestId,
-        string provider,
-        string providerKey,
-        string email,
-        string displayName,
-        bool emailVerified,
+        ExternalLoginIdentity identity,
         IPAddress? clientIp,
         CancellationToken cancellationToken)
     {
@@ -112,7 +109,7 @@ public sealed class MobileAuthService(
             return MobileAuthCallbackResult.Failed("invalid_request", "Authorization request expired.");
         }
 
-        if (!string.Equals(session.Provider, provider, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(session.Provider, identity.Provider, StringComparison.OrdinalIgnoreCase))
         {
             sessions.Take(requestId);
             return MobileAuthCallbackResult.Failed(
@@ -123,11 +120,7 @@ public sealed class MobileAuthService(
         }
 
         var resolution = await memberAccountService.FindOrCreateFromExternalLoginAsync(
-            session.Provider,
-            providerKey,
-            email,
-            displayName,
-            emailVerified,
+            identity with { Provider = session.Provider },
             clientIp,
             ForumWriteRoute.Api,
             cancellationToken);

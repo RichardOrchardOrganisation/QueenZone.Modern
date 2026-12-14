@@ -157,11 +157,7 @@ public static class MobileAuthEndpoints
 
         var completed = await mobileAuth.CompleteExternalLoginAsync(
             rid,
-            provider,
-            providerKey,
-            emailValue,
-            displayName,
-            emailVerified,
+            new ExternalLoginIdentity(provider, providerKey, emailValue, displayName, emailVerified),
             httpContext.Connection.RemoteIpAddress,
             cancellationToken);
 

@@ -54,7 +54,7 @@ public sealed class ForumSitemapInvalidationTests(QueenZoneWebApplicationFactory
         if (action == "auto-suspend")
         {
             var moderation = ActivatorUtilities.CreateInstance<ForumPostModerationService>(services, forum, sitemap);
-            await moderation.FlagIfLikelySpamAsync(member.Id, member.CreatedAt, member.Email,
+            await moderation.FlagIfLikelySpamAsync(new ForumMemberContext(member.Id, member.CreatedAt), member.Email,
                 DateTimeOffset.UtcNow, "https://spam.example", CancellationToken.None);
             Assert.True((await members.FindByIdAsync(member.Id))!.IsSuspended);
         }
