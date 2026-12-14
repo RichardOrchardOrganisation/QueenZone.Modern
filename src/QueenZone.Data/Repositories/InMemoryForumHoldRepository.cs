@@ -77,26 +77,7 @@ public sealed class InMemoryForumHoldRepository(
             }
             else
             {
-                var index = store.Posts.FindIndex(item => item.PostId == postId);
-                var threadIndex = store.Threads.FindIndex(thread => thread.TopicId == post.TopicId);
-                var thread = store.Threads[threadIndex];
-                store.Posts[index] = approve
-                    ? post with { IsHidden = false, HeldAt = null, UpdatedAt = now }
-                    : post with { RejectedAt = now, UpdatedAt = now };
-                if (approve)
-                {
-                    store.Threads[threadIndex] = thread with
-                    {
-                        IsHidden = starter ? false : thread.IsHidden,
-                        HeldAt = starter ? null : thread.HeldAt,
-                        LastPostAt = now,
-                        PostCount = thread.PostCount + 1,
-                    };
-                }
-                else if (starter)
-                {
-                    store.Threads[threadIndex] = thread with { RejectedAt = now };
-                }
+                ApplyDecision(postId, post, starter, now, approve);
 
                 decision = new ForumHoldDecisionResult(ForumHoldDecisionStatus.Success, post.TopicId, starter);
                 authorId = post.MemberId;
@@ -106,6 +87,31 @@ public sealed class InMemoryForumHoldRepository(
         await ForumHoldDecisionEffects.ApplyAsync(
             decision, context, authorId, now.UtcDateTime, members, logs, ct);
         return decision;
+    }
+
+    private void ApplyDecision(
+        int postId, InMemoryForumWritePost post, bool starter, DateTimeOffset now, bool approve)
+    {
+        var index = store.Posts.FindIndex(item => item.PostId == postId);
+        var threadIndex = store.Threads.FindIndex(thread => thread.TopicId == post.TopicId);
+        var thread = store.Threads[threadIndex];
+        store.Posts[index] = approve
+            ? post with { IsHidden = false, HeldAt = null, UpdatedAt = now }
+            : post with { RejectedAt = now, UpdatedAt = now };
+        if (approve)
+        {
+            store.Threads[threadIndex] = thread with
+            {
+                IsHidden = starter ? false : thread.IsHidden,
+                HeldAt = starter ? null : thread.HeldAt,
+                LastPostAt = now,
+                PostCount = thread.PostCount + 1,
+            };
+        }
+        else if (starter)
+        {
+            store.Threads[threadIndex] = thread with { RejectedAt = now };
+        }
     }
 
     private bool TryReadPending(

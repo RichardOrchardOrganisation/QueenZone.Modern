@@ -11,7 +11,7 @@ public sealed partial class ForumPostModerationService(
     IForumWriteRepository forumWriteRepository,
     ICoreSitemapService coreSitemapService,
     TimeProvider timeProvider,
-    ILogger<ForumPostWriteService> logger,
+    ILogger<ForumPostModerationService> logger,
     ForumAutoSuspendEvaluator autoSuspendEvaluator,
     IOptions<ForumAntiSpamOptions> antiSpamOptions)
 {
