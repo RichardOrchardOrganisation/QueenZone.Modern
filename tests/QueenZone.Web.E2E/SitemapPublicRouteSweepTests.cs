@@ -283,8 +283,7 @@ public class SitemapPublicRouteSweepTests : RealDataPageTest
     {
         var stopwatch = Stopwatch.StartNew();
         TestContext.Out.WriteLine("Sitemap discovery: fetching /sitemap.xml");
-        var indexXml = await GetStringWithLiveSiteRetryAsync(httpClient, "/sitemap.xml", cancellationToken);
-        var childSitemapPaths = SitemapRouteParser.ParseIndexPaths(indexXml);
+        var childSitemapPaths = await SitemapBodyFetcher.FetchAsync(httpClient, "/sitemap.xml", cancellationToken);
         TestContext.Out.WriteLine(
             $"Sitemap discovery: index returned {childSitemapPaths.Count} child sitemaps in {stopwatch.ElapsedMilliseconds}ms");
 
@@ -295,8 +294,7 @@ public class SitemapPublicRouteSweepTests : RealDataPageTest
             var section = SitemapRouteParser.ResolveSectionName(sitemapPath);
             var childStarted = stopwatch.ElapsedMilliseconds;
             TestContext.Out.WriteLine($"Sitemap discovery: fetching {sitemapPath} (section={section})");
-            var childXml = await GetStringWithLiveSiteRetryAsync(httpClient, sitemapPath, cancellationToken);
-            var urlPaths = SitemapRouteParser.ParseUrlSetPaths(childXml);
+            var urlPaths = await SitemapBodyFetcher.FetchAsync(httpClient, sitemapPath, cancellationToken);
             TestContext.Out.WriteLine(
                 $"Sitemap discovery: {sitemapPath} returned {urlPaths.Count} URLs in {stopwatch.ElapsedMilliseconds - childStarted}ms " +
                 $"(total {stopwatch.ElapsedMilliseconds}ms)");
@@ -325,15 +323,7 @@ public class SitemapPublicRouteSweepTests : RealDataPageTest
     /// Live-site failures mean production is broken (different signal from a mirror failure).
     /// </summary>
     private static string FailureAttributionPrefix() =>
-        RealDataMarkers.IsReadOnlyMode() ? "PRODUCTION LIVE-SITE: " : string.Empty;
-
-    private static Task<string> GetStringWithLiveSiteRetryAsync(
-        HttpClient httpClient,
-        string path,
-        CancellationToken cancellationToken) =>
-        LiveSiteTransportRetry.RunAsync(
-            () => httpClient.GetStringAsync(path, cancellationToken),
-            cancellationToken: cancellationToken);
+        SitemapBodyFetcher.FailureAttributionPrefix();
 
     private static Task<IResponse?> GotoWithLiveSiteRetryAsync(IPage page, string url) =>
         LiveSiteNavigationRecheck.GotoAsync(

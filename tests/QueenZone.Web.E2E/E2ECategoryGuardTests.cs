@@ -103,6 +103,7 @@ public class E2ECategoryGuardTests
             nameof(RealDataWriteGuardTests),
             nameof(SeededSamplerTests),
             nameof(SelectorConventionGuardTests),
+            nameof(SitemapBodyFetcherTests),
             nameof(SitemapRouteParserTests),
             nameof(SmokeTests),
             nameof(SocialShareTests),
