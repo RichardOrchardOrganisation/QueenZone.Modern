@@ -1,0 +1,26 @@
+appId: org.queenzone.mobile
+---
+# THROWAWAY #2673 Step 0 baseline only. Never merge.
+# Switches Home <-> Archive 30 times in the release-embedded build.
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 45000
+- repeat:
+    times: 30
+    commands:
+      - tapOn:
+          id: tab-archive
+      - extendedWaitUntil:
+          visible:
+            id: archive-hub-screen
+          timeout: 20000
+      - tapOn:
+          id: tab-home
+      - extendedWaitUntil:
+          visible:
+            id: home-screen
+          timeout: 15000
