@@ -23,3 +23,32 @@ appId: org.queenzone.mobile
     env:
       CROSSWORD_DEEP_LINK: queenzone://crosswords/meet-the-band
 - takeScreenshot: crossword-light-repeated-link
+# THROWAWAY #2673 PR1 stress only. Never merge.
+# 33 ends on the crossword play screen inside the Home tab stack, above the
+# Appearance screen it opened, so tapping tab-home returns to Appearance (no tab
+# bar, no home-screen): that caused the selector miss in Step 0 run 51509361492.
+# Relaunch clean so the 30x Home <-> Archive loop starts from home-screen, as in
+# the passing journeys stress run 51476587117. Runs under suite=proof so logcat
+# is uploaded on pass.
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 45000
+- repeat:
+    times: 30
+    commands:
+      - tapOn:
+          id: tab-archive
+      - extendedWaitUntil:
+          visible:
+            id: archive-hub-screen
+          timeout: 20000
+      - tapOn:
+          id: tab-home
+      - extendedWaitUntil:
+          visible:
+            id: home-screen
+          timeout: 15000
