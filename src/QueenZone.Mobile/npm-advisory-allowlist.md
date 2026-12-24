@@ -108,3 +108,26 @@ or another unallowlisted high/critical advisory fails the job. Both publication
 jobs require a successful preflight, so policy failure prevents signing/upload
 in those workflows. Independent native CI jobs are not stopped by this gate;
 they do not publish store releases.
+
+
+## domutils 3.2.2 CPU exhaustion (#2673)
+
+`GHSA-42h4-gpjh-8xhf` (`removeSubsets()`) and `GHSA-67qx-9g9r-35qr`
+(`getFeed()`) affect `domutils` through 4.0.2 and are patched in
+`domutils` 4.1.0. The app pins `domutils` 4.1.2 directly, but
+`@native-html/transient-render-engine` (via `@native-html/render`) and
+`css-select` 5 (via `react-native-svg`) resolve `domutils` 3.2.2. npm
+publishes no patched 3.x release, and forcing 4.x under those consumers
+would move them off the `domhandler` 5 DOM family that the native renderer
+relies on.
+
+Both advisories are denial-of-service issues triggered by deeply nested or
+wide documents. `@native-html/render` renders news and forum HTML in the
+app, so the exception accepts exposure to hostile markup rather than
+claiming the code is unreachable. The exceptions expire on **2027-03-24**.
+Remove them once `@native-html` or `react-native-svg` adopts patched
+`domutils`, or a narrow override is verified safe.
+
+`GHSA-wp8c-jm64-5g84` (`parse5` denial of service) was fixed without an
+exception by overriding `parse5` to 8.1.1 under `jsdom` 26
+(`jest-expo`, test-only).
