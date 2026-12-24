@@ -23,3 +23,27 @@ appId: org.queenzone.mobile
     env:
       CROSSWORD_DEEP_LINK: queenzone://crosswords/meet-the-band
 - takeScreenshot: crossword-light-repeated-link
+# THROWAWAY #2673 Step 0 baseline only. Never merge.
+# After the crossword theme flow, switch Home <-> Archive 30 times in the
+# release-embedded build (runs under suite=proof so logcat is uploaded on pass).
+- tapOn:
+    id: tab-home
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 45000
+- repeat:
+    times: 30
+    commands:
+      - tapOn:
+          id: tab-archive
+      - extendedWaitUntil:
+          visible:
+            id: archive-hub-screen
+          timeout: 20000
+      - tapOn:
+          id: tab-home
+      - extendedWaitUntil:
+          visible:
+            id: home-screen
+          timeout: 15000
