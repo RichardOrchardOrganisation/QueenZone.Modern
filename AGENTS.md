@@ -2,6 +2,14 @@
 
 This repository is the modern QueenZone rebuild. The project is archive-first: it should fully expose valuable legacy public content while keeping visitor-facing archive pages read-only. News is the first live editorial slice, so the architecture should also support newly approved news articles.
 
+## When a check fails
+
+Every agent must follow [failure triage](docs/architecture/testing-policy.md#failure-triage) on local, PR, merge queue, scheduled and device failures, including failures that recover. Keep this visible in the PR and handoff.
+
+1. Before rerunning or editing, preserve the first failing command or run, SHA, environment, failing step and sanitised evidence. Inspect the logs and artifacts. For Maestro, compare the selector with the screenshot and hierarchy.
+2. Classify the cause or mark it unknown. Fix the cause and show the original defect fails the regression test. Never retry assertions or crashes, skip checks, relax assertions or raise timeouts to get green. Only documented, bounded infrastructure recovery is automatic.
+3. Report first result, diagnosis, fix or matching issue, and verification separately from retries. Track recurring or unresolved failures even when unrelated to your diff. A later pass alone cannot close them. If credentials or access block verification, name the missing capability and who can unblock it without exposing secrets.
+
 ## Source Of Truth
 
 - `README.md` gives the project overview and local development commands.

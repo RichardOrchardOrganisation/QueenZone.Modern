@@ -20,6 +20,15 @@
 - [ ] Route/page tests avoid brittle CSS class or exact markup assertions unless markup shape is the contract
 - [ ] If this PR touches EF migrations / `QueenZoneDbContext` / `Entities/`: `dotnet ef migrations has-pending-model-changes` passed, and CI **EF migrations (SQL Express mirror)** is green (or you ran `dotnet ef database update` against the SQL Express mirror locally). Production Azure SQL apply is `deploy.yml` migrate after merge.
 
+### Failed or recovered checks
+
+<!-- Follow docs/architecture/testing-policy.md#failure-triage. Include later CI failures.
+Remove this subsection when no checks failed. Keep sensitive data out of evidence. -->
+
+- First failure, commit, platform and evidence link or command
+- Cause or unknowns, fix or tracking issue and owner
+- Regression check, any retries and final result
+
 ## Legacy database checks
 
 <!-- Were opt-in legacy SQL Server / provider probes run? State RUN or NOT RUN, with the reason. -->

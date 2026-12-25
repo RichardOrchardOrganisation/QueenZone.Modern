@@ -7,6 +7,8 @@ alwaysApply: true
 
 CI blocks merge when changed-line coverage for coverable `.cs` lines in the PR diff vs `main` is below `dotnet.changedLine`, or global line coverage is below `dotnet.globalLine`. Both floors live only in `development-standards.json`; do not copy the numbers into commands or docs.
 
+On any failed or recovered check, apply [When a check fails](../../AGENTS.md#when-a-check-fails). Preserve the first result through implementation, verification, review and handoff.
+
 ## Before opening or updating a PR
 
 1. Run build + tests (`dotnet test QueenZone.sln` locally — full suite; CI shards Web.Tests separately).

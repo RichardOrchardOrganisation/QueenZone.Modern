@@ -131,6 +131,7 @@ test('Maestro invocation records preserve the original failure and recovery sepa
   const result = spawnSync('bash', ['-c', `
 set -uo pipefail
 results_dir="$1"
+GITHUB_STEP_SUMMARY="$results_dir/summary.md"
 maestro_console_log="$results_dir/maestro-console.log"
 maestro_args=(test trial.yaml)
 maestro_invocation=0
@@ -149,6 +150,10 @@ run_maestro_once
 `, 'bash', dir], { encoding: 'utf8' });
 
   assert.equal(result.status, 0, result.stderr);
+  const summary = readFileSync(path.join(dir, 'summary.md'), 'utf8');
+  assert.match(summary, /ios smoke.*invocation 1.*exit 17/);
+  assert.match(summary, /testing-policy.md#failure-triage/);
+  assert.doesNotMatch(summary, /invocation 2/);
   const lines = readFileSync(path.join(dir, 'harness.log'), 'utf8').trim().split('\n');
   const attempts = lines.filter(line => line.startsWith('maestro_attempt=')).map(line => JSON.parse(line.split('=')[1]));
   assert.deepEqual(attempts.map(a => [a.invocation, a.exitCode, a.junit, a.passed]),
