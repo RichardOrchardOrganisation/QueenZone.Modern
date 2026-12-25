@@ -16,6 +16,16 @@ class ReliabilityTests(unittest.TestCase):
     def row(self, report=REPORT, job=JOB):
         return summarize_job(RUN, job, "android", "smoke", report)
 
+    def test_verified_tool_versions_survive_grouping_without_unrelated_fields(self):
+        for versions in [
+            dict(maestro="2.14.0", adb="37.0.1", emulator="37.1.11", androidApi="36", imageRevision="7"),
+            dict(maestro="2.14.0", xcodebuild="27.2", iosRuntime="26.5"),
+        ]:
+            report = dict(REPORT, versions=dict(versions, privateValue="12.34"))
+            self.assertEqual(self.row(report)["versions"], versions)
+        invalid = dict(adb=1.5, emulator="..", maestro="2.14.0 fixture-sensitive", imageRevision=None)
+        self.assertEqual(self.row(dict(REPORT, versions=invalid))["versions"], {})
+
     def test_duplicate_run_job_invocation_and_workflow_rerun(self):
         result = collect([RUN, RUN], lambda _: [JOB, JOB],
                          lambda *_: dict(REPORT, attempts=[PASS, PASS]))
@@ -45,6 +55,8 @@ class ReliabilityTests(unittest.TestCase):
         for report in [None, dict(REPORT, sha="stale"), dict(REPORT, runAttempt=2),
                        dict(REPORT, attempts=[PASS, dict(PASS, exitCode=1)]),
                        dict(REPORT, attempts=[dict(PASS, passingCases=0)]),
+                       dict(REPORT, attempts=[dict(PASS, exitCode=False)]),
+                       dict(REPORT, schemaVersion=True),
                        dict(REPORT, attempts=[dict(PASS, invocation=2)])]:
             self.assertFalse(self.row(report)["first"])
             self.assertNotEqual(self.row(report)["evidence"], "recorded")

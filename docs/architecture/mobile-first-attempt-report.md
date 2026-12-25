@@ -23,6 +23,10 @@ the expected weekday slots separately when the workflow itself goes missing.
   the successful invocation start. An earlier setup failure with no timestamp
   has unknown cost. The job duration includes build time.
 - The sanitized job report from PR #2695 supplies the attempts and versions.
+  Android groups use the platform-tools release reported by adb, emulator,
+  API level and image revision when available. iOS groups use the selected
+  simulator runtime and Xcode release. Both include Maestro when detected.
+  Unavailable versions are omitted. Never fill missing versions from expected pins.
   Its rollout is a prerequisite for first-pass measurement. Older green
   jobs cannot retrospectively prove first-attempt success.
 

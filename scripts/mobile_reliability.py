@@ -15,6 +15,7 @@ SUITES = {"device smoke": "smoke", "extended device suite": "journeys"}
 CATEGORIES = {"setup", "build", "boot", "driver", "transport", "connection", "auth", "navigation",
               "assertion", "unknown", "passed", "cancelled", "crash", "app_crash", "install", "fixture"}
 STRESS = "Android navigation stress"
+VERSION_FIELDS = {"maestro", "xcodebuild", "adb", "iosRuntime", "emulator", "androidApi", "imageRevision"}
 
 
 def category(value):
@@ -42,7 +43,8 @@ def summarize_job(run, job, platform, suite, report):
                category="cancelled" if conclusion == "cancelled" else "unknown")
     if not isinstance(report, dict) or not report:
         return row
-    if (report.get("schemaVersion") != 1 or str(report.get("runId")) != str(run["id"])
+    if (type(report.get("schemaVersion")) is not int or report["schemaVersion"] != 1
+            or str(report.get("runId")) != str(run["id"])
             or str(report.get("runAttempt")) != "1" or report.get("job") != key
             or report.get("sha") != run["head_sha"] or report.get("event") != "schedule"
             or report.get("platform") != platform or report.get("suite") != suite):
@@ -69,13 +71,13 @@ def summarize_job(run, job, platform, suite, report):
     attempts = list(records.values())
     row["evidence"] = "recorded"
     row["versions"] = {k: v for k, v in (report.get("versions") or {}).items()
-                       if k in ("maestro", "xcodebuild", "adb") and re.fullmatch(r"[0-9.]+", str(v))}
+                       if k in VERSION_FIELDS and isinstance(v, str) and re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", v)}
     row["attempts"] = [{**{k: a[k] for k in ("deviceAttempt", "invocation", "durationSeconds") if type(a.get(k)) is int},
                         "category": category(a.get("category"))} for a in attempts]
     last = attempts[-1]
     passed = (conclusion == "success" and report.get("jobStatus") == "success"
               and report.get("category") == "passed" and last.get("category") == "passed"
-              and last.get("junit") == "passed" and last.get("exitCode") == 0
+              and last.get("junit") == "passed" and type(last.get("exitCode")) is int and last["exitCode"] == 0
               and type(last.get("passingCases")) is int and last["passingCases"] > 0)
     row["first"] = passed and list(records) == [(1, 1)] and report.get("firstPass") is True
     row["recovered"] = passed and len(records) > 1
