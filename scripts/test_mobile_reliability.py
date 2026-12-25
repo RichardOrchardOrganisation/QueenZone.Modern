@@ -1,0 +1,78 @@
+import unittest
+from mobile_reliability import collect, render, summarize_job, totals
+
+RUN = dict(id=5, head_sha="abc", status="completed", event="schedule", created_at="2026-12-01T04:00:00Z",
+           html_url="run", run_attempt=2)
+JOB = dict(name="Mobile Android device smoke", id=9, conclusion="success", html_url="job",
+           started_at="2026-12-01T04:01:00Z", completed_at="2026-12-01T04:03:00Z")
+PASS = dict(deviceAttempt=1, invocation=1, category="passed", junit="passed", passingCases=1,
+            startedAtUnix=130, durationSeconds=90, exitCode=0)
+REPORT = dict(schemaVersion=1, event="schedule", runId="5", runAttempt="1", sha="abc",
+              job="mobile-android-smoke", platform="android", suite="smoke", jobStatus="success",
+              category="passed", attempts=[PASS], firstPass=True, versions={"maestro": "2.14.0"})
+
+
+class ReliabilityTests(unittest.TestCase):
+    def row(self, report=REPORT, job=JOB):
+        return summarize_job(RUN, job, "android", "smoke", report)
+
+    def test_duplicate_run_job_invocation_and_workflow_rerun(self):
+        result = collect([RUN, RUN], lambda _: [JOB, JOB],
+                         lambda *_: dict(REPORT, attempts=[PASS, PASS]))
+        self.assertEqual(result["excluded"]["reruns"], 1)
+        self.assertEqual(len(result["rows"]), 2)
+        self.assertEqual(totals(result["rows"])["first"], 1)
+        self.assertEqual(result["rows"][0]["seconds"], 120)
+        self.assertEqual(result["rows"][1]["conclusion"], "missing")
+        self.assertIn("inconclusive", render(result))
+
+    def test_missing_reports_are_distinct_from_cancellations_and_setup_in_the_table(self):
+        missing = self.row(None)
+        cancelled = self.row(None, dict(JOB, conclusion="cancelled"))
+        text = render({"rows": [missing, cancelled]})
+        self.assertIn("first passes unknown", text)
+        self.assertIn("| android / smoke | 2 | ? | 1 | ? | ? | 1 | 2 |", text)
+
+    def test_recovered_driver_includes_restart_cost_and_is_not_first_pass(self):
+        first = dict(PASS, startedAtUnix=10, category="driver", junit="missing", exitCode=1)
+        row = self.row(dict(REPORT, attempts=[dict(PASS, deviceAttempt=2), first]))
+        self.assertFalse(row["first"])
+        self.assertTrue(row["recovered"])
+        self.assertEqual(row["category"], "driver")
+        self.assertEqual(row["recoverySeconds"], 120)
+
+    def test_missing_mismatched_conflicting_and_invalid_reports_never_pass(self):
+        for report in [None, dict(REPORT, sha="stale"), dict(REPORT, runAttempt=2),
+                       dict(REPORT, attempts=[PASS, dict(PASS, exitCode=1)]),
+                       dict(REPORT, attempts=[dict(PASS, passingCases=0)]),
+                       dict(REPORT, attempts=[dict(PASS, invocation=2)])]:
+            self.assertFalse(self.row(report)["first"])
+            self.assertNotEqual(self.row(report)["evidence"], "recorded")
+
+    def test_cancelled_or_failed_job_overrides_passing_artifact(self):
+        for outcome in ("cancelled", "failure"):
+            row = self.row(REPORT, dict(JOB, conclusion=outcome))
+            self.assertFalse(row["first"])
+            self.assertEqual(totals([row])["final"], 0)
+        self.assertEqual(self.row(None, dict(JOB, conclusion="cancelled"))["category"], "cancelled")
+
+    def test_controls_and_manual_evidence_are_separate(self):
+        for flag in ("trial", "forcedFailure"):
+            self.assertIsNone(self.row({**REPORT, flag: True}))
+        runs = [dict(RUN, event="workflow_dispatch"), dict(RUN, id=6, display_title="Android navigation stress")]
+        self.assertFalse(collect(runs, lambda _: [JOB], lambda *_: REPORT)["rows"])
+
+    def test_scheduled_window_includes_setup_failures_and_deduplicates_review_queue(self):
+        setup = dict(REPORT, category="fixture", jobStatus="failure",
+                     attempts=[dict(deviceAttempt=1, invocation=None, category="fixture")])
+        failure = self.row(setup, dict(JOB, conclusion="failure"))
+        rows = [self.row()] * 98 + [failure] * 2
+        self.assertEqual(totals(rows)["setup"], 2)
+        self.assertIn("**met**", render({"rows": rows}))
+        self.assertIn("fixture ×2", render({"rows": rows}))
+        self.assertIn("**below target**", render({"rows": rows[1:] + [failure]}))
+        self.assertIn("**inconclusive**", render({"rows": rows[1:] + [self.row(None)]}))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,45 @@
+# Scheduled device reliability
+
+The Mobile first-attempt report reads Actions with read-only permissions each
+weekday at 22:35 UTC and on manual dispatch. It writes an Actions summary and
+a 45-day JSON artifact. To reproduce locally with authenticated GitHub CLI,
+set GITHUB_REPOSITORY to the owner/repository and run
+`python3 -B scripts/mobile_reliability.py /tmp/qz-reliability`.
+
+The newest 100 scheduled device jobs on the original workflow attempt form
+the window. Manual proofs, defects, Saturday stress and workflow reruns are
+outside it. Each scheduled suite expects Android and iOS. If the entire run
+is cancelled before allocation, both are retained with unknown suite.
+A schedule that GitHub never creates cannot be seen in the run list. Check
+the expected weekday slots separately when the workflow itself goes missing.
+
+- First pass requires the matching run, SHA, job, suite, platform and attempt,
+  successful Actions status, exactly device 1 invocation 1 and passing JUnit.
+- Final success is the original job conclusion, including internal recovery.
+  Missing or mismatched evidence contributes no first pass. A question mark
+  means the entire group lacks attempt reports. Never convert it to zero
+  failures. Require 100 jobs with complete evidence for a target decision.
+- Recovery cost measures the interval from the first invocation start to
+  the successful invocation start. An earlier setup failure with no timestamp
+  has unknown cost. The job duration includes build time.
+- The sanitized job report from PR #2695 supplies the attempts and versions.
+  Its rollout is a prerequisite for first-pass measurement. Older green
+  jobs cannot retrospectively prove first-attempt success.
+
+The mobile maintainer reviews repeated symptoms within seven days of first
+observation. Compare job links, runner, SHA and versions. Confirm the same
+selector or stack before treating two symptoms as one incident. Link the
+existing issue or reopen it on recurrence. Record cause, owner, fix revision,
+next review date and a targeted negative control. Keep unrelated traces
+separate. Require the targeted control and the next 100 scheduled jobs after
+deployment with at least 98 first passes, no unexplained crashes and no
+recurrence of the affected signature before closing the reliability work.
+
+## Pre-rollout sample on 25 December 2026
+
+The 50 scheduled runs from [19 November](https://github.com/RichardOrchardOrganisation/QueenZone.Modern/actions/runs/44524399980)
+through [24 December](https://github.com/RichardOrchardOrganisation/QueenZone.Modern/actions/runs/51667932240)
+produced 71 successful jobs, 28 failures and one iOS smoke cancellation.
+Android smoke and journeys each passed 20/25. iOS smoke passed 13/25 and
+journeys passed 18/25. All 100 lacked the new job report. First-attempt
+yield and recovery cost are unknown for this sample.
