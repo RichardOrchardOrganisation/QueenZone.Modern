@@ -6,6 +6,11 @@ appId: org.queenzone.mobile
     visible:
       id: news-screen
     timeout: 20000
+# The News root can render before its first page of rows.
+- extendedWaitUntil:
+    visible:
+      id: news-story-1003
+    timeout: 15000
 - tapOn:
     id: news-story-1003
 # The hosted Simulator can briefly starve the loopback Testing host while
