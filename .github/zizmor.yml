@@ -16,4 +16,3 @@ rules:
       # Proof publisher: runs pinned kit code over default-branch JSON and
       # never checks out application code (docs/architecture/development-standards.md).
       - pr-verification-check.yml:4
-      - pr-verification-check.yml:6
