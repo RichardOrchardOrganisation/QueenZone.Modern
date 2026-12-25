@@ -836,26 +836,28 @@ collect_diagnostics() {
   fi
 }
 
-# `dotnet run` is a wrapper: killing only its pid can leave the QueenZone.TestHost
-# child listening on SMOKE_PORT. On the self-hosted Mac (also a developer
-# machine) that orphan then breaks the next run's host start. Stop the whole
-# tree: children first, TERM, short grace, then KILL.
-stop_process_tree() {
-  local pid="$1" child
-  [[ -n "$pid" ]] || return 0
-  local children
-  children="$(pgrep -P "$pid" 2>/dev/null || true)"
-  for child in $children; do
-    stop_process_tree "$child"
-  done
-  if kill -0 "$pid" 2>/dev/null; then
+# Give the wrapper and TestHost their own group before either can spawn
+# children. Process enumeration can be blocked even with pgrep on PATH.
+start_host_process() {
+  python3 -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' "$@" >"$host_log" 2>&1 &
+  host_pid=$!
+}
+
+stop_host_group() {
+  local pid="$1" target="-$1" tick
+  [[ "$pid" =~ ^[0-9]+$ && "$pid" -gt 1 ]] || return 1
+  # If startup failed before setsid(), only the launcher can exist.
+  if ! kill -TERM -- "$target" 2>/dev/null; then
     kill -TERM "$pid" 2>/dev/null || true
-    local _
-    for _ in 1 2 3 4 5; do
-      kill -0 "$pid" 2>/dev/null || break
-      sleep 1
-    done
-    kill -KILL "$pid" 2>/dev/null || true
+  fi
+  for tick in 1 2 3 4 5; do
+    if ! kill -0 -- "$target" 2>/dev/null && ! kill -0 "$pid" 2>/dev/null; then
+      break
+    fi
+    sleep 1
+  done
+  if kill -0 -- "$target" 2>/dev/null; then
+    kill -KILL -- "$target" 2>/dev/null || true
   fi
   wait "$pid" 2>/dev/null || true
 }
@@ -867,7 +869,7 @@ cleanup() {
     collect_diagnostics "exit-$status"
   fi
   if [[ -n "${host_pid}" ]]; then
-    stop_process_tree "$host_pid"
+    stop_host_group "$host_pid"
   fi
   # Re-raise the original status. macOS /bin/bash 3.2 can otherwise exit with
   # the trap's last command status after a fatal `set -u` error, which made
@@ -976,13 +978,11 @@ start_host() {
   fi
 
   echo "Starting Testing contract host on ${ASPNETCORE_URLS} (log: $host_log)..."
-  dotnet run \
+  start_host_process dotnet run \
     --project tests/QueenZone.TestHost/QueenZone.TestHost.csproj \
     --configuration Release \
     --no-build \
-    --no-launch-profile \
-    >"$host_log" 2>&1 &
-  host_pid=$!
+    --no-launch-profile
 
   for _ in $(seq 1 90); do
     if [[ -f "$fixture" ]]; then

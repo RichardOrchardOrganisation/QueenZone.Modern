@@ -2,14 +2,12 @@
 // before Maestro started was reported as step success.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, readFileSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 
 const script = readFileSync(new URL('./run-mobile-device-smoke.sh', import.meta.url), 'utf8');
-
-const hasPgrep = spawnSync('bash', ['-c', 'command -v pgrep'], { encoding: 'utf8' }).status === 0;
 
 function bash(src) {
   return spawnSync('bash', ['-c', src], { encoding: 'utf8' });
@@ -65,20 +63,54 @@ function fakeBin(files) {
   return dir;
 }
 
-test('cleanup stops the whole host process tree, not just the dotnet run wrapper', { skip: !hasPgrep && 'pgrep unavailable' }, () => {
-  const fn = extractFunction('stop_process_tree');
-  // Parent wrapper with a long-lived child, like `dotnet run` -> QueenZone.Web.
-  const r = bash(`set -euo pipefail; ${fn}
-bash -c 'sleep 300 & echo $! > "$1"; wait' _ "$TMPDIR_CHILD" &
-parent=$!
-for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$TMPDIR_CHILD" ] && break; sleep 0.2; done
-child=$(cat "$TMPDIR_CHILD")
-stop_process_tree "$parent"
-if kill -0 "$child" 2>/dev/null; then echo child-alive; exit 1; fi
-echo stopped`.replace(/\$TMPDIR_CHILD/g, path.join(mkdtempSync(path.join(os.tmpdir(), 'qz-tree-')), 'child.pid')));
-  assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /stopped/);
-  assert.match(extractFunction('cleanup'), /stop_process_tree "\$host_pid"/);
+test('cleanup stops only its host group when process listing is unavailable', t => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'qz-tree-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const source = `
+set -eu
+${extractFunction('start_host_process')}
+${extractFunction('stop_host_group')}
+pgrep() { return 3; }
+host_log="$1/host.log"
+sleep 30 >/dev/null 2>&1 &
+sibling=$!
+trap 'kill "$sibling" 2>/dev/null || true; kill -KILL -- "-$host_pid" 2>/dev/null || true' EXIT
+start_host_process bash -c 'trap "wait; exit" TERM; sleep 30 & echo $! > "$1"; wait' _ "$1/child.pid"
+for _ in {1..50}; do [ -s "$1/child.pid" ] && break; sleep 0.1; done
+child=$(cat "$1/child.pid")
+kill -0 "$child"
+stop_host_group "$host_pid"
+if kill -0 "$child" 2>/dev/null || kill -0 "$host_pid" 2>/dev/null; then echo host-alive; exit 1; fi
+kill -0 "$sibling"
+echo stopped`;
+  const result = spawnSync('bash', ['-c', source, 'test', dir], { encoding: 'utf8', timeout: 12000 });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /stopped/);
+  assert.match(extractFunction('start_host'), /start_host_process dotnet run/);
+  assert.match(extractFunction('cleanup'), /stop_host_group "\$host_pid"/);
+});
+
+test('an unresponsive host is killed after the bounded grace period', t => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'qz-host-grace-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const source = `
+set -eu
+${extractFunction('start_host_process')}
+${extractFunction('stop_host_group')}
+host_log="$1/host.log"
+start_host_process bash -c 'trap "" TERM; echo ready > "$1"; exec sleep 30' _ "$1/ready"
+trap 'kill -KILL -- "-$host_pid" 2>/dev/null || true' EXIT
+for _ in {1..50}; do [ -s "$1/ready" ] && break; sleep 0.1; done
+[ -s "$1/ready" ]
+# Advance just the grace loop without waiting five real seconds.
+ticks=0
+sleep() { ticks=$((ticks + $1)); }
+stop_host_group "$host_pid"
+if kill -0 "$host_pid" 2>/dev/null; then exit 1; fi
+echo "grace=$ticks"`;
+  const result = spawnSync('bash', ['-c', source, 'test', dir], { encoding: 'utf8', timeout: 10000 });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /grace=5/);
 });
 
 test('host start refuses a port that is already listening and names the owner', () => {
