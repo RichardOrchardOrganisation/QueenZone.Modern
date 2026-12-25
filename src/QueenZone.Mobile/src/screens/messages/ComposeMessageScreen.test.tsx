@@ -1,11 +1,13 @@
-import { allComponentProps } from '../../test/renderer';
+import * as banner from '../../ui/EnvBanner';
+import { KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import { allComponentProps, componentProps } from '../../test/renderer';
 import { Button } from '../../ui/Button';
 import { act, fireEvent, screen, userEvent, waitFor } from '@testing-library/react-native';
 import { ApiError } from '../../api/client';
 import { composeMessage, searchRecipients } from '../../api/messages';
 import { conversationDetailFixture, memberProfileFixture } from '../../test/fixtures';
 import { createMockSession } from '../../test/mockSession';
-import { fakeNavigation, flushVirtualizedList, renderWithProviders } from '../../test/render';
+import { fakeNavigation, flushVirtualizedList, renderWithProviders, testHeaderHeight } from '../../test/render';
 import { ComposeMessageScreen } from './ComposeMessageScreen';
 
 const mockSession = createMockSession();
@@ -70,6 +72,25 @@ describe('ComposeMessageScreen', () => {
     await flushVirtualizedList();
   });
 
+  it('keeps the selected-recipient editor flexible with the Android keyboard open', async () => {
+    const originalOs = Platform.OS;
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: 'android' });
+    const offset = jest.spyOn(banner, 'useEnvBannerOffset').mockReturnValue(63);
+    try {
+      await renderCompose();
+      await pickRecipient(userEvent.setup());
+      const avoiding = componentProps(KeyboardAvoidingView);
+      expect(avoiding.props.behavior).toBe('padding');
+      expect(avoiding.props.keyboardVerticalOffset).toBe(testHeaderHeight + 63);
+      expect(componentProps(ScrollView).props.keyboardShouldPersistTaps).toBe('handled');
+      expect(screen.getByLabelText('Message body')).toHaveStyle({ flexShrink: 1, minHeight: 48, maxHeight: 140 });
+      expect(screen.getByRole('button', { name: 'Send message' })).toBeOnTheScreen();
+    } finally {
+      offset.mockRestore();
+      Object.defineProperty(Platform, 'OS', { configurable: true, value: originalOs });
+    }
+  });
+
   it('debounces recipient search by 250ms', async () => {
     jest.useFakeTimers();
     try {
@@ -113,6 +134,8 @@ describe('ComposeMessageScreen', () => {
         'op-compose',
       ),
     );
+    expect(composeMessageMock).toHaveBeenCalledTimes(1);
+    expect(navigation.replace).toHaveBeenCalledTimes(1);
     expect(navigation.replace).toHaveBeenCalledWith('Conversation', { id: conversationId });
   });
 

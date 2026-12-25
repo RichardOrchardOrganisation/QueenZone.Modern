@@ -83,7 +83,9 @@
         "composeMessageBody",
         "composeMessageSubmit"
       ],
-      "flows": [],
+      "flows": [
+        "src/QueenZone.Mobile/maestro/flows/13-messages-lifecycle.yaml"
+      ],
       "specs": [],
       "selectors": [],
       "signIn": "member",

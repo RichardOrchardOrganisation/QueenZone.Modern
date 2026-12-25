@@ -1,5 +1,5 @@
 import { StatusBar } from 'expo-status-bar';
-import { useMemo, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getAppConfig } from '../config/appConfig';
@@ -10,6 +10,14 @@ import { resolveEnvBannerLabel } from './envBannerLabel';
 export const ENV_BANNER_HEIGHT = 28;
 export const ENV_BANNER_AMBER = '#FBBF24';
 export const ENV_BANNER_INK = '#111111';
+
+// Keyboard coordinates are window-relative. The native header starts below
+// this banner and its safe area, both outside of the navigator.
+const BannerOffsetContext = createContext(0);
+
+export function useEnvBannerOffset() {
+  return useContext(BannerOffsetContext);
+}
 
 type Props = {
   children: ReactNode;
@@ -33,7 +41,9 @@ export function EnvBanner({ children }: Props) {
       </View>
       <StatusBar style="dark" />
       <SafeAreaInsetsContext.Provider value={contentInsets}>
-        <View style={styles.column}>{children}</View>
+        <BannerOffsetContext.Provider value={insets.top + ENV_BANNER_HEIGHT}>
+          <View style={styles.column}>{children}</View>
+        </BannerOffsetContext.Provider>
       </SafeAreaInsetsContext.Provider>
     </View>
   );

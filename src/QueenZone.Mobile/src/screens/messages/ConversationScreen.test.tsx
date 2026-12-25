@@ -1,3 +1,4 @@
+import * as banner from '../../ui/EnvBanner';
 import { componentProps, getHostByType } from '../../test/renderer';
 import { Alert, FlatList, Keyboard, KeyboardAvoidingView, Platform } from 'react-native';
 import { act, fireEvent, screen, userEvent, waitFor } from '@testing-library/react-native';
@@ -714,6 +715,7 @@ describe('ConversationScreen', () => {
     const originalOs = Platform.OS;
     Object.defineProperty(Platform, 'OS', { configurable: true, value: 'android' });
 
+    const offset = jest.spyOn(banner, 'useEnvBannerOffset').mockReturnValue(63);
     try {
       fetchConversationMock.mockResolvedValue(conversationDetail([]));
       await renderConversation();
@@ -721,9 +723,10 @@ describe('ConversationScreen', () => {
 
       const avoiding = componentProps(KeyboardAvoidingView);
       expect(avoiding.props.behavior).toBe('padding');
-      expect(avoiding.props.keyboardVerticalOffset).toBe(testHeaderHeight);
+      expect(avoiding.props.keyboardVerticalOffset).toBe(testHeaderHeight + 63);
       expect(screen.getByTestId(testIds.conversationComposer)).toHaveStyle({ paddingBottom: 34 });
     } finally {
+      offset.mockRestore();
       Object.defineProperty(Platform, 'OS', { configurable: true, value: originalOs });
     }
   });

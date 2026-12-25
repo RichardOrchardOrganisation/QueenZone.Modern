@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { renderWithProviders } from '../test/render';
 import { testIds } from '../test/testIds';
-import { EnvBanner, ENV_BANNER_HEIGHT } from './EnvBanner';
+import { EnvBanner, ENV_BANNER_HEIGHT, useEnvBannerOffset } from './EnvBanner';
 
 const mockAppConfig = {
   appEnv: 'development' as string,
@@ -18,7 +18,8 @@ jest.mock('../config/appConfig', () => ({
 
 function InsetProbe() {
   const insets = useSafeAreaInsets();
-  return <Text>{`top-inset:${insets.top}`}</Text>;
+  const offset = useEnvBannerOffset();
+  return <Text>{`top-inset:${insets.top} banner-offset:${offset}`}</Text>;
 }
 
 describe('EnvBanner', () => {
@@ -41,7 +42,7 @@ describe('EnvBanner', () => {
     expect(screen.getByText('LOCAL')).toBeOnTheScreen();
     expect(screen.getByTestId('child')).toBeOnTheScreen();
     expect(screen.getByText('home-profile')).toBeOnTheScreen();
-    expect(screen.getByText('top-inset:0')).toBeOnTheScreen();
+    expect(screen.getByText(`top-inset:0 banner-offset:${47 + ENV_BANNER_HEIGHT}`)).toBeOnTheScreen();
     expect(screen.getByTestId(testIds.envBanner)).toHaveStyle({ height: ENV_BANNER_HEIGHT });
   });
 
@@ -71,6 +72,6 @@ describe('EnvBanner', () => {
     expect(screen.queryByTestId(testIds.envBanner)).toBeNull();
     expect(screen.queryByText('LOCAL')).toBeNull();
     expect(screen.queryByText('DEV')).toBeNull();
-    expect(screen.getByText('top-inset:47')).toBeOnTheScreen();
+    expect(screen.getByText('top-inset:47 banner-offset:0')).toBeOnTheScreen();
   });
 });
