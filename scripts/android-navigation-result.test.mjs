@@ -2,7 +2,9 @@ import test from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { assess } from './android-navigation-result.mjs';
 
 const fixture = name => readFileSync(new URL('fixtures/android-app-crash/' + name, import.meta.url), 'utf8');
@@ -16,6 +18,27 @@ test('native evidence takes precedence over a final pass or lost transport', () 
   assert.equal(assess({ ...base, transport: 'offline', logcat: hermes }).outcome, 'hermes-crash');
   assert.equal(assess({ ...base, logcat: hermes.replaceAll('hermes', 'unknown') }).outcome, 'other-app-crash');
   assert.equal(assess({ ...base, crashBuffer: fixture('java-fatal-other-process.crash-buffer') }).outcome, 'passed');
+});
+
+test('an aliased stress command records a native crash despite Maestro exit zero', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'navigation-stress-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const alias = join(dir, 'linked scripts');
+  symlinkSync(import.meta.dirname, alias, 'junction');
+  const run = status => spawnSync(process.execPath,
+    [join(alias, 'android-navigation-result.mjs'), dir, status, 'true', 'device'], { cwd: dir, encoding: 'utf8' });
+  const verdict = () => JSON.parse(readFileSync(join(dir, 'navigation-stress.json'), 'utf8')).outcome;
+  writeFileSync(join(dir, 'logcat.txt'), base.logcat);
+  const buffer = join(dir, 'logcat-crash.txt');
+  writeFileSync(buffer, fixture('fabric-parentview-java-fatal-queenzone.crash-buffer'));
+  const crashed = run('0');
+  assert.equal(crashed.status, 1, crashed.stderr);
+  assert.equal(verdict(), 'fabric-crash');
+  writeFileSync(buffer, '');
+  assert.equal(run('0').status, 0);
+  assert.equal(verdict(), 'passed');
+  assert.equal(run('').status, 1);
+  assert.equal(verdict(), 'missing-evidence');
 });
 
 test('an assertion, transport failure and missing diagnostics are distinct failures', () => {

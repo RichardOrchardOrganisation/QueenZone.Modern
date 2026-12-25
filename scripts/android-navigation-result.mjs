@@ -1,7 +1,6 @@
 // Keep the native verdict separate from Maestro's JUnit outcome.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { APP_CRASH, classifyAndroidAppCrash } from './classify-android-app-crash.mjs';
 
 export function assess({ logcat, crashBuffer, tombstone, processAlive, transport, status, consoleLog }) {
@@ -16,6 +15,8 @@ export function assess({ logcat, crashBuffer, tombstone, processAlive, transport
     else outcome = 'other-app-crash';
   } else if (transport !== 'device' || /DeviceServerDied|device offline|DEADLINE_EXCEEDED/.test(consoleLog)) {
     outcome = 'transport';
+  } else if (!Number.isInteger(status) || status < 0 || status > 255) {
+    outcome = 'missing-evidence';
   } else if (status !== 0) {
     outcome = /Assertion is false|Assertion failed|Element not found/i.test(consoleLog) ? 'assertion' : 'unclassified';
   } else if (processAlive !== 'true' || !logcat.trim()) {
@@ -26,12 +27,14 @@ export function assess({ logcat, crashBuffer, tombstone, processAlive, transport
   return { outcome, warnings, processAlive, transport, maestroStatus: status, source: crash.source };
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (import.meta.main === undefined) throw new Error('The stress check requires Node 24 LTS with import.meta.main.');
+if (import.meta.main) {
   const [dir, code, processAlive, transport] = process.argv.slice(2);
   const read = name => existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : '';
   const report = assess({
     logcat: read('logcat.txt'), crashBuffer: read('logcat-crash.txt'), tombstone: read('tombstone'),
-    consoleLog: read('maestro-console.log'), processAlive, transport, status: Number(code),
+    consoleLog: read('maestro-console.log'), processAlive, transport,
+    status: /^(0|[1-9]\d{0,2})$/.test(code) ? Number(code) : null,
   });
   const result = { ...report, sha: process.env.GITHUB_SHA ?? null, fingerprint: read('device-fingerprint.txt').trim() };
   writeFileSync(join(dir, 'navigation-stress.json'), JSON.stringify(result, null, 2));
