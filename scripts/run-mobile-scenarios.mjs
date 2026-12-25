@@ -3,7 +3,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative, resolve, sep } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MAESTRO_DIR, suiteFlows } from './check-maestro-flows.mjs';
 
@@ -47,6 +47,13 @@ export function writeEntry(directory, { file, id }) {
   return text;
 }
 
+function passedAttempt(report, platform, suite) {
+  return report?.schemaVersion === 1 && report.platform === platform && report.suite === suite
+    && report.passed === true && report.exitCode === 0 && report.junit === 'passed'
+    && Number.isSafeInteger(report.passingCases) && report.passingCases > 0
+    && Number.isSafeInteger(report.invocation) && report.invocation > 0;
+}
+
 export function runCases(platform, suite, selection, skipBuild, destination, invoke = spawnSync) {
   if (!['ios', 'android'].includes(platform)) throw new Error('Select android or ios.');
   const cases = plan(suite, selection);
@@ -78,8 +85,7 @@ export function runCases(platform, suite, selection, skipBuild, destination, inv
     } catch {
       // An early setup failure has no invocation. It cannot count as a pass.
     }
-    const passed = status === 0 && report?.passed === true && report.junit === 'passed'
-      && report.passingCases > 0 && report.platform === platform && report.suite === suite;
+    const passed = status === 0 && passedAttempt(report, platform, suite);
     results.push({ ...item, status, passed, durationMs: Date.now() - start, invocation: report?.invocation ?? null });
     writeFileSync(join(output, 'scenarios.json'), JSON.stringify({ platform, suite, selection, results }, null, 2));
     if (!passed) return status || 1;
@@ -87,7 +93,8 @@ export function runCases(platform, suite, selection, skipBuild, destination, inv
   return 0;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (import.meta.main === undefined) throw new Error('The scenario runner requires Node 24 LTS with import.meta.main.');
+if (import.meta.main) {
   const [platform, suite, selection, option, ...rest] = process.argv.slice(2);
   if (rest.length || (option && option !== '--skip-build')) throw new Error('Only --skip-build is supported.');
   process.exitCode = runCases(platform, suite, selection, option === '--skip-build',

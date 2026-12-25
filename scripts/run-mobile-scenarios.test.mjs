@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -12,9 +12,10 @@ function output(t) {
   return dir;
 }
 
-function success(env, suite) {
+function success(env, suite, overrides = {}) {
   writeFileSync(join(env.SMOKE_RESULTS_DIR, 'attempt.json'), JSON.stringify({
-    passed: true, platform: 'ios', suite, passingCases: 1, junit: 'passed', invocation: 1,
+    schemaVersion: 1, passed: true, platform: 'ios', suite, passingCases: 1,
+    junit: 'passed', invocation: 1, exitCode: 0, ...overrides,
   }));
   return { status: 0 };
 }
@@ -67,6 +68,25 @@ test('a failed assertion, missing evidence, cancellation or mismatched report st
     assert.equal(status, mode === 'failed' ? 7 : 1);
   }
   assert.equal(readdirSync(dir).length, 4);
+});
+
+test('invoking through an alias still rejects an unknown case before device setup', t => {
+  const alias = join(output(t), 'linked scripts');
+  symlinkSync(import.meta.dirname, alias, 'junction');
+  const result = spawnSync(process.execPath, [join(alias, 'run-mobile-scenarios.mjs'), 'ios', 'smoke', '10'],
+    { encoding: 'utf8' });
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /Select all, reverse or a two-digit scenario in smoke/);
+});
+
+test('invalid attempt fields cannot supply passing evidence for an isolated case', t => {
+  const dir = output(t);
+  for (const change of [{ exitCode: false }, { exitCode: 1 }, { passingCases: true },
+    { passingCases: '1' }, { invocation: 0 }, { invocation: null }, { schemaVersion: 2 }]) {
+    const code = runCases('ios', 'smoke', '01', true, dir, (_, args, { env }) =>
+      success(env, 'smoke', change));
+    assert.equal(code, 1, JSON.stringify(change));
+  }
 });
 
 test('unknown cases and proof overrides fail before touching any device', t => {
