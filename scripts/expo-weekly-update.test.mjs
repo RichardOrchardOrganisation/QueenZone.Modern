@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
@@ -412,9 +412,7 @@ test('the weekly workflow uses a PAT, remote doctor, the pin script, and is not 
   assert.doesNotMatch(workflow, /EXPO_OFFLINE\s*=/);
   assert.match(workflow, new RegExp(TOKEN_SECRET_NAME));
   assert.match(workflow, /EXPO_WEEKLY_PR_TOKEN is not set/);
-  assert.match(workflow, /EXPO_WEEKLY_PR_TOKEN is present\./);
   assert.doesNotMatch(workflow, /length \$\{#/);
-  assert.match(workflow, /GITHUB_TOKEN cannot/);
   assert.match(workflow, new RegExp(WEEKLY_BRANCH));
   assert.match(workflow, /scripts\/expo-weekly-update\.mjs check-pin --json/);
   assert.match(workflow, /uses: actions\/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1/);
@@ -432,6 +430,64 @@ test('the weekly workflow uses a PAT, remote doctor, the pin script, and is not 
     encoding: 'utf8',
   });
   assert.match(foundTests.replaceAll('\\', '/'), /(^|\/)scripts\/expo-weekly-update\.test\.mjs$/m);
+});
+
+test('publisher preflight checks identity before alignment and never prints its credential', () => {
+  const job = workflowJob('check-publisher');
+  assert.doesNotMatch(job, /checkout@|npm|npx/);
+  assert.match(workflowJob('align'), /needs: check-publisher/);
+  const script = job.split('run: |')[1];
+  const run = (token, status) => spawnSync('bash', ['-c', `
+    gh() {
+      [[ "$*" == 'api user --silent' ]] || exit 8
+      echo identity-probe
+      return ${status}
+    }
+    ${script}`], { encoding: 'utf8', env: { PATH: process.env.PATH, GH_TOKEN: token } });
+  const missing = run('', 0);
+  assert.equal(missing.status, 1);
+  assert.match(missing.stdout, /EXPO_WEEKLY_PR_TOKEN is not set/);
+  assert.doesNotMatch(missing.stdout, /identity-probe/);
+  for (const status of [0, 1]) {
+    const result = run('fixture-only', status);
+    assert.equal(result.status, status);
+    assert.match(result.stdout, /identity-probe/);
+    assert.doesNotMatch(result.stdout + result.stderr, /fixture-only/);
+  }
+});
+
+test('weekly publish updates only the matching PR and closes it only on an empty diff', () => {
+  const script = workflowJob('publish-pr').split('run: |')[1];
+  const publish = (hasChanges, matching) => {
+    const candidates = [
+      { number: 1, author: { login: 'other' }, isCrossRepository: false },
+      { number: 2, author: { login: 'publisher' }, isCrossRepository: true },
+    ];
+    if (matching) candidates.push({ number: 3, author: { login: 'publisher' }, isCrossRepository: false });
+    const result = spawnSync('bash', ['-c', `
+      git() {
+        if [[ "$*" == *"push --force"* ]]; then echo pushed; fi
+      }
+      gh() {
+        case "$1 $2" in
+          "api user") if [[ "$4" == .login ]]; then echo publisher; else echo 123; fi ;;
+          "pr list") echo "$CANDIDATES" ;;
+          "pr create"|"pr edit"|"pr close") echo "$2 $3" ;;
+          *) exit 8 ;;
+        esac
+      }
+      ${script}`], { encoding: 'utf8', env: {
+      PATH: process.env.PATH, RUNNER_TEMP: tmpdir(), HAS_CHANGES: String(hasChanges),
+      GH_TOKEN: 'fixture-only', CANDIDATES: JSON.stringify(candidates),
+    } });
+    assert.equal(result.status, 0, result.stderr);
+    assert.doesNotMatch(result.stdout + result.stderr, /fixture-only/);
+    return result.stdout;
+  };
+  assert.doesNotMatch(publish(false, false), /pushed|create |edit |close /);
+  assert.match(publish(false, true), /close 3/);
+  assert.match(publish(true, false), /pushed\ncreate --base/);
+  assert.match(publish(true, true), /pushed\nedit 3\nedit 3/);
 });
 
 test('the weekly workflow isolates the write PAT from npm and closes a stale PR', () => {
