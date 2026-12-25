@@ -6,4 +6,3 @@ name: Forced assertion failure (diagnostics proof)
     clearState: true
 - assertVisible:
     id: this-id-does-not-exist-on-purpose
-    timeout: 5000
