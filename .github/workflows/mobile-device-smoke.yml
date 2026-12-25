@@ -222,7 +222,7 @@ jobs:
           ANDROID_SMOKE_FORCE_AVD: ${{ env.NAVIGATION_STRESS == 'true' && '1' || '0' }}
           ANDROID_SMOKE_AVD: QueenZone_CI_Smoke_API_36
           ANDROID_SMOKE_EMULATOR_PORT: "5558"
-          DEVICE_SUITE: ${{ env.NAVIGATION_STRESS == 'true' && 'stress' || github.event.inputs.suite || 'smoke' }}
+          DEVICE_SUITE: ${{ env.NAVIGATION_STRESS == 'true' && 'smoke' || github.event.inputs.suite || 'smoke' }}
           DEVICE_FEATURE: ${{ github.event.inputs.feature }}
         run: |
           unset ConnectionStrings__QueenZoneLegacy || true

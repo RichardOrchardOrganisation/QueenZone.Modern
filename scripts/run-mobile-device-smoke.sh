@@ -138,13 +138,8 @@ if [[ "$dump_android_host" != true ]] && [[ "$self_test_adb_timeout" != true ]] 
   exit 2
 fi
 
-if [[ "$suite" != "stress" ]] && [[ "$suite" != "smoke" ]] && [[ "$suite" != "journeys" ]] && [[ "$suite" != "release" ]] && [[ "$suite" != "proof" ]]; then
-  echo "--suite smoke|journeys|release|proof|stress is required (default smoke)." >&2
-  exit 2
-fi
-
-if [[ "$suite" = stress && "$platform" != android ]]; then
-  echo "Navigation stress is Android only." >&2
+if [[ "$suite" != "smoke" ]] && [[ "$suite" != "journeys" ]] && [[ "$suite" != "release" ]] && [[ "$suite" != "proof" ]]; then
+  echo "--suite smoke|journeys|release|proof is required (default smoke)." >&2
   exit 2
 fi
 
@@ -156,6 +151,15 @@ fi
 if [[ "$prove_failure" = true ]] && [[ "$suite" != "smoke" ]]; then
   echo "--prove-failure is only valid with --suite smoke." >&2
   exit 2
+fi
+
+# The stress workflow reuses the isolated Android smoke job and its APK.
+if [[ "${NAVIGATION_STRESS:-false}" = true ]]; then
+  if [[ "$platform" != android || "$suite" != smoke || "$prove_failure" = true ]]; then
+    echo "Navigation stress requires the Android smoke job without a forced failure." >&2
+    exit 2
+  fi
+  suite=stress
 fi
 
 if [[ "$platform" = "ios" ]] && [[ "$(uname -s)" != "Darwin" ]]; then
@@ -1437,8 +1441,8 @@ if [[ "$platform" = "android" ]] \
   detect_android_app_crash
 fi
 if [[ "$platform" = "android" ]] \
-  && [[ "$maestro_status" -ne 0 ]] \
   && [[ "$suite" != stress ]] \
+  && [[ "$maestro_status" -ne 0 ]] \
   && ! android_app_crashed \
   && android_transport_died; then
   echo "Maestro lost the Android device transport; recovering ADB and retrying once."

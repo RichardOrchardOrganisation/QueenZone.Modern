@@ -1,4 +1,6 @@
 import test from 'node:test';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { assess } from './android-navigation-result.mjs';
@@ -35,8 +37,20 @@ test('weekly stress is single-attempt, archived on success and includes the nati
   assert.match(workflow, /cron: "0 8 \* \* 6"/);
   assert.match(workflow, /android-smoke\.outcome == 'failure' && env.NAVIGATION_STRESS != 'true'/);
   assert.match(workflow, /always\(\) && env.NAVIGATION_STRESS == 'true'/);
-  assert.match(shell, /suite" != stress \]\][^\n]*\n\s*&& ! android_app_crashed/);
+  assert.match(workflow, /DEVICE_SUITE: .*NAVIGATION_STRESS == 'true' && 'smoke'/);
+  assert.match(shell, /suite" != stress \]\][\s\S]{0,180}&& android_transport_died/);
   assert.match(shell, /android-navigation-result\.mjs.*\|\| maestro_status=1/);
   assert.match(flow, /times: 12[\s\S]*tab-archive[\s\S]*tab-home[\s\S]*31-crossword.yaml[\s\S]*crossword-list-meet-the-band[\s\S]*times: 5[\s\S]*openLink:[\s\S]*crossword-play-screen/);
   assert.doesNotMatch(flow, /optional:|retry:/);
+});
+
+test('stress cannot override another platform, suite or deliberate failure', () => {
+  const script = fileURLToPath(new URL('./run-mobile-device-smoke.sh', import.meta.url));
+  for (const args of [['ios'], ['android', '--suite', 'journeys'], ['android', '--prove-failure']]) {
+    const result = spawnSync('bash', [script, '--platform', ...args], {
+      encoding: 'utf8', env: { ...process.env, NAVIGATION_STRESS: 'true' },
+    });
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /Navigation stress requires/);
+  }
 });
