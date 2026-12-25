@@ -801,6 +801,14 @@ start_android_watchdog() {
   echo "android_watchdog_pid=$android_watchdog_pid" >> "$results_dir/harness.log"
 }
 
+install_android_apk() {
+  if ! python3 scripts/mobile_device_phase.py android-install 120 adb install -r "$apk"; then
+    echo "class=apk_install_failure" > "$results_dir/android-apk-install-failure"
+    echo "Android APK installation failed before Maestro. See the adb install error." >&2
+    return 1
+  fi
+}
+
 collect_diagnostics() {
   local reason="${1:-unknown}"
   echo "collect_diagnostics reason=$reason" >> "$results_dir/harness.log"
@@ -1209,7 +1217,7 @@ if [[ "$platform" = "android" ]]; then
     write_android_transport_marker "device-not-responsive-before-install"
     exit 1
   fi
-  python3 scripts/mobile_device_phase.py android-install 120 adb install -r "$apk"
+  install_android_apk
   start_android_logcat
   start_android_watchdog
   if [[ "$suite" = "journeys" ]]; then
@@ -1455,7 +1463,7 @@ if [[ "$platform" = "android" ]] \
     if [[ "$android_ready" = true ]]; then
       start_android_logcat
       start_android_watchdog
-      adb install -r "$apk"
+      install_android_apk
       set +e
       run_maestro_once
       maestro_status=$?

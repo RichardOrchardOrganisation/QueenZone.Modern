@@ -91,3 +91,26 @@ print("HTTP/1.1 " + os.environ["RESPONSE"] + " Response\\r\\n\\r\\nsensitive")
   }
   assert.equal(check('200', 'bad-port').status, 2);
 });
+
+test('an APK rejection never reaches Maestro or enters the system image retry path', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'qz-apk-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'adb'), '#!/bin/sh\necho INSTALL_FAILED_VERSION_DOWNGRADE >&2\nexit 1\n', { mode: 0o755 });
+  const script = readFileSync('scripts/run-mobile-device-smoke.sh', 'utf8');
+  const install = script.match(/^install_android_apk\(\) \{[\s\S]*?^\}/m)?.[0];
+  assert.ok(install);
+  const r = spawnSync('bash', ['-c', `set -eu
+    results_dir="$1"
+    apk='app-release.apk'
+    ${install}
+    install_android_apk
+    echo 'entered Maestro'
+  `, 'bash', dir], { env: { ...process.env, PATH: dir + ':' + process.env.PATH }, encoding: 'utf8', timeout: 5000 });
+  assert.equal(r.status, 1);
+  assert.doesNotMatch(r.stdout, /entered Maestro/);
+  assert.match(r.stderr, /INSTALL_FAILED_VERSION_DOWNGRADE/);
+  assert.equal(readFileSync(join(dir, 'android-apk-install-failure'), 'utf8'), 'class=apk_install_failure\n');
+  const workflow = readFileSync('.github/workflows/mobile-device-smoke.yml', 'utf8');
+  assert.equal([...workflow.matchAll(/android-apk-install-failure" \]; then\n +echo "retry=false"/g)].length, 2);
+  assert.equal([...workflow.matchAll(/::error::Android .*APK installation failed/g)].length, 2);
+});
