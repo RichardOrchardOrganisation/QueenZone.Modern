@@ -77,6 +77,8 @@ concurrency:
 env:
   SIXLABORS_LICENSE_KEY: ${{ secrets.SIXLABORS_LICENSE_KEY }}
   SMOKE_PORT: "5098"
+  # Only workflow retry steps may restart an eligible pre-flow failure.
+  QZ_DEVICE_RECOVERY: workflow
   # Android smoke (#1454) uses the self-hosted Mac + isolated AVD/port.
   # Hosted ubuntu-latest qemu still dies intermittently (transport_death /
   # emulator-gone, not OOM). Journeys stay on that hosted path. P0 release
@@ -582,6 +584,7 @@ jobs:
 
       - name: Create job iPhone Simulator
         working-directory: .
+        timeout-minutes: 10
         run: bash ./scripts/ios-ci-simulator.sh create
 
       - name: Run iOS device smoke
@@ -653,6 +656,7 @@ jobs:
       # the current shell does not. Recreate here so the retry harness and
       # always() cleanup target the fresh Simulator, not the one just deleted.
       - name: Recreate job iPhone Simulator for infra retry
+        timeout-minutes: 12
         if: steps.ios-smoke-classify.outputs.retry == 'true'
         working-directory: .
         env:
@@ -694,6 +698,7 @@ jobs:
       - name: Delete job iPhone Simulator
         if: always()
         working-directory: .
+        timeout-minutes: 2
         run: bash ./scripts/ios-ci-simulator.sh cleanup
 
       - name: Delete job DerivedData
@@ -1413,6 +1418,7 @@ jobs:
 
       - name: Create job iPhone Simulator
         working-directory: .
+        timeout-minutes: 10
         run: bash ./scripts/ios-ci-simulator.sh create
 
       - name: Run iOS device journeys
@@ -1439,6 +1445,7 @@ jobs:
       - name: Delete job iPhone Simulator
         if: always()
         working-directory: .
+        timeout-minutes: 2
         run: bash ./scripts/ios-ci-simulator.sh cleanup
 
       - name: Delete job DerivedData
