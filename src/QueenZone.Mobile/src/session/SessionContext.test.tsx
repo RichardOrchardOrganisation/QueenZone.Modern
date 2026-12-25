@@ -6,6 +6,7 @@ import { ApiError, fetchJson } from '../api/client';
 import { authTokensFixture, memberProfilePayload } from '../test/fixtures';
 import { renderWithProviders } from '../test/render';
 import { SessionProvider, useSession, useSessionActions, type SessionActions, type Session } from './SessionContext';
+import { smokeFixtureUrl, smokeMemberId } from './smokeAuth';
 import * as oauth from './oauth';
 import * as tokenStore from './tokenStore';
 import * as notifications from '../notifications';
@@ -131,6 +132,7 @@ beforeEach(() => {
   jest.spyOn(AppState, 'addEventListener').mockImplementation(() => ({ remove: jest.fn() }));
   mockAppConfig.appEnv = 'development';
   mockAppConfig.version = '0.1.0';
+  mockAppConfig.apiBaseUrl = 'http://qz.test';
   mockAppConfig.smokeEmbed = false;
   fetchJsonMock.mockReset();
   readStored.mockReset();
@@ -316,6 +318,51 @@ describe('SessionProvider wiring', () => {
       expect(capturedActions.isSignedIn).toBe(choice !== 'Sign out');
     }
     expect(discard).toHaveBeenCalledTimes(1);
+  });
+
+  function embeddedHost() {
+    mockAppConfig.apiBaseUrl = 'http://127.0.0.1:5098';
+    mockAppConfig.smokeEmbed = true;
+    fetchJsonMock.mockResolvedValue(memberProfilePayload({ memberId: smokeMemberId }));
+    return jest.spyOn(global, 'fetch').mockImplementation(async (_url, init) => {
+      const delivery = (init?.headers as Record<string, string>)['X-QZ-Delivery'];
+      return {
+        status: delivery === 'link' ? 200 : 204,
+        redirected: false,
+        json: async () => ({ environment: 'Testing', accessToken: 'fixture-session' }),
+      } as Response;
+    });
+  }
+
+  it.each(['initial', 'foreground'])('consumes an embedded %s fixture link exactly once', async mode => {
+    const request = embeddedHost();
+    let onUrl: ((event: { url: string }) => void) | undefined;
+    jest.spyOn(Linking, 'getInitialURL').mockResolvedValue(mode === 'initial' ? smokeFixtureUrl : null);
+    jest.spyOn(Linking, 'addEventListener').mockImplementation((_type, listener) => {
+      onUrl = listener;
+      return { remove: jest.fn() };
+    });
+    await renderSession();
+    if (mode === 'foreground') {
+      await act(async () => { onUrl?.({ url: 'queenzone://smoke-auth?accessToken=ignored' }); });
+      expect(capturedActions.isSignedIn).toBe(false);
+      await act(async () => { onUrl?.({ url: smokeFixtureUrl }); });
+    }
+    await waitFor(() => expect(capturedActions.accessToken).toBe('fixture-session'));
+    await act(async () => { onUrl?.({ url: smokeFixtureUrl }); });
+    expect(request.mock.calls.map(([, init]) => (init?.headers as Record<string, string>)['X-QZ-Delivery']))
+      .toEqual(['launch', 'link']);
+    expect(writeStored).not.toHaveBeenCalled();
+  });
+
+  it('leaves a one-use grant available if the initial URL resolves after unmount', async () => {
+    const request = embeddedHost();
+    let deliver!: (url: string) => void;
+    jest.spyOn(Linking, 'getInitialURL').mockReturnValue(new Promise(resolve => { deliver = resolve; }));
+    const view = await renderSession();
+    await view.unmount();
+    await act(async () => { deliver(smokeFixtureUrl); });
+    expect(request).toHaveBeenCalledTimes(1);
   });
 
   it('delegates a smoke-auth link to the manager', async () => {

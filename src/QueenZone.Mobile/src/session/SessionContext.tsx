@@ -126,7 +126,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!manager.smokeAuthAllowed()) return;
+    // getInitialURL may resolve after a new provider owns the one-use grant.
+    let active = true;
     const handleUrl = (url: string | null | undefined) => {
+      if (!active) return;
       if (url === smokeFixtureUrl) {
         void manager.consumeFixture('link');
         return;
@@ -139,7 +142,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     };
     const subscription = Linking.addEventListener('url', ({ url }) => handleUrl(url));
     void Linking.getInitialURL().then(handleUrl);
-    return () => subscription.remove();
+    return () => {
+      active = false;
+      subscription.remove();
+    };
   }, [manager]);
 
   return (
