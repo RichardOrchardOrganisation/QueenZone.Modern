@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, readFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -53,6 +53,28 @@ test('copied CLI resolves the fixture root from its own module, including when c
   assert.equal(read.status, 0, read.stderr);
   assert.equal(read.stdout, 'Feature map ok.\n');
   assert.equal(read.stderr, '');
+});
+
+test('a directory alias cannot turn a failed CLI check into a silent pass', (t) => {
+  const root = createFixture(t);
+  copyCli(root);
+  const alias = path.join(root, 'linked scripts');
+  symlinkSync(path.join(root, 'scripts'), alias, 'junction');
+  const check = () => spawnSync(process.execPath, [path.join(alias, 'check-feature-map.mjs')], {
+    cwd: tmpdir(), encoding: 'utf8',
+  });
+
+  changeEntry(root, 'mobile', { testIds: ['absent'] });
+  checker.checkFeatureMap({ root, write: true });
+  const broken = check();
+  assert.equal(broken.status, 1, broken.stderr);
+  assert.match(broken.stderr, /testIds key 'absent' is missing/);
+
+  changeEntry(root, 'mobile', { testIds: ['home'] });
+  checker.checkFeatureMap({ root, write: true });
+  const repaired = check();
+  assert.equal(repaired.status, 0, repaired.stderr);
+  assert.equal(repaired.stdout, 'Feature map ok.\n');
 });
 
 test('CLI --resolve and --flows support ids, aliases and drive names without validating coverage', (t) => {
