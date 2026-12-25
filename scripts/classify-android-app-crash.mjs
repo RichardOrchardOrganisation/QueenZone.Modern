@@ -9,7 +9,6 @@
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 export const ANDROID_APP_PACKAGE = 'org.queenzone.mobile';
 /** Kernel comm is 15 chars; Android keeps the tail of the package name. */
@@ -438,8 +437,9 @@ export function main(argv = process.argv.slice(2), { stdout = console.log, stder
   return result;
 }
 
-const invokedDirectly =
-  process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
-if (invokedDirectly) {
+if (import.meta.main === undefined) {
+  throw new Error('This mobile check requires Node 24 LTS with import.meta.main.');
+}
+if (import.meta.main) {
   main();
 }

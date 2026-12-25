@@ -21,7 +21,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 export const MAESTRO_DIR = 'src/QueenZone.Mobile/maestro';
 export const BASELINE_PATH = 'config/maestro-flow-baseline.json';
@@ -241,6 +241,9 @@ export function main(root = process.cwd()) {
   return 0;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (import.meta.main === undefined) {
+  throw new Error('This mobile check requires Node 24 LTS with import.meta.main.');
+}
+if (import.meta.main) {
   process.exitCode = main(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'));
 }

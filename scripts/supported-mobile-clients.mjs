@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
 import { resolveGitExecutable } from './lib/git-executable.mjs';
 
 const registry = 'config/supported-mobile-clients.json';
@@ -43,7 +42,10 @@ export function main(args) {
   for (const client of mergeClients(base, candidate)) console.log(`${client.id}\t${client.commit}`);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (import.meta.main === undefined) {
+  throw new Error('This mobile check requires Node 24 LTS with import.meta.main.');
+}
+if (import.meta.main) {
   try { main(process.argv.slice(2)); }
   catch (error) { console.error(error.message); process.exitCode = 1; }
 }
