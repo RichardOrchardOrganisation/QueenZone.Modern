@@ -11,6 +11,12 @@ const rules = [
   { id: 'data', reason: 'Review generated SQL, data loss, backfills, indexes, locks and deployment order.', pattern: /(^src\/QueenZone\.Data\/(Migrations|Entities|Configurations?)\/|QueenZoneDbContext|\.sql$)/i },
   { id: 'api', reason: 'Review installed-client compatibility, response semantics and supported API versions.', pattern: /(^src\/QueenZone\.Web\/Api\/|^src\/QueenZone\.Mobile\/(src\/api|contracts)\/|supported-mobile|json-api-v1|api-versioning)/i },
   { id: 'native', reason: 'Review native permissions, config plugins, dependency changes and platform evidence.', pattern: /^src\/QueenZone\.Mobile\/(package(-lock)?\.json$|app\.(json|config\.[^/]+)$|eas\.json$|google-services\.json$|(plugins|modules|ios|android|src\/widgets)\/)/i },
+  { id: 'reliability', reason: 'Follow docs/architecture/testing-policy.md#failure-triage. Check first-failure evidence, the cause or tracking issue, and proof that the original defect still fails the test.', patterns: [
+    /^src\/QueenZone\.Mobile\/(maestro\/|.*\.test\.tsx?$)/i,
+    /^tests\//i,
+    /^\.github\/workflows\/(ci|mobile-device-smoke|expo-weekly-update)\.yml$/i,
+    /^scripts\/(.*maestro|.*mobile-device|Run-E2E|Smoke-)/i,
+  ] },
   { id: 'delivery', reason: 'Review deployment authority and whether changes weaken tests, coverage or review gates.', patterns: [
     /^(\.github|scripts|config|infra|\.config)\//i,
     /(^|\/)(eslint\.config\.[^/]+|tsconfig[^/]*\.json|jest\.config\.[^/]+)$/i,

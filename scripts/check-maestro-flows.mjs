@@ -11,6 +11,8 @@
  *   bounded-wait      every extendedWaitUntil has timeout <= 60000
  *   no-optional       suite flows never mark a step optional: true
  *   retry-justified   retry: has maxRetries <= 1 and a comment just above it
+ *   retry-block       keep recovery commands in plain block YAML in this file
+ *   no-retried-assertion  assert* commands stay outside recovery
  *
  * Existing violations live in config/maestro-flow-baseline.json. A listed
  * violation that no longer occurs fails the check, so the list only shrinks.
@@ -127,7 +129,24 @@ function checkRetry(lines, i, start) {
   return problems;
 }
 
-/** Rule findings for the line at `i`, as [rule, message] pairs. */
+const isBlock = value => value === '' || value.startsWith('#');
+
+// Keep these rules separate from the historical retry-count exception in open-smoke-auth.
+function checkRecoveryCommands(lines, index) {
+  const problems = [];
+  for (const i of blockOf(lines, index)) {
+    const command = parseKeyLine(lines[i]);
+    if (command?.item && command.key.startsWith('assert')) {
+      problems.push(['no-retried-assertion', `Move ${command.key} outside retry. Preserve the first failure and diagnose the cause.`, i]);
+    } else if (!command || command.key === 'file' ||
+      (['commands', 'runFlow'].includes(command.key) && !isBlock(command.value))) {
+      problems.push(['retry-block', 'Use plain block commands inside retry so CI can inspect the recovery. Keep file calls outside retry.', i]);
+    }
+  }
+  return problems;
+}
+
+/** Rule findings for the line at `i`, as [rule, message, optional line index]. */
 function checkLine(lines, i, start, suiteFlow) {
   const parsed = parseKeyLine(lines[i]);
   if (!parsed) return [];
@@ -135,8 +154,12 @@ function checkLine(lines, i, start, suiteFlow) {
     const problem = checkWait(lines, i);
     return problem ? [['bounded-wait', problem]] : [];
   }
-  if (parsed.key === 'retry' && parsed.value === '') {
-    return checkRetry(lines, i, start).map(problem => ['retry-justified', problem]);
+  if (parsed.key === 'retry') {
+    if (!isBlock(parsed.value)) return [['retry-block', 'Use a block retry so CI can inspect its commands.']];
+    return [
+      ...checkRetry(lines, i, start).map(problem => ['retry-justified', problem]),
+      ...checkRecoveryCommands(lines, i),
+    ];
   }
   if (suiteFlow && parsed.key === 'optional' && !parsed.item && parsed.value === 'true') {
     return [['no-optional', 'suite flows must not mark a step optional']];
@@ -150,7 +173,7 @@ export function checkFlowText(text, { suiteFlow = false } = {}) {
   const add = (rule, line, message) => findings.push({ rule, line, message });
   const { lines, start } = commandLines(text);
   for (let i = start; i < lines.length; i++) {
-    for (const [rule, message] of checkLine(lines, i, start, suiteFlow)) add(rule, i + 1, message);
+    for (const [rule, message, index = i] of checkLine(lines, i, start, suiteFlow)) add(rule, index + 1, message);
   }
   if (suiteFlow && !ownsStartState(text)) {
     add('start-state', 1, 'suite flow must start with launchApp, openLink, or a common/* or open-* setup subflow');

@@ -57,6 +57,28 @@ test('retry needs maxRetries <= 1 and a justifying comment', () => {
   assert.deepEqual(rules(checkFlowText(defaulted)), ['retry-justified']);
 });
 
+test('nested assertions fail independently of existing retry-count exceptions', () => {
+  const prefix = '# Transport recovery\n- retry: # only once\n    maxRetries: 1\n    commands:\n';
+  for (const assertion of ['assertVisible: x', 'assertNotVisible: y', 'assertTrue: false']) {
+    const body = flow(prefix + '      - runFlow:\n          commands:\n            - ' + assertion + '\n');
+    const findings = checkFlowText(body);
+    assert.deepEqual(rules(findings), ['no-retried-assertion']);
+    assert.equal(findings[0].line, 9);
+  }
+  assert.deepEqual(checkFlowText(flow(prefix + '      - tapOn: Retry\n- assertVisible: ready\n')), []);
+});
+
+test('compact commands and file references cannot hide assertions inside retries', () => {
+  for (const block of [
+    '- retry: { maxRetries: 1, commands: [{ assertVisible: x }] }',
+    '- retry:\n    maxRetries: 1\n    commands: [{ assertTrue: false }]',
+    '- retry:\n    maxRetries: 1\n    commands:\n      - runFlow: check.yaml',
+    '- retry:\n    maxRetries: 1\n    commands:\n      - runFlow:\n          file: check.yaml',
+  ]) {
+    assert.ok(rules(checkFlowText(flow('# driver recovery\n' + block))).includes('retry-block'));
+  }
+});
+
 test('suite parsing reads runFlow entries', () => {
   assert.deepEqual(
     suiteFlows('appId: a\n---\n# note\n- runFlow: flows/01-launch.yaml\n- runFlow: flows/02-tabs.yaml\n'),

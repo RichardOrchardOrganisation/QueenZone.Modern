@@ -10,6 +10,7 @@ This file is a lightweight Claude Code entry point for this repository.
 - Keep this file short and Claude-specific. Use it for provider-specific reminders, not repository facts that can drift.
 - Use agent-prefixed branches such as `claude/news-pagination` (see `AGENTS.md`).
 - Fill in the **Agent** line in `.github/pull_request_template.md` when opening a pull request.
+- On any failed or recovered check, follow [When a check fails](AGENTS.md#when-a-check-fails) and preserve the first result in the PR and handoff.
 - Before handing work back, run the default verification in `AGENTS.md` unless a smaller targeted test set is enough for the touched area.
 - Real legacy database checks are opt-in. Report clearly whether they were run or skipped.
 

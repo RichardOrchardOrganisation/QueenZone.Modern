@@ -1398,6 +1398,18 @@ run_maestro_once() {
   python3 -B scripts/record_maestro_attempt.py "$results_dir" "$maestro_invocation" "$started" "$status" "$platform" "$suite" | tee -a "$results_dir/harness.log"
   status="${PIPESTATUS[0]}"
   echo "maestro_invocation=$maestro_invocation phase=end exit=$status" | tee -a "$results_dir/harness.log"
+  if [[ "$status" -ne 0 ]]; then
+    local guide="https://github.com/RichardOrchardOrganisation/QueenZone.Modern/blob/main/docs/architecture/testing-policy.md#failure-triage"
+    echo "Preserve the failed Maestro attempt before any recovery. See $guide" >&2
+    if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+      {
+        echo "### Maestro $platform $suite failed on invocation $maestro_invocation (exit $status)"
+        echo ""
+        echo "Keep the first attempt and review harness.log, JUnit, screenshots and hierarchy. Record the cause or open issue and any recovery separately. [Failure triage]($guide)"
+        echo ""
+      } >> "$GITHUB_STEP_SUMMARY" || true
+    fi
+  fi
   return "$status"
 }
 

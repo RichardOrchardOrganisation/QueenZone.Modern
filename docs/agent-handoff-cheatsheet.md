@@ -2,6 +2,10 @@
 
 Quick reference for starting fresh sessions on long-running QueenZone migration work.
 
+## Failed or recovered checks
+
+Follow [failure triage](architecture/testing-policy.md#failure-triage). Hand over the first failed command or run link, SHA, job and platform, sanitised evidence, cause or unknowns, fix or issue, and each recovery and verification result. Name the next action and owner for anything still open. Keep this record when a later run passes.
+
 ## When To Start A Fresh Session
 
 **Do it when:**
