@@ -23,7 +23,7 @@ import {
   signInWithPassword as requestPasswordTokens,
   signInWithProvider,
 } from './oauth';
-import { parseSmokeAuthAccessToken } from './smokeAuth';
+import { parseSmokeAuthAccessToken, smokeFixtureUrl } from './smokeAuth';
 import { purgePrivateContentCache } from '../cache';
 import { purgeAllDownloads, reconcileDownloads } from '../downloads/manager';
 import {
@@ -127,6 +127,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!manager.smokeAuthAllowed()) return;
     const handleUrl = (url: string | null | undefined) => {
+      if (url === smokeFixtureUrl) {
+        void manager.consumeFixture('link');
+        return;
+      }
+      // Manual token URLs remain local Debug only. Release embeds use the
+      // one-use host exchange so the grant never enters automation logs.
+      if (getAppConfig().smokeEmbed) return;
       const token = url ? parseSmokeAuthAccessToken(url) : null;
       if (token) void manager.applySmokeSession(token);
     };

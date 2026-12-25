@@ -1,0 +1,28 @@
+appId: org.queenzone.mobile
+name: Smoke fixture URL delivery on cold and foreground starts
+---
+- stopApp
+- runScript:
+    file: flows/arm-session.js
+    env:
+      DELIVERY: link
+- openLink: queenzone://smoke-auth?fixture=member
+- runFlow: flows/accept-ios-open-link.yaml
+- extendedWaitUntil:
+    visible:
+      id: home-messages
+    timeout: 45000
+- runFlow: flows/01-launch.yaml
+- runFlow: flows/common/home-top.yaml
+- assertNotVisible:
+    id: home-messages
+- runScript:
+    file: flows/arm-session.js
+    env:
+      DELIVERY: link
+- openLink: queenzone://smoke-auth?fixture=member
+- runFlow: flows/accept-ios-open-link.yaml
+- extendedWaitUntil:
+    visible:
+      id: home-messages
+    timeout: 30000

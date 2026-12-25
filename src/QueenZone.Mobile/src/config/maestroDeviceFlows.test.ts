@@ -175,10 +175,10 @@ describe('Maestro device flows (#1281)', () => {
     );
   });
 
-  it('dismisses the iOS Open-in-QueenZone confirm after smoke-auth and attach', () => {
-    const openAuth = readMaestro('flows/open-smoke-auth.yaml');
+  it('preserves iOS URL acceptance and attachment prompts separately from routine setup', () => {
+    const openAuth = readMaestro('auth-links.yaml');
     const accept = readMaestro('flows/accept-ios-open-link.yaml');
-    assert.match(openAuth, /openLink: \$\{SMOKE_AUTH_URL\}/);
+    assert.match(openAuth, /openLink: queenzone:\/\/smoke-auth\?fixture=member/);
     assert.match(openAuth, /accept-ios-open-link\.yaml/);
     assert.match(accept, /platform: iOS/);
     assert.match(
@@ -192,11 +192,11 @@ describe('Maestro device flows (#1281)', () => {
 
     const authenticated = readMaestro('flows/09-authenticated.yaml');
     assert.equal(authenticated.match(/open-smoke-auth\.yaml/g)?.length, 1);
-    assert.doesNotMatch(authenticated, /openLink: \$\{SMOKE_AUTH_URL\}/);
-    assert.match(
-      openAuth,
-      /accept-ios-open-link\.yaml[\s\S]*platform: iOS[\s\S]*notVisible:[\s\S]*id: home-messages[\s\S]*openLink: \$\{SMOKE_AUTH_URL\}[\s\S]*accept-ios-open-link\.yaml[\s\S]*visible:[\s\S]*id: home-messages/,
-    );
+    assert.doesNotMatch(authenticated, /openLink: queenzone:\/\/smoke-auth\?fixture=member/);
+    assert.equal(openAuth.match(/openLink:/g)?.length, 2);
+    assert.equal(openAuth.match(/accept-ios-open-link/g)?.length, 2);
+    assert.equal(openAuth.match(/DELIVERY: link/g)?.length, 2);
+    assert.match(openAuth, /stopApp[\s\S]*openLink:[\s\S]*id: home-messages[\s\S]*01-launch[\s\S]*assertNotVisible:[\s\S]*id: home-messages[\s\S]*openLink:[\s\S]*id: home-messages/);
     assert.match(
       authenticated,
       /id: home-profile\s*# [^\n]*#2565[^\n]*\n- runFlow:\s+when:\s+platform: iOS\s+notVisible:\s+id: profile-signed-in\s+commands:\s+- launchApp:\s+stopApp: false\s+- runFlow: common\/home-top\.yaml\s+- tapOn:\s+id: home-profile\s+- extendedWaitUntil:\s+visible:\s+id: profile-signed-in\s+timeout: 20000/,
@@ -214,51 +214,20 @@ describe('Maestro device flows (#1281)', () => {
     const tapIdx = accept.indexOf('tapOn:');
     assert.ok(waitIdx >= 0 && tapIdx > waitIdx);
 
-    const openAuth = readMaestro('flows/open-smoke-auth.yaml');
+    const openAuth = readMaestro('auth-links.yaml');
     assert.match(openAuth, /visible:[\s\S]*id: home-messages/);
     assert.doesNotMatch(openAuth, /#.*id: home-messages/);
     assert.match(readMaestro('journeys.yaml'), /flows\/10-forum-attach\.yaml/);
     assert.match(readMaestro('flows/10-forum-attach.yaml'), /runFlow: open-smoke-auth\.yaml/);
   });
 
-  it('polls a late first iOS Open confirm before stacking a second smoke-auth URL (#1703)', () => {
-    const openAuth = readMaestro('flows/open-smoke-auth.yaml');
-    const poll = readMaestro('flows/poll-late-ios-open-for-home.yaml');
-    const accept = readMaestro('flows/accept-ios-open-link.yaml');
-
-    const firstOpenLink = openAuth.indexOf('openLink: ${SMOKE_AUTH_URL}');
-    const secondOpenLink = openAuth.indexOf('openLink: ${SMOKE_AUTH_URL}', firstOpenLink + 1);
-    assert.ok(firstOpenLink >= 0 && secondOpenLink > firstOpenLink);
-    const beforeRetry = openAuth.slice(firstOpenLink, secondOpenLink);
-    assert.match(beforeRetry, /runFlow: accept-ios-open-link\.yaml/);
-    assert.match(beforeRetry, /poll-late-ios-open-for-home\.yaml/);
-    assert.equal((beforeRetry.match(/poll-late-ios-open-for-home\.yaml/g) ?? []).length, 4);
-    assert.match(beforeRetry, /notVisible:[\s\S]*id: home-messages/);
-
-    assert.match(poll, /visible:[\s\S]*text: '\^Open\$'/);
-    assert.match(poll, /tapOn:[\s\S]*text: '\^Open\$'[\s\S]*retryTapIfNoChange: true/);
-    assert.match(
-      poll,
-      /extendedWaitUntil:[\s\S]*visible:[\s\S]*id: home-messages[\s\S]*timeout: 5000[\s\S]*optional: true/,
-    );
-
-    const afterRetry = openAuth.slice(secondOpenLink);
-    assert.match(afterRetry, /runFlow: accept-ios-open-link\.yaml/);
-    assert.match(
-      afterRetry,
-      /retry:\s+maxRetries: 5\s+commands:[\s\S]*visible:[\s\S]*text: '\^Open\$'[\s\S]*extendedWaitUntil:[\s\S]*id: home-messages[\s\S]*timeout: 8000/,
-    );
-    assert.doesNotMatch(afterRetry, /timeout: 8000[\s\S]*optional: true/);
-    assert.match(
-      afterRetry,
-      /platform: Android[\s\S]*extendedWaitUntil:[\s\S]*id: home-messages[\s\S]*timeout: 20000/,
-    );
-
-    assert.match(accept, /timeout: 15000/);
-    assert.doesNotMatch(accept, /timeout: 30000|timeout: 45000/);
-    assert.doesNotMatch(openAuth, /#.*id: home-messages/);
-    assert.match(readMaestro('journeys.yaml'), /flows\/10-forum-attach\.yaml/);
-    assert.match(readMaestro('flows/10-forum-attach.yaml'), /runFlow: open-smoke-auth\.yaml/);
+  it('arms a single launch without URLs or credentials in the runner', () => {
+    const setup = readMaestro('flows/open-smoke-auth.yaml');
+    assert.match(setup, /stopApp[\s\S]*arm-session\.js[\s\S]*DELIVERY: launch[\s\S]*launchApp[\s\S]*id: home-messages/);
+    assert.doesNotMatch(setup, /openLink|optional|retry|accessToken/);
+    const runner = readRepo('run-mobile-device-smoke.sh', scriptsDir);
+    assert.match(runner, /QUEENZONE_MOBILE_SMOKE_SESSION=1/);
+    assert.doesNotMatch(runner + readMaestro('auth-links.yaml') + readMaestro('flows/arm-session.js'), /SMOKE_AUTH_URL|accessToken/);
   });
 
   it('retries iOS crossword deep-link handoff before the required play-screen wait (#1281, #1703)', () => {

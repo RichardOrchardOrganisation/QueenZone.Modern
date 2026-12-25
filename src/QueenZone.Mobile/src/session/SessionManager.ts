@@ -5,7 +5,7 @@ import type { StoredSession, StoredIdentityShell } from './tokenStore';
 import { createExternalStore } from '../cache/externalStore';
 import { resolvePushMemberId } from '../notifications/pushMemberId';
 import { isTransientRefreshFailure } from './refreshFailure';
-import { isSmokeAuthEnabled, smokeAuthExpiresInSeconds, smokeAuthRefreshPlaceholder } from './smokeAuth';
+import { consumeSmokeGrant, smokeMemberId, isSmokeAuthEnabled, smokeAuthExpiresInSeconds, smokeAuthRefreshPlaceholder } from './smokeAuth';
 import { developmentSessionRestoreTimeoutMs, isSessionRestoreTimeoutError, sessionRestoreTimeoutLabel } from './restoreTimeout';
 
 export type Session = {
@@ -446,6 +446,30 @@ export class SessionManager {
     return this.refreshWithStoredGrant();
   };
 
+  consumeFixture = async (delivery: 'launch' | 'link', request?: typeof fetch): Promise<boolean> => {
+    if (!this.releaseSmokeEmbedEnabled() || this.snapshot.status !== 'signedOut') return false;
+    const generation = this.generation;
+    const token = await consumeSmokeGrant(this.ports.config, delivery, request);
+    if (!token || this.cancelled || generation !== this.generation) return false;
+    // Validate with the real /me endpoint before notifying any signed-in observers.
+    const profile = await this.ports.oauth.loadProfile(token).catch(() => null);
+    if (profile?.memberId !== smokeMemberId || this.cancelled || generation !== this.generation) return false;
+    this.activateSmokeMember(token, this.beginSessionGeneration(), profile);
+    return true;
+  };
+
+  private activateSmokeMember(token: string, generation: number, profile: MemberProfile | null) {
+    const previousMember = this.snapshot.memberId;
+    this.update({ memberId: profile?.memberId ?? resolvePushMemberId(token) });
+    if (previousMember) this.cleanupPrivateData(previousMember, generation);
+    this.applyTokenState({
+      accessToken: token,
+      refreshToken: smokeAuthRefreshPlaceholder,
+      expiresAt: this.ports.clock.now() + Math.max(smokeAuthExpiresInSeconds - 30, 30) * 1000,
+    }, { displayName: profile?.displayName ?? null, profile });
+    if (profile) this.applyProfile(token, profile, generation);
+  }
+
   applySmokeSession = async (accessToken: string): Promise<boolean> => {
     if (!this.smokeAuthAllowed()) {
       return false;
@@ -458,17 +482,7 @@ export class SessionManager {
 
     const generation = this.beginSessionGeneration();
     if (this.releaseSmokeEmbedEnabled()) {
-      const previousMember = this.snapshot.memberId;
-      this.update({ memberId: resolvePushMemberId(token) });
-      if (previousMember) {
-        this.cleanupPrivateData(previousMember, generation);
-      }
-      const expiresAt = this.ports.clock.now() + Math.max(smokeAuthExpiresInSeconds - 30, 30) * 1000;
-      this.applyTokenState({
-        accessToken: token,
-        refreshToken: smokeAuthRefreshPlaceholder,
-        expiresAt,
-      }, { displayName: null, profile: null });
+      this.activateSmokeMember(token, generation, null);
       const profile = await this.ports.oauth.loadProfile(token);
       this.applyProfile(token, profile, generation);
       return generation === this.generation;
@@ -649,7 +663,10 @@ export class SessionManager {
     // Release-embedded smoke builds inject a seeded session after launch;
     // restoring SecureStore here only introduces simulator flakiness.
     if (this.releaseSmokeEmbedEnabled()) {
+      this.beginSessionGeneration();
+      this.update({ memberId: null, refreshToken: null, expiresAt: 0 });
       this.setSession(signedOut);
+      await this.consumeFixture('launch');
       return;
     }
     if (this.restoreInFlight || this.cancelled) {

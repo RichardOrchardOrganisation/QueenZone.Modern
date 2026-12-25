@@ -138,8 +138,8 @@ if [[ "$dump_android_host" != true ]] && [[ "$self_test_adb_timeout" != true ]] 
   exit 2
 fi
 
-if [[ "$suite" != "smoke" ]] && [[ "$suite" != "journeys" ]] && [[ "$suite" != "release" ]] && [[ "$suite" != "proof" ]]; then
-  echo "--suite smoke|journeys|release|proof is required (default smoke)." >&2
+if [[ "$suite" != "auth-links" ]] && [[ "$suite" != "smoke" ]] && [[ "$suite" != "journeys" ]] && [[ "$suite" != "release" ]] && [[ "$suite" != "proof" ]]; then
+  echo "--suite smoke|journeys|release|proof|auth-links is required (default smoke)." >&2
   exit 2
 fi
 
@@ -954,6 +954,7 @@ warm_up_host() {
 start_host() {
   export ASPNETCORE_ENVIRONMENT=Testing
   export QUEENZONE_MOBILE_CONTRACT_HOST=1
+  export QUEENZONE_MOBILE_SMOKE_SESSION=1
   # Same Testing-only opt-in as scripts/Run-E2E.ps1. Publishes in-memory drafts
   # (including studios-and-collaborators) via CrosswordBrowserFixture.
   export CrosswordBrowserFixture__Enabled=true
@@ -1013,30 +1014,6 @@ start_host() {
 
   warm_up_host
   echo "Contract host ready at http://127.0.0.1:${port}"
-}
-
-export_smoke_auth_url() {
-  if [[ ! -f "$fixture" ]]; then
-    echo "Contract fixture $fixture is missing; cannot build SMOKE_AUTH_URL." >&2
-    exit 1
-  fi
-
-  SMOKE_AUTH_URL="$(
-    node -e '
-      const fs = require("fs");
-      const fixture = JSON.parse(fs.readFileSync(process.env.QUEENZONE_MOBILE_CONTRACT_FIXTURE, "utf8"));
-      if (fixture.environment !== "Testing") {
-        throw new Error("Smoke auth refuses a non-Testing fixture environment: " + fixture.environment);
-      }
-      const token = fixture.member && fixture.member.accessToken;
-      if (!token) {
-        throw new Error("Contract fixture is missing member.accessToken.");
-      }
-      process.stdout.write("queenzone://smoke-auth?accessToken=" + encodeURIComponent(token));
-    '
-  )"
-  export SMOKE_AUTH_URL
-  echo "SMOKE_AUTH_URL is set (length ${#SMOKE_AUTH_URL}; token not printed)."
 }
 
 export_journey_env() {
@@ -1187,7 +1164,6 @@ else
   fi
 fi
 
-export_smoke_auth_url
 if [[ "$suite" = "journeys" ]]; then
   export_journey_env
 fi
@@ -1265,6 +1241,8 @@ proof_flows=()
 if [[ "$prove_failure" = true ]]; then
   flow="src/QueenZone.Mobile/maestro/prove-failure.yaml"
   echo "Running forced-assertion flow to prove failure artifacts."
+elif [[ "$suite" = "auth-links" ]]; then
+  flow="src/QueenZone.Mobile/maestro/auth-links.yaml"
 elif [[ "$suite" = "journeys" ]]; then
   flow="src/QueenZone.Mobile/maestro/journeys.yaml"
   if [[ -n "${MOBILE_RELIABILITY_TRIAL:-}" ]]; then
@@ -1337,7 +1315,7 @@ maestro_args+=(
   --output "$results_dir/junit.xml"
   --debug-output "$results_dir/debug"
   --flatten-debug-output
-  -e "SMOKE_AUTH_URL=${SMOKE_AUTH_URL}"
+  -e "SMOKE_PORT=${port}"
 )
 if [[ "$suite" = "journeys" ]]; then
   maestro_args+=(
