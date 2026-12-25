@@ -43,7 +43,11 @@ Remove the code fence when putting the line in the PR description. Hidden templa
 
 ## Trust and merge queue
 
-`pr-verification-check.yml` uses `pull_request_target` and `workflow_run` only to read uploaded data, post links and rerun the evidence job. It calls a shared action pinned to reviewed commit `7452829eef908d89aa6e1515369f1c052e25bc54`, which fetches only default-branch JSON configuration; it never checks out application code. Never change it to execute PR code or scripts from artifacts. The CI gate has read-only permissions.
+CI checks opened, synchronized and reopened PRs. CI completion publishes proof links without rerunning CI. Mobile device completion also refreshes the evidence gate. Both use the pinned publisher in `pr-verification-check.yml`, which reads configuration from the default branch. The CI gate has read-only permissions.
+
+For edits and label changes, `pr-proof-metadata.yml` sends a completion signal with no token permissions. The trusted workflow on the default branch resolves the open PR by source repository, branch and commit, then dispatches its own numeric PR input on the default branch. The publisher reads the current PR and refreshes only the evidence gate. Neither workflow checks out application code or executes uploaded content. Keep GitHub's default public repository event protections enabled.
+
+Fork runs can require approval and conflicted PRs may have to resolve conflicts before GitHub runs a pull request workflow. After approval or conflict resolution, check the metadata signal, the publisher dispatch and the current commit's gate. A maintainer can also use `gh workflow run pr-verification-check.yml --ref main -f pr=NUMBER` to refresh a PR manually.
 
 The merge-group gate resolves constituent PRs through squash-commit associations (or the queue ref for a single unindexed commit) and checks their current proof/waivers. An unresolved group fails closed. The combined candidate still runs its own browser tests. A gate-only rerun preserves evidence from an unchanged successful producer job; a newer failed producer attempt invalidates older proof.
 

@@ -1,10 +1,8 @@
 name: PR verification check
 
 on:
-  pull_request_target:
-    types: [opened, edited, synchronize, reopened, labeled, unlabeled]
   workflow_run:
-    workflows: [CI, Mobile device smoke]
+    workflows: [CI, Mobile device smoke, PR proof metadata]
     types: [completed]
   workflow_dispatch:
     inputs:
@@ -13,18 +11,54 @@ on:
         required: true
         type: number
 
-permissions:
-  contents: read
-  pull-requests: write
-  actions: write
+permissions: {}
 
 concurrency:
-  group: ui-proof-refresh-${{ github.event.pull_request.number || github.event.workflow_run.head_sha || inputs.pr }}
+  group: ui-proof-refresh-${{ github.event.workflow_run.name }}-${{ github.event.workflow_run.head_sha || inputs.pr }}
   cancel-in-progress: false
 
 jobs:
-  refresh-proof:
+  metadata:
+    if: >-
+      github.event.workflow_run.name == 'PR proof metadata' &&
+      github.event.workflow_run.path == '.github/workflows/pr-proof-metadata.yml' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      pull-requests: read
+    steps:
+      # The pinned publisher refreshes the gate for a numeric PR dispatch.
+      # A workflow completion by itself only publishes links for CI.
+      - name: Resolve the current PR from GitHub metadata and request a refresh
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { workflow_run: run, repository } = context.payload;
+            if (!run.head_repository?.id || !run.head_branch || !run.head_sha) return;
+            // Fork runs can have an empty pull_requests array. Never accept
+            // a PR number, dispatch ref or command from a PR artifact.
+            const pulls = await github.paginate(github.rest.pulls.list, {
+              ...context.repo, state: 'open', base: repository.default_branch, per_page: 100
+            });
+            const matches = pulls.filter(pr =>
+              pr.head.repo?.id === run.head_repository.id &&
+              pr.head.ref === run.head_branch && pr.head.sha === run.head_sha);
+            if (!matches.length) return core.info('No current PR for this run.');
+            if (matches.length !== 1) return core.setFailed('Ambiguous source PR.');
+            await github.rest.actions.createWorkflowDispatch({
+              ...context.repo, workflow_id: 'pr-verification-check.yml',
+              ref: repository.default_branch, inputs: { pr: String(matches[0].number) }
+            });
+
+  refresh-proof:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.name != 'PR proof metadata'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      actions: write
     steps:
       # Pinned shared code reads only default-branch JSON. No application checkout.
       - name: Link uploaded evidence and refresh required gate

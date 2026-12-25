@@ -1,0 +1,17 @@
+name: PR proof metadata
+
+# CI already checks opened, synchronize and reopened. Edits and label changes
+# need a fresh evidence decision without rebuilding the application.
+on:
+  pull_request:
+    branches: [main]
+    types: [edited, labeled, unlabeled]
+
+permissions: {}
+
+jobs:
+  signal:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Signal the trusted publisher through workflow completion
+        run: echo "PR metadata changed"
