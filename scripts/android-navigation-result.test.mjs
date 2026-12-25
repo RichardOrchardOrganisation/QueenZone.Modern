@@ -38,7 +38,16 @@ test('weekly stress is single-attempt, archived on success and includes the nati
   assert.match(workflow, /android-smoke\.outcome == 'failure' && env.NAVIGATION_STRESS != 'true'/);
   assert.match(workflow, /always\(\) && env.NAVIGATION_STRESS == 'true'/);
   assert.match(workflow, /DEVICE_SUITE: .*NAVIGATION_STRESS == 'true' && 'smoke'/);
-  assert.match(shell, /suite" != stress \]\][\s\S]{0,180}&& android_transport_died/);
+  const recovery = [...shell.matchAll(/^if \[\[ "\$platform" = "android"[\s\S]*?^fi$/gm)]
+    .find(([block]) => block.includes('android_recover_adb'))?.[0];
+  assert.ok(recovery);
+  const control = spawnSync('bash', ['-c', [
+    'set -eu', 'platform=android', 'suite=stress', 'maestro_status=1',
+    'NAVIGATION_STRESS=true', 'QZ_DEVICE_RECOVERY=local',
+    'android_app_crashed() { return 1; }', 'android_transport_died() { return 0; }',
+    'android_recover_adb() { exit 99; }', recovery,
+  ].join('\n')], { encoding: 'utf8' });
+  assert.equal(control.status, 0, control.stderr);
   assert.match(shell, /android-navigation-result\.mjs.*\|\| maestro_status=1/);
   assert.match(flow, /times: 12[\s\S]*tab-archive[\s\S]*tab-home[\s\S]*31-crossword.yaml[\s\S]*crossword-list-meet-the-band[\s\S]*times: 5[\s\S]*openLink:[\s\S]*crossword-play-screen/);
   assert.doesNotMatch(flow, /optional:|retry:/);

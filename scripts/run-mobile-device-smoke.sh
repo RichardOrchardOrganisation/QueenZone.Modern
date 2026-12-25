@@ -1441,7 +1441,7 @@ if [[ "$platform" = "android" ]] \
   detect_android_app_crash
 fi
 if [[ "$platform" = "android" ]] \
-  && [[ "$suite" != stress ]] \
+  && [[ "${NAVIGATION_STRESS:-false}" != true ]] \
   && [[ "$maestro_status" -ne 0 ]] \
   && ! android_app_crashed \
   && android_transport_died; then
