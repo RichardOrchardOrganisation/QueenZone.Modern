@@ -123,6 +123,7 @@ jobs:
           }
 
       - name: Run live-site read-only public sweep
+        id: sweep
         shell: pwsh
         env:
           E2E_ARTIFACT_DIR: test-results/e2e-livesite
@@ -183,6 +184,20 @@ jobs:
           ``PRODUCTION LIVE-SITE`` in the test output and Playwright artifacts.
           "@ | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
           }
+
+      - name: Summarize sitemap attempts including recovered downloads
+        if: always() && (steps.sweep.outcome == 'success' || steps.sweep.outcome == 'failure')
+        shell: pwsh
+        run: ./scripts/Export-SitemapEvidence.ps1
+
+      - name: Retain sanitized sitemap evidence
+        if: always() && (steps.sweep.outcome == 'success' || steps.sweep.outcome == 'failure')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sitemap-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: test-results/sitemap-attempts.json
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Upload Playwright failure artifacts (production sweep)
         if: failure()
