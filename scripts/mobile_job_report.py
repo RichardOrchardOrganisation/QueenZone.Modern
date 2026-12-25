@@ -44,7 +44,8 @@ def classify(folder, record):
     if record.get("junit") == "missing" and "iOS driver not ready in time" in tail:
         return "driver"
     for category, signature in [
-        ("transport", "DeviceServerDied|device offline|host:transport:"),
+        ("setup", "Unknown Property:|Error parsing flow|Commands Section Required"),
+        ("transport", "DeviceServerDied|Device server died|device offline|host:transport:"),
         ("connection", "ECONNREFUSED|NSURLErrorTimedOut|ConnectException"),
         ("auth", "Authentication failed|Invalid access token"),
         ("navigation", "was not handled by any navigator|No route named"),

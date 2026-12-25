@@ -1598,6 +1598,9 @@ if [[ "$maestro_status" -ne 0 ]]; then
     if [[ ! -f "$results_dir/ios-driver-failure" ]]; then
       write_ios_driver_marker "driver-timeout-unrecovered"
     fi
+  elif [[ ! -s "$results_dir/junit.xml" ]] && grep -Eiq 'Unknown Property:|Error parsing flow|Commands Section Required' "$maestro_console_log"; then
+    android_failure_class="flow_configuration"
+    echo "Maestro failing cause: invalid flow configuration before execution" >&2
   else
     echo "Maestro failing cause: selector or assertion miss" >&2
   fi

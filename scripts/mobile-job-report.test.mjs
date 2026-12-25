@@ -52,7 +52,7 @@ test('pre-Maestro setup, build, boot, fixture and cancellation outcomes are expl
 test('classify only explicit symptoms and prefer native crashes over selector failures', t => {
   const { root, report } = fixture(t);
   for (const [text, category] of [['ECONNREFUSED','connection'], ['DeviceServerDied','transport'],
-    ['Authentication failed','auth'], ['No route named','navigation'], ['irrelevant','unknown'],
+    ['Unknown Property: timeout', 'setup'], ['Authentication failed','auth'], ['No route named','navigation'], ['irrelevant','unknown'],
     ['Assertion is false: home-messages is visible','assertion']]) {
     writeFileSync(join(root, 'maestro-console.log'), 'fixture-sensitive ' + text);
     assert.equal(report().category, category);
