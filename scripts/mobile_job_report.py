@@ -9,6 +9,7 @@ import time
 MARKERS = {
     "android-app-crash": "app_crash",
     "contract-host-start-failure": "fixture",
+    "android-apk-install-failure": "install",
     "android-install-failure": "setup",
     "android-boot-failure": "boot",
     "ios-driver-failure": "driver",

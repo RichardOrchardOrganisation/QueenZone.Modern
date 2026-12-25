@@ -76,3 +76,12 @@ test('a green step without passing cases never counts as a first pass', t => {
     assert.equal(report({ QZ_STATUS: 'success' }).firstPass, passingCases > 0);
   }
 });
+
+test('APK rejection is an install failure without an invocation', t => {
+  const { root, report } = fixture(t);
+  writeFileSync(join(root, 'android-apk-install-failure'), 'fixture-sensitive');
+  const result = report({ GITHUB_JOB: 'mobile-android-smoke', QZ_FAILED_STEP: 'android-smoke' });
+  assert.equal(result.category, 'install');
+  assert.equal(result.attempts[0].invocation, null);
+  assert.equal(result.firstPass, false);
+});
