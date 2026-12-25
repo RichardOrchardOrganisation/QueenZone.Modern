@@ -6,6 +6,7 @@
 # Never assembleDebug / Debug-iphonesimulator — that is an expo-dev-client
 # launcher waiting for Metro (#1322). Do not host Metro in Actions.
 name: Mobile device smoke
+run-name: ${{ (github.event.schedule == '0 8 * * 6' || inputs.suite == 'stress') && 'Android navigation stress' || 'Mobile device smoke' }}
 
 on:
   workflow_dispatch:
