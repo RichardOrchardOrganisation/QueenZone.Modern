@@ -710,7 +710,7 @@ describe('ConversationScreen', () => {
     addListener.mockRestore();
   });
 
-  it('leaves KeyboardAvoidingView behavior undefined on Android', async () => {
+  it('compensates for keyboard overlap on edge-to-edge Android with the native header', async () => {
     const originalOs = Platform.OS;
     Object.defineProperty(Platform, 'OS', { configurable: true, value: 'android' });
 
@@ -720,8 +720,8 @@ describe('ConversationScreen', () => {
       await waitFor(() => expect(screen.getByLabelText('Reply')).toBeOnTheScreen());
 
       const avoiding = componentProps(KeyboardAvoidingView);
-      expect(avoiding.props.behavior).toBeUndefined();
-      expect(avoiding.props.keyboardVerticalOffset).toBe(0);
+      expect(avoiding.props.behavior).toBe('padding');
+      expect(avoiding.props.keyboardVerticalOffset).toBe(testHeaderHeight);
       expect(screen.getByTestId(testIds.conversationComposer)).toHaveStyle({ paddingBottom: 34 });
     } finally {
       Object.defineProperty(Platform, 'OS', { configurable: true, value: originalOs });
