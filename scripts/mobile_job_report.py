@@ -91,13 +91,35 @@ def attempts_in(folder, device, identity):
     return rows
 
 
-def version(*command):
+def version(*command, pattern=r"\b(\d+\.\d+(?:\.\d+)*)\b"):
     try:
         result = subprocess.run(command, capture_output=True, timeout=8, text=True)
-        match = re.search(r"\b\d+\.\d+(?:\.\d+)*\b", result.stdout)
-        return match[0] if result.returncode == 0 and match else None
+        match = re.search(pattern, result.stdout, re.MULTILINE)
+        return match[1] if result.returncode == 0 and match else None
     except (OSError, subprocess.TimeoutExpired):
         return None
+
+
+def tool_versions(platform, env):
+    versions = {"maestro": version("maestro", "--version")}
+    if platform == "ios":
+        versions["xcodebuild"] = version("xcodebuild", "-version", pattern=r"^Xcode (\d+(?:\.\d+)+)\b")
+        runtime = re.fullmatch(r"com\.apple\.CoreSimulator\.SimRuntime\.iOS-(\d+(?:-\d+)+)",
+                               env.get("IOS_SIM_RUNTIME", ""))
+        if runtime:
+            versions["iosRuntime"] = runtime[1].replace("-", ".")
+        return versions
+
+    # The first line is ADB's protocol version, shared across different SDK releases.
+    versions["adb"] = version("adb", "version", pattern=r"^Version (\d+(?:\.\d+)+)\b")
+    emulator = env.get("QZ_ANDROID_EMULATOR", "")
+    if re.fullmatch(r"\d+(?:\.\d+)+", emulator):
+        versions["emulator"] = emulator
+    image = re.fullmatch(r"system-images/android-(\d+)/google_apis/[\w-]+@(\d+)",
+                         env.get("QZ_ANDROID_IMAGE", ""))
+    if image:
+        versions.update(androidApi=image[1], imageRevision=image[2])
+    return versions
 
 
 def summarize(root, env):
@@ -147,8 +169,7 @@ def summarize(root, env):
 
 if __name__ == "__main__":
     report = summarize(Path("src/QueenZone.Mobile/maestro-results"), os.environ)
-    native = ("xcodebuild", "-version") if report["platform"] == "ios" else ("adb", "version")
-    report["versions"] = {"maestro": version("maestro", "--version"), native[0]: version(*native)}
+    report["versions"] = tool_versions(report["platform"], os.environ)
     output = Path(os.environ["RUNNER_TEMP"]) / "mobile-device-report.json"
     output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print("Device result", report["category"], "· first pass", report["firstPass"])

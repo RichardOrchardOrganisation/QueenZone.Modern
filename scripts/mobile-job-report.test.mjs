@@ -27,7 +27,7 @@ function fixture(t) {
     assert.doesNotMatch(raw, /fixture-sensitive/);
     return JSON.parse(raw);
   };
-  return { root, report };
+  return { root, report, cwd };
 }
 
 test('a recovered job retains both devices and all shell attempts without raw logs', t => {
@@ -109,6 +109,24 @@ test('a stale or malformed passing record cannot be relabelled as this job’s f
     assert.equal(result.category, 'unknown');
     assert.notEqual(result.attempts[0].junit, 'passed');
   }
+});
+
+test('reports the installed SDK revisions and ignores protocol and diagnostic numbers', t => {
+  const { cwd, report } = fixture(t);
+  const fake = (name, output) => writeFileSync(join(cwd, name), `#!/bin/sh\necho '${output}'\n`, { mode: 0o755 });
+  fake('adb', 'Android Debug Bridge version 1.0.41\nVersion 37.0.1-15733141\nInstalled as fixture-sensitive');
+  fake('maestro', '2.14.0');
+  const env = { GITHUB_JOB: 'mobile-android-smoke', QZ_ANDROID_EMULATOR: '37.1.11',
+    QZ_ANDROID_IMAGE: 'system-images/android-36/google_apis/arm64-v8a@7' };
+  assert.deepEqual(report(env).versions, {
+    maestro: '2.14.0', adb: '37.0.1', emulator: '37.1.11', androidApi: '36', imageRevision: '7',
+  });
+  fake('adb', 'Android Debug Bridge version 1.0.41');
+  const invalid = report({ ...env, QZ_ANDROID_EMULATOR: 'fixture-sensitive', QZ_ANDROID_IMAGE: 'fixture-sensitive' });
+  assert.deepEqual(invalid.versions, { maestro: '2.14.0', adb: null });
+  fake('xcodebuild', 'Xcode 27.2\nBuild version 27B52');
+  assert.deepEqual(report({ IOS_SIM_RUNTIME: 'com.apple.CoreSimulator.SimRuntime.iOS-26-5' }).versions,
+    { maestro: '2.14.0', xcodebuild: '27.2', iosRuntime: '26.5' });
 });
 
 test('APK rejection is an install failure without an invocation', t => {
