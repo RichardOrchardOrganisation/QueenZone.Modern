@@ -643,9 +643,9 @@ jobs:
       # the current shell does not. Recreate here so the retry harness and
       # always() cleanup target the fresh Simulator, not the one just deleted.
       - name: Recreate job iPhone Simulator for infra retry
-        timeout-minutes: 12
         if: steps.ios-smoke-classify.outputs.retry == 'true'
         working-directory: .
+        timeout-minutes: 12
         env:
           IOS_CI_SIM_NAME_SUFFIX: "-retry"
         run: |
