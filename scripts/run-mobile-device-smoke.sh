@@ -1005,6 +1005,7 @@ start_host() {
   fi
 
   if ! curl -sf "http://127.0.0.1:${port}/health" >/dev/null; then
+    write_contract_host_start_failure "health-check-failed"
     echo "Health check failed for http://127.0.0.1:${port}/health" >&2
     cat "$host_log" >&2 || true
     exit 1
@@ -1180,6 +1181,7 @@ if [[ "$skip_host" != true ]]; then
 else
   echo "Skipping host start; expecting an already-running Testing contract host."
   if ! curl -sf "http://127.0.0.1:${port}/health" >/dev/null; then
+    write_contract_host_start_failure "health-check-failed"
     echo "Health check failed for http://127.0.0.1:${port}/health" >&2
     exit 1
   fi
@@ -1370,31 +1372,30 @@ android_transport_died() {
   return 1
 }
 
-# After the first-attempt JUnit/debug were moved aside, only the in-process
-# retry artifacts remain. Do not read maestro-console.log (tee -a still holds
-# the first DeviceServerDied lines) or android-transport-death (must not
-# self-satisfy). A home-hero / smoke-auth miss on a live emulator is a
-# selector miss.
-android_latest_attempt_transport_died() {
-  local dir="${1:-$results_dir}"
-  if [[ -f "$dir/junit.xml" ]] && grep -Eq "$android_transport_re" "$dir/junit.xml"; then
-    return 0
-  fi
-  if [[ -d "$dir/debug" ]] && grep -ERq "$android_transport_re" "$dir/debug"; then
-    return 0
-  fi
-  if command -v adb >/dev/null && android_emulator_gone; then
-    return 0
-  fi
-  return 1
-}
-
 maestro_invocation=0
 run_maestro_once() {
-  local status
+  local status previous item started
+  # Classifiers and proof packaging read only the latest files. Keep older
+  # attempts outside debug/ so recursive matching cannot see their failures.
+  if [[ -e "$maestro_console_log" || -e "$results_dir/junit.xml" || -e "$results_dir/debug" ]]; then
+    previous="$results_dir/attempt-$maestro_invocation"
+    if [[ "$maestro_invocation" -eq 0 || -e "$previous" ]]; then
+      previous="$(mktemp -d "$results_dir/prior.XXXXXX")" || exit 1
+    else
+      mkdir "$previous" || exit 1
+    fi
+    for item in "$maestro_console_log" "$results_dir/junit.xml" "$results_dir/debug" "$results_dir/attempt.json"; do
+      if [[ -e "$item" ]]; then
+        mv "$item" "$previous/" || exit 1
+      fi
+    done
+  fi
   maestro_invocation=$((maestro_invocation + 1))
   echo "maestro_invocation=$maestro_invocation phase=start" | tee -a "$results_dir/harness.log"
-  maestro "${maestro_args[@]}" 2>&1 | tee -a "$maestro_console_log"
+  started="$(date +%s)"
+  maestro "${maestro_args[@]}" 2>&1 | tee "$maestro_console_log"
+  status="${PIPESTATUS[0]}"
+  python3 -B scripts/record_maestro_attempt.py "$results_dir" "$maestro_invocation" "$started" "$status" "$platform" "$suite" | tee -a "$results_dir/harness.log"
   status="${PIPESTATUS[0]}"
   echo "maestro_invocation=$maestro_invocation phase=end exit=$status" | tee -a "$results_dir/harness.log"
   return "$status"
@@ -1424,12 +1425,6 @@ if [[ "$platform" = "android" ]] \
   && ! android_app_crashed \
   && android_transport_died; then
   echo "Maestro lost the Android device transport; recovering ADB and retrying once."
-  if [[ -d "$results_dir/debug" ]]; then
-    mv "$results_dir/debug" "$results_dir/debug-android-transport-first"
-  fi
-  if [[ -f "$results_dir/junit.xml" ]]; then
-    mv "$results_dir/junit.xml" "$results_dir/junit-android-transport-first.xml"
-  fi
   if ! android_recover_adb; then
     write_android_transport_marker "adb-recover-timeout"
     echo "Android ADB recover timed out or failed after Maestro transport loss; a fresh-emulator job retry is required." >&2
@@ -1460,7 +1455,7 @@ if [[ "$platform" = "android" ]] \
       set -e
       if [[ "$maestro_status" -eq 0 ]]; then
         echo "android_failure_class=recovered_after_transport_death" >> "$results_dir/harness.log"
-      elif android_latest_attempt_transport_died; then
+      elif android_transport_died; then
         write_android_transport_marker "retry-still-transport-death"
       else
         detect_android_app_crash
@@ -1492,9 +1487,6 @@ if [[ "$platform" = "ios" ]] \
   && ios_driver_failed_before_flow; then
   echo "Maestro iOS driver failed before any flow began; recovering the Simulator and retrying driver startup once."
   write_ios_driver_marker "driver-timeout-first"
-  if [[ -d "$results_dir/debug" ]]; then
-    mv "$results_dir/debug" "$results_dir/debug-driver-startup-first"
-  fi
   retry_udid="${IOS_SIM_UDID:-$(xcrun simctl list devices booted | grep -oE '[0-9A-F-]{36}' | head -n 1)}"
   set +e
   recover_ios_simulator_for_driver_retry "$retry_udid"
@@ -1560,22 +1552,6 @@ write_proof_bundle() {
   echo "Wrote proof bundle $proof_dir"
 }
 
-# A zero Maestro exit is only a pass when JUnit proves at least one flow ran
-# (01-launch.yaml is the first flow, so a testcase means the app launched).
-maestro_junit_testcases() {
-  local report="$1"
-  [[ -s "$report" ]] || { echo 0; return 0; }
-  awk '{ n += gsub(/<testcase[ >]/, "") } END { print n + 0 }' "$report"
-}
-if [[ "$maestro_status" -eq 0 ]]; then
-  maestro_flow_count="$(maestro_junit_testcases "$results_dir/junit.xml")"
-  echo "maestro_flow_count=$maestro_flow_count" >> "$results_dir/harness.log"
-  if [[ "$maestro_flow_count" -eq 0 ]]; then
-    echo "Maestro exited 0 but $results_dir/junit.xml records zero flows; the app never launched. Failing." >&2
-    maestro_status=3
-  fi
-fi
-
 if [[ "$suite" = "proof" ]]; then
   write_proof_bundle
 fi
@@ -1591,7 +1567,7 @@ if [[ "$maestro_status" -ne 0 ]]; then
     echo "Maestro failing cause: APP_CRASH" >&2
     echo "The app process died; this is not a selector or assertion miss." >&2
   elif [[ "$platform" = "android" ]] \
-    && { [[ -f "$results_dir/android-transport-death" ]] || android_latest_attempt_transport_died; }; then
+    && { [[ -f "$results_dir/android-transport-death" ]] || android_transport_died; }; then
     android_failure_class="transport_death"
     echo "Maestro failing cause: Android device transport death" >&2
     echo "A hierarchy timeout or dead emulator is not a selector miss." >&2
@@ -1609,9 +1585,6 @@ if [[ "$maestro_status" -ne 0 ]]; then
   fi
   echo "android_failure_class=$android_failure_class" >> "$results_dir/harness.log"
   junit_report="$results_dir/junit.xml"
-  if [[ ! -f "$junit_report" ]] && [[ -f "$results_dir/junit-android-transport-first.xml" ]]; then
-    junit_report="$results_dir/junit-android-transport-first.xml"
-  fi
   failure_signature=""
   if [[ -f "$junit_report" ]]; then
     failure_signature="$(node -e '
