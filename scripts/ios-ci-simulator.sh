@@ -16,6 +16,7 @@ if [[ "${cmd}" != "create" && "${cmd}" != "cleanup" ]]; then
 fi
 
 xcrun_cmd="${IOS_CI_XCRUN:-xcrun}"
+phase=(python3 "${BASH_SOURCE[0]%/*}/mobile_device_phase.py")
 
 if [[ "${cmd}" == "cleanup" ]]; then
   udid="${IOS_SIM_UDID:-}"
@@ -132,9 +133,9 @@ suppress_preferences_notifications() {
   fi
 
   echo "Disabling com.apple.Preferences notification banners for ${udid} (best-effort)."
-  "${applesimutils_cmd}" --byId "${udid}" --bundle com.apple.Preferences --setPermissions "notifications=NO" || true
+  "${phase[@]}" ios-notifications 30 "${applesimutils_cmd}" --byId "${udid}" --bundle com.apple.Preferences --setPermissions "notifications=NO" || true
   # setPermissions restarts SpringBoard; wait again without failing creation.
-  "${xcrun_cmd}" simctl bootstatus "${udid}" -b || true
+  "${phase[@]}" ios-springboard 60 "${xcrun_cmd}" simctl bootstatus "${udid}" -b || true
 }
 
 sweep_stale_job_simulators
@@ -147,7 +148,7 @@ xcrun = os.environ.get("IOS_CI_XCRUN", "xcrun")
 
 
 def run(*args):
-    return subprocess.check_output([xcrun, *args], text=True)
+    return subprocess.check_output([xcrun, *args], text=True, timeout=30)
 
 
 def load_list(*args):
@@ -284,6 +285,6 @@ if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
   echo "Simulator $device_type on $runtime" >> "$GITHUB_STEP_SUMMARY"
 fi
 echo "Booting ${udid} (${name}; ${device_type} / ${runtime})"
-"${xcrun_cmd}" simctl boot "${udid}" || true
-"${xcrun_cmd}" simctl bootstatus "${udid}" -b
+"${phase[@]}" ios-boot 60 "${xcrun_cmd}" simctl boot "${udid}" || true
+"${phase[@]}" ios-bootstatus "${IOS_CI_BOOT_TIMEOUT_SECONDS:-300}" "${xcrun_cmd}" simctl bootstatus "${udid}" -b
 suppress_preferences_notifications || true
