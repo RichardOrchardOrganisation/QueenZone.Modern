@@ -39,18 +39,20 @@ test('EXIT trap re-raises the original failing status', () => {
   assert.equal(ok.status, 0);
 });
 
-test('zero JUnit testcases means zero flows ran', () => {
-  const fn = extractFunction('maestro_junit_testcases');
+test('Maestro exit zero needs a valid, non-empty passing report from this attempt', () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'qz-junit-'));
-  const empty = path.join(dir, 'empty.xml');
-  const two = path.join(dir, 'two.xml');
-  writeFileSync(empty, '<testsuites><testsuite name="x" tests="0"></testsuite></testsuites>');
-  writeFileSync(two, '<testsuite><testcase name="a"></testcase><testcase name="b"/></testsuite>');
-  const count = (f) => bash(`set -euo pipefail; ${fn}\nmaestro_junit_testcases "${f}"`).stdout.trim();
-  assert.equal(count(path.join(dir, 'missing.xml')), '0');
-  assert.equal(count(empty), '0');
-  assert.equal(count(two), '2');
-  assert.match(script, /records zero flows; the app never launched/);
+  const report = path.join(dir, 'junit.xml');
+  const record = () => spawnSync('python3', ['-B', 'scripts/record_maestro_attempt.py', dir, '1', '0', '0', 'ios', 'smoke']);
+  assert.equal(record().status, 3);
+  for (const xml of ['<testsuite/>', '<testsuite><testcase name="a">',
+    ...['failure', 'error', 'skipped'].map(tag =>
+      `<testsuite><testcase name="a"/><testcase name="b"><${tag}/></testcase></testsuite>`)]) {
+    writeFileSync(report, xml);
+    assert.equal(record().status, 3, xml);
+  }
+  writeFileSync(report, '<testsuite><testcase name="a"></testcase><testcase name="b"/></testsuite>');
+  assert.equal(record().status, 0);
+  assert.equal(JSON.parse(readFileSync(path.join(dir, 'attempt.json'))).passingCases, 2);
 });
 
 function fakeBin(files) {
@@ -132,7 +134,12 @@ results_dir="$1"
 maestro_console_log="$results_dir/maestro-console.log"
 maestro_args=(test trial.yaml)
 maestro_invocation=0
-maestro() { return "$maestro_exit"; }
+platform=ios
+suite=smoke
+maestro() {
+  if [[ "$maestro_exit" = 0 ]]; then echo '<testsuite><testcase name="ok"/></testsuite>' > "$results_dir/junit.xml"; fi
+  return "$maestro_exit"
+}
 ${extractFunction('run_maestro_once')}
 maestro_exit=17
 run_maestro_once
@@ -142,7 +149,12 @@ run_maestro_once
 `, 'bash', dir], { encoding: 'utf8' });
 
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(readFileSync(path.join(dir, 'harness.log'), 'utf8').trim().split('\n'), [
+  const lines = readFileSync(path.join(dir, 'harness.log'), 'utf8').trim().split('\n');
+  const attempts = lines.filter(line => line.startsWith('maestro_attempt=')).map(line => JSON.parse(line.split('=')[1]));
+  assert.deepEqual(attempts.map(a => [a.invocation, a.exitCode, a.junit, a.passed]),
+    [[1, 17, 'missing', false], [2, 0, 'passed', true]]);
+  assert.deepEqual(JSON.parse(readFileSync(path.join(dir, 'attempt-1/attempt.json'))), attempts[0]);
+  assert.deepEqual(lines.filter(line => line.startsWith('maestro_invocation=')), [
     'maestro_invocation=1 phase=start',
     'maestro_invocation=1 phase=end exit=17',
     'maestro_invocation=2 phase=start',
@@ -152,6 +164,65 @@ run_maestro_once
 
 const maestroDriverTimeoutLine =
   'iOS driver not ready in time, consider increasing timeout by configuring MAESTRO_DRIVER_STARTUP_TIMEOUT env variable';
+
+test('a previous XCTest timeout cannot authorize a retry for a different failure without JUnit', () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'qz-ios-stale-'));
+  const result = bash(`
+set -uo pipefail
+results_dir="${dir}"
+maestro_console_log="$results_dir/maestro-console.log"
+maestro_args=(test trial.yaml)
+maestro_invocation=0
+platform=ios
+suite=smoke
+ios_driver_timeout_re="iOS driver not ready in time"
+${extractFunction('run_maestro_once')}
+${extractFunction('ios_driver_failed_before_flow')}
+maestro() { echo "${maestroDriverTimeoutLine}"; return 1; }
+run_maestro_once
+ios_driver_failed_before_flow || exit 2
+maestro() { echo "invalid flow"; return 1; }
+run_maestro_once
+if ios_driver_failed_before_flow; then exit 3; fi
+`);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(readFileSync(path.join(dir, 'maestro-console.log'), 'utf8').trim(), 'invalid flow');
+  assert.match(readFileSync(path.join(dir, 'attempt-1', 'maestro-console.log'), 'utf8'), /driver not ready/);
+});
+
+test('Android recovery preserves the transport evidence without attributing it to a later assertion', () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'qz-android-stale-'));
+  const result = bash(`
+set -uo pipefail
+results_dir="${dir}"
+maestro_console_log="$results_dir/maestro-console.log"
+maestro_args=(test trial.yaml)
+maestro_invocation=0
+platform=android
+suite=journeys
+android_transport_re=DeviceServerDied
+android_emulator_gone() { return 1; }
+${extractFunction('run_maestro_once')}
+${extractFunction('android_transport_died')}
+maestro() {
+  mkdir "$results_dir/debug"
+  echo DeviceServerDied > "$results_dir/debug/device.log"
+  echo '<testsuite><testcase><failure>DeviceServerDied</failure></testcase></testsuite>' > "$results_dir/junit.xml"
+  echo DeviceServerDied
+  return 1
+}
+run_maestro_once
+android_transport_died || exit 2
+maestro() { echo "Assertion is false"; return 1; }
+run_maestro_once
+if android_transport_died; then exit 3; fi
+`);
+  assert.equal(result.status, 0, result.stderr);
+  for (const file of ['junit.xml', 'debug/device.log', 'maestro-console.log']) {
+    assert.match(readFileSync(path.join(dir, 'attempt-1', file), 'utf8'), /DeviceServerDied/);
+  }
+  assert.equal(existsSync(path.join(dir, 'junit.xml')), false);
+});
 
 test('iOS driver timeout matcher uses the real Maestro console text', () => {
   const fn = extractFunction('ios_driver_failed_before_flow');

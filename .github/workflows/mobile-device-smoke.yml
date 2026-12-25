@@ -371,16 +371,7 @@ jobs:
         working-directory: .
         run: |
           CRASH_DIR=src/QueenZone.Mobile/maestro-results
-          if [ ! -f "$CRASH_DIR/android-app-crash" ] \
-            && [ -f src/QueenZone.Mobile/maestro-results-transport-first/android-app-crash ]; then
-            CRASH_DIR=src/QueenZone.Mobile/maestro-results-transport-first
-          fi
           CUR=src/QueenZone.Mobile/maestro-results
-          FIRST=src/QueenZone.Mobile/maestro-results-transport-first
-          tests_ran=false
-          if [ -f "$CUR/junit.xml" ]; then
-            tests_ran=true
-          fi
           if [ -f "$CRASH_DIR/android-app-crash" ]; then
             echo "::error::Android smoke failed because the app process crashed (APP_CRASH). Not a selector miss."
             cat "$CRASH_DIR/android-app-crash" || true
@@ -391,24 +382,20 @@ jobs:
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ -f "$CRASH_DIR/android-app-crash-summary.md" ]; then
               cat "$CRASH_DIR/android-app-crash-summary.md" >> "$GITHUB_STEP_SUMMARY"
             fi
-          elif [ -f "$CUR/android-install-failure" ] \
-            || { [ "$tests_ran" = false ] && [ -f "$FIRST/android-install-failure" ]; }; then
+          elif [ -f "$CUR/android-install-failure" ]; then
             echo "::error::Android smoke failed on an emulator system image install failure. The emulator never booted. Not a selector or assertion miss."
             echo "infra: Android smoke system image install failure"
-            cat "$CUR/android-install-failure" "$FIRST/android-install-failure" 2>/dev/null || true
-          elif [ -f "$CUR/android-boot-failure" ] \
-            || { [ "$tests_ran" = false ] && [ -f "$FIRST/android-boot-failure" ]; }; then
+            cat "$CUR/android-install-failure" 2>/dev/null || true
+          elif [ -f "$CUR/android-boot-failure" ]; then
             echo "::error::Android smoke failed on an emulator boot or AVD creation failure. Not a selector or assertion miss."
             echo "infra: Android smoke boot/AVD failure"
-            cat "$CUR/android-boot-failure" "$FIRST/android-boot-failure" 2>/dev/null || true
-          elif [ -f src/QueenZone.Mobile/maestro-results/android-transport-death ] \
-            || [ -f src/QueenZone.Mobile/maestro-results-transport-first/android-transport-death ]; then
+            cat "$CUR/android-boot-failure" 2>/dev/null || true
+          elif [ -f src/QueenZone.Mobile/maestro-results/android-transport-death ]; then
             echo "::error::Android smoke failed after device transport death (emulator/Maestro device server). Not a selector miss."
-          elif [ -f "$CUR/contract-host-start-failure" ] \
-            || { [ "$tests_ran" = false ] && [ -f "$FIRST/contract-host-start-failure" ]; }; then
+          elif [ -f "$CUR/contract-host-start-failure" ]; then
             echo "::error::Android smoke failed because the Testing contract host did not start. Not a selector or assertion miss."
             echo "infra: Android smoke contract-host start failure"
-            cat "$CUR/contract-host-start-failure" "$FIRST/contract-host-start-failure" 2>/dev/null || true
+            cat "$CUR/contract-host-start-failure" 2>/dev/null || true
           else
             echo "::error::Android smoke failed on a selector or assertion miss."
           fi
@@ -769,21 +756,16 @@ jobs:
         working-directory: .
         run: |
           CUR=src/QueenZone.Mobile/maestro-results
-          FIRST=src/QueenZone.Mobile/maestro-results-ios-driver-first
-          tests_ran=false
-          if [ -f "$CUR/junit.xml" ]; then
-            tests_ran=true
-          fi
-          if [ -f "$CUR/contract-host-start-failure" ] \
-            || { [ "$tests_ran" = false ] && [ -f "$FIRST/contract-host-start-failure" ]; }; then
+          if [ -f "$CUR/contract-host-start-failure" ]; then
             echo "::error::iOS smoke failed because the Testing contract host did not start. Not a selector or assertion miss."
             echo "infra: iOS smoke contract-host start failure"
-            cat "$CUR/contract-host-start-failure" "$FIRST/contract-host-start-failure" 2>/dev/null || true
-          elif [ -f "$CUR/ios-driver-failure" ] \
-            || { [ "$tests_ran" = false ] && [ -f "$FIRST/ios-driver-failure" ]; }; then
+            cat "$CUR/contract-host-start-failure" 2>/dev/null || true
+          elif [ -f "$CUR/ios-driver-failure" ]; then
             echo "::error::iOS smoke failed because the Maestro XCTest driver did not start in time. Not a selector or assertion miss."
             echo "infra: iOS smoke driver startup failure"
-            cat "$CUR/ios-driver-failure" "$FIRST/ios-driver-failure" 2>/dev/null || true
+            cat "$CUR/ios-driver-failure" 2>/dev/null || true
+          elif [ ! -s "$CUR/junit.xml" ]; then
+            echo "::error::iOS smoke ended without a JUnit report. Check the latest harness and console logs."
           else
             echo "::error::iOS smoke failed on a selector or assertion miss."
           fi
@@ -1104,10 +1086,6 @@ jobs:
         working-directory: .
         run: |
           CRASH_DIR=src/QueenZone.Mobile/maestro-results
-          if [ ! -f "$CRASH_DIR/android-app-crash" ] \
-            && [ -f src/QueenZone.Mobile/maestro-results-transport-first/android-app-crash ]; then
-            CRASH_DIR=src/QueenZone.Mobile/maestro-results-transport-first
-          fi
           if [ -f src/QueenZone.Mobile/maestro-results/android-install-failure ]; then
             echo "::error::Android journeys failed on an emulator install failure (SDK emulator/system image install). No journey ran. Not a selector or assertion miss."
             cat src/QueenZone.Mobile/maestro-results/android-install-failure || true
@@ -1123,14 +1101,12 @@ jobs:
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ -f "$CRASH_DIR/android-app-crash-summary.md" ]; then
               cat "$CRASH_DIR/android-app-crash-summary.md" >> "$GITHUB_STEP_SUMMARY"
             fi
-          elif [ -f src/QueenZone.Mobile/maestro-results/android-transport-death ] \
-            || [ -f src/QueenZone.Mobile/maestro-results-transport-first/android-transport-death ]; then
+          elif [ -f src/QueenZone.Mobile/maestro-results/android-transport-death ]; then
             echo "::error::Android journeys failed after device transport death (emulator/Maestro device server). Not a selector miss."
-          elif [ -f src/QueenZone.Mobile/maestro-results/contract-host-start-failure ] \
-            || [ -f src/QueenZone.Mobile/maestro-results-transport-first/contract-host-start-failure ]; then
+          elif [ -f src/QueenZone.Mobile/maestro-results/contract-host-start-failure ]; then
             echo "::error::Android journeys failed because the Testing contract host did not start. Not a selector or assertion miss."
             echo "infra: Android journeys contract-host start failure"
-            cat src/QueenZone.Mobile/maestro-results/contract-host-start-failure src/QueenZone.Mobile/maestro-results-transport-first/contract-host-start-failure 2>/dev/null || true
+            cat src/QueenZone.Mobile/maestro-results/contract-host-start-failure 2>/dev/null || true
           elif [ -n "$MOBILE_RELIABILITY_TRIAL" ] \
             && ! grep -qs '^maestro_invocation=1 phase=start$' \
               src/QueenZone.Mobile/maestro-results/harness.log \
