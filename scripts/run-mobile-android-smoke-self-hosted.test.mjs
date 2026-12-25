@@ -171,6 +171,26 @@ exit 1
   };
 }
 
+for (const [choice, retry] of [['both', false], ['both', true], ['proof', false]]) {
+  test(`Android smoke routes ${choice} to one suite (retry=${retry})`, t => {
+    const s = setup();
+    t.after(s.cleanup);
+    s.env.DEVICE_SUITE = choice;
+    s.env.DEVICE_FEATURE = 'mobile.photos.viewer';
+    if (retry) {
+      s.env.ANDROID_SMOKE_AVD = 'QueenZone_CI_Smoke_API_36_retry';
+      s.env.ANDROID_SMOKE_FORCE_AVD = '1';
+    }
+    const r = s.run();
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const calls = r.stdout.split('\n').filter(line => line.startsWith('maestro-stub:'));
+    assert.equal(calls.length, 1);
+    const args = calls[0].split(' ');
+    assert.deepEqual(args.filter((_, i) => args[i - 1] === '--suite'), [choice === 'both' ? 'smoke' : 'proof']);
+    assert.deepEqual(args.filter((_, i) => args[i - 1] === '--feature'), choice === 'proof' ? ['mobile.photos.viewer'] : []);
+  });
+}
+
 test('installs the API 36 arm64 system image, verifies system.img, then creates the AVD', () => {
   const s = setup();
   try {

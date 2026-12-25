@@ -50,6 +50,14 @@ const androidRelease = job(smoke, 'mobile-android-release');
 const androidJourneys = job(smoke, 'mobile-android-journeys');
 const choose = job(smoke, 'choose-ios-runner');
 
+test('the combined Android dispatch runs smoke and journeys in separate jobs', () => {
+  for (const block of [androidSmoke, androidJourneys]) {
+    assert.match(block.split('runs-on:')[0], /github\.event\.inputs\.suite == 'both'/);
+  }
+  assert.match(androidJourneys, /DEVICE_SUITE_ARGS=--suite journeys/);
+  assert.equal(androidSmoke.match(/\.\/scripts\/run-mobile-android-smoke-self-hosted\.sh/g)?.length, 2);
+});
+
 test('a fresh device failure is classified without stale workflow retry markers', () => {
   const cwd = mkdtempSync(join(tmpdir(), 'qz-device-markers-'));
   const current = join(cwd, 'src/QueenZone.Mobile/maestro-results');
