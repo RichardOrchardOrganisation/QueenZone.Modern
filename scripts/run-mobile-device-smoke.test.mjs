@@ -190,6 +190,31 @@ if ios_driver_failed_before_flow; then exit 3; fi
   assert.match(readFileSync(path.join(dir, 'attempt-1', 'maestro-console.log'), 'utf8'), /driver not ready/);
 });
 
+test('Android uses the device clock for both streaming and crash log cutoffs', () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'qz-android-clock-'));
+  const result = bash(`
+set -euo pipefail
+results_dir="${dir}"
+ANDROID_ADB_PROBE_TIMEOUT_SECONDS=5
+android_logcat_pid=""
+android_adb_state(){ echo device; }
+run_with_timeout(){ shift; "$@"; }
+collect_android_tombstone(){ :; }
+adb(){
+  if [[ "$*" = 'shell date +%s' ]]; then echo 1789000000; else echo "$*"; fi
+}
+${extractFunction('start_android_logcat')}
+${extractFunction('collect_android_crash_artifacts')}
+start_android_logcat
+wait "$android_logcat_pid"
+collect_android_crash_artifacts
+`);
+  assert.equal(result.status, 0, result.stderr);
+  for (const file of ['logcat.txt', 'logcat-crash.txt']) {
+    assert.match(readFileSync(path.join(dir, file), 'utf8'), /-T 1789000000\.000/);
+  }
+});
+
 test('Android recovery preserves the transport evidence without attributing it to a later assertion', () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'qz-android-stale-'));
   const result = bash(`

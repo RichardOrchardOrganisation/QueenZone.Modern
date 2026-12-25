@@ -147,9 +147,11 @@ jobs:
           echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
 
       - name: Install mobile JS
+        id: dependencies
         run: npm ci
 
       - name: Build Testing web host
+        id: build-host
         working-directory: .
         run: |
           unset ConnectionStrings__QueenZoneLegacy || true
@@ -162,6 +164,7 @@ jobs:
         run: ./scripts/preinstall-android-ndk.sh
 
       - name: Assemble Android Release smoke APK
+        id: build-app
         env:
           EXPO_PUBLIC_APP_ENV: development
           EXPO_PUBLIC_API_BASE_URL: http://10.0.2.2:5098
@@ -176,6 +179,7 @@ jobs:
           ./gradlew --stop
 
       - name: Install Maestro
+        id: install-maestro
         working-directory: .
         run: |
           curl -Ls "https://get.maestro.mobile.dev" | bash
@@ -422,6 +426,20 @@ jobs:
             (cd src/QueenZone.Mobile/android && run_with_timeout 30 ./gradlew --stop) || true
           fi
 
+      - name: Record device job outcome
+        if: always()
+        uses: ./.github/actions/mobile-device-report
+        with:
+          status: ${{ job.status }}
+          failed-step: >-
+            ${{ steps.dependencies.outcome == 'failure' && 'dependencies' ||
+                steps.build-host.outcome == 'failure' && 'build-host' ||
+                steps.build-app.outcome == 'failure' && 'build-app' ||
+                steps.install-maestro.outcome == 'failure' && 'install-maestro' ||
+                steps.android-smoke-retry.outcome == 'failure' && 'android-smoke-retry' ||
+                steps.android-smoke.outcome == 'failure' && 'android-smoke' ||
+                'setup-or-cleanup' }}
+
   # Same idle-Mac probe as ci.yml. Sibling Android-on-Mac jobs claim the Mini
   # so iOS goes to hosted macos-26 instead of queueing behind the emulator.
   choose-ios-runner:
@@ -499,6 +517,7 @@ jobs:
           package-manager-cache: false
 
       - name: Install mobile JS
+        id: dependencies
         run: npm ci
 
       - name: Verify self-hosted CocoaPods
@@ -522,6 +541,7 @@ jobs:
             cocoapods-smoke-${{ runner.os }}-
 
       - name: Build Testing web host
+        id: build-host
         working-directory: .
         run: |
           unset ConnectionStrings__QueenZoneLegacy || true
@@ -530,6 +550,7 @@ jobs:
           dotnet build tests/QueenZone.TestHost/QueenZone.TestHost.csproj --configuration Release
 
       - name: Build iOS Simulator Release smoke app
+        id: build-app
         env:
           EXPO_PUBLIC_APP_ENV: development
           EXPO_PUBLIC_API_BASE_URL: http://127.0.0.1:5098
@@ -555,6 +576,7 @@ jobs:
             build
 
       - name: Install Maestro
+        id: install-maestro
         working-directory: .
         run: |
           curl -Ls "https://get.maestro.mobile.dev" | bash
@@ -568,6 +590,7 @@ jobs:
           maestro --version
 
       - name: Create job iPhone Simulator
+        id: boot-simulator
         working-directory: .
         run: bash ./scripts/ios-ci-simulator.sh create
 
@@ -640,6 +663,7 @@ jobs:
       # the current shell does not. Recreate here so the retry harness and
       # always() cleanup target the fresh Simulator, not the one just deleted.
       - name: Recreate job iPhone Simulator for infra retry
+        id: reboot-simulator
         if: steps.ios-smoke-classify.outputs.retry == 'true'
         working-directory: .
         env:
@@ -766,6 +790,22 @@ jobs:
           fi
           exit 1
 
+      - name: Record device job outcome
+        if: always()
+        uses: ./.github/actions/mobile-device-report
+        with:
+          status: ${{ job.status }}
+          failed-step: >-
+            ${{ steps.dependencies.outcome == 'failure' && 'dependencies' ||
+                steps.build-host.outcome == 'failure' && 'build-host' ||
+                steps.build-app.outcome == 'failure' && 'build-app' ||
+                steps.install-maestro.outcome == 'failure' && 'install-maestro' ||
+                steps.boot-simulator.outcome == 'failure' && 'boot-simulator' ||
+                steps.reboot-simulator.outcome == 'failure' && 'reboot-simulator' ||
+                steps.ios-smoke-retry.outcome == 'failure' && 'ios-smoke-retry' ||
+                steps.ios-smoke.outcome == 'failure' && 'ios-smoke' ||
+                'setup-or-cleanup' }}
+
   mobile-android-journeys:
     name: Mobile Android extended device suite
     if: >-
@@ -819,9 +859,11 @@ jobs:
         working-directory: .
 
       - name: Install mobile JS
+        id: dependencies
         run: npm ci
 
       - name: Build Testing web host
+        id: build-host
         working-directory: .
         run: |
           unset ConnectionStrings__QueenZoneLegacy || true
@@ -851,6 +893,7 @@ jobs:
         run: node scripts/mobile-reliability-pilot.mjs prepare "$MOBILE_RELIABILITY_TRIAL"
 
       - name: Assemble Android Release smoke APK
+        id: build-app
         env:
           EXPO_PUBLIC_APP_ENV: development
           EXPO_PUBLIC_API_BASE_URL: http://10.0.2.2:5098
@@ -865,6 +908,7 @@ jobs:
           ./gradlew --stop
 
       - name: Install Maestro
+        id: install-maestro
         working-directory: .
         run: |
           curl -Ls "https://get.maestro.mobile.dev" | bash
@@ -1112,6 +1156,22 @@ jobs:
           fi
           exit 1
 
+      - name: Record device job outcome
+        if: always()
+        uses: ./.github/actions/mobile-device-report
+        with:
+          status: ${{ job.status }}
+          failed-step: >-
+            ${{ steps.dependencies.outcome == 'failure' && 'dependencies' ||
+                steps.build-host.outcome == 'failure' && 'build-host' ||
+                steps.build-app.outcome == 'failure' && 'build-app' ||
+                steps.install-maestro.outcome == 'failure' && 'install-maestro' ||
+                steps.android-sysimg-cache.outcome == 'failure' && 'android-sysimg-cache' ||
+                steps.android-emulator-install.outcome == 'failure' && 'android-emulator-install' ||
+                steps.android-journeys-retry.outcome == 'failure' && 'android-journeys-retry' ||
+                steps.android-journeys.outcome == 'failure' && 'android-journeys' ||
+                'setup-or-cleanup' }}
+
   mobile-android-release:
     name: Mobile Android P0 release suite
     if: >-
@@ -1167,6 +1227,7 @@ jobs:
           echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
 
       - name: Install mobile JS
+        id: dependencies
         run: npm ci
 
       - name: Prepare Android release diagnostics
@@ -1176,6 +1237,7 @@ jobs:
           echo "job=mobile-android-release" > src/QueenZone.Mobile/maestro-results/harness.log
 
       - name: Build Testing web host
+        id: build-host
         working-directory: .
         run: |
           unset ConnectionStrings__QueenZoneLegacy || true
@@ -1188,6 +1250,7 @@ jobs:
         run: ./scripts/preinstall-android-ndk.sh
 
       - name: Assemble Android Release smoke APK
+        id: build-app
         env:
           EXPO_PUBLIC_APP_ENV: development
           EXPO_PUBLIC_API_BASE_URL: http://10.0.2.2:5098
@@ -1202,6 +1265,7 @@ jobs:
           ./gradlew --stop
 
       - name: Install Maestro
+        id: install-maestro
         working-directory: .
         run: |
           curl -Ls "https://get.maestro.mobile.dev" | bash
@@ -1210,6 +1274,7 @@ jobs:
           maestro --version
 
       - name: Run Android P0 release suite
+        id: android-release
         working-directory: .
         run: |
           unset ConnectionStrings__QueenZoneLegacy || true
@@ -1244,6 +1309,19 @@ jobs:
           if [ -x src/QueenZone.Mobile/android/gradlew ]; then
             (cd src/QueenZone.Mobile/android && run_with_timeout 30 ./gradlew --stop) || true
           fi
+
+      - name: Record device job outcome
+        if: always()
+        uses: ./.github/actions/mobile-device-report
+        with:
+          status: ${{ job.status }}
+          failed-step: >-
+            ${{ steps.dependencies.outcome == 'failure' && 'dependencies' ||
+                steps.build-host.outcome == 'failure' && 'build-host' ||
+                steps.build-app.outcome == 'failure' && 'build-app' ||
+                steps.install-maestro.outcome == 'failure' && 'install-maestro' ||
+                steps.android-release.outcome == 'failure' && 'android-release' ||
+                'setup-or-cleanup' }}
 
   mobile-ios-journeys:
     name: Mobile iOS extended device suite
@@ -1312,6 +1390,7 @@ jobs:
           package-manager-cache: false
 
       - name: Install mobile JS
+        id: dependencies
         run: npm ci
 
       - name: Verify self-hosted CocoaPods
@@ -1335,6 +1414,7 @@ jobs:
             cocoapods-smoke-${{ runner.os }}-
 
       - name: Build Testing web host
+        id: build-host
         working-directory: .
         run: |
           unset ConnectionStrings__QueenZoneLegacy || true
@@ -1350,6 +1430,7 @@ jobs:
         run: node scripts/mobile-reliability-pilot.mjs prepare "$MOBILE_RELIABILITY_TRIAL"
 
       - name: Build iOS Simulator Release smoke app
+        id: build-app
         env:
           EXPO_PUBLIC_APP_ENV: development
           EXPO_PUBLIC_API_BASE_URL: http://127.0.0.1:5098
@@ -1375,6 +1456,7 @@ jobs:
             build
 
       - name: Install Maestro
+        id: install-maestro
         working-directory: .
         run: |
           curl -Ls "https://get.maestro.mobile.dev" | bash
@@ -1388,10 +1470,12 @@ jobs:
           maestro --version
 
       - name: Create job iPhone Simulator
+        id: boot-simulator
         working-directory: .
         run: bash ./scripts/ios-ci-simulator.sh create
 
       - name: Run iOS device journeys
+        id: ios-journeys
         working-directory: .
         env:
           SUITE_INPUT: ${{ github.event.inputs.suite }}
@@ -1447,3 +1531,17 @@ jobs:
             src/QueenZone.Mobile/maestro-results/
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Record device job outcome
+        if: always()
+        uses: ./.github/actions/mobile-device-report
+        with:
+          status: ${{ job.status }}
+          failed-step: >-
+            ${{ steps.dependencies.outcome == 'failure' && 'dependencies' ||
+                steps.build-host.outcome == 'failure' && 'build-host' ||
+                steps.build-app.outcome == 'failure' && 'build-app' ||
+                steps.install-maestro.outcome == 'failure' && 'install-maestro' ||
+                steps.boot-simulator.outcome == 'failure' && 'boot-simulator' ||
+                steps.ios-journeys.outcome == 'failure' && 'ios-journeys' ||
+                'setup-or-cleanup' }}

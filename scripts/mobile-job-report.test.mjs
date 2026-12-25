@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+
+function fixture(t) {
+  const cwd = mkdtempSync(join(tmpdir(), 'qz-reports-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const root = join(cwd, 'src/QueenZone.Mobile/maestro-results');
+  mkdirSync(root, { recursive: true });
+  const python = execFileSync('python3', ['-c', 'import sys; print(sys.executable)'], { encoding: 'utf8' }).trim();
+  const report = (env = {}) => {
+    execFileSync(python, ['-B', resolve('scripts/mobile_job_report.py')], {
+      cwd, env: { PATH: cwd, RUNNER_TEMP: cwd, GITHUB_JOB: 'mobile-ios-smoke',
+        QZ_STATUS: 'failure', QZ_FAILED_STEP: 'ios-smoke', ...env },
+    });
+    const raw = readFileSync(join(cwd, 'mobile-device-report.json'), 'utf8');
+    assert.doesNotMatch(raw, /fixture-sensitive/);
+    return JSON.parse(raw);
+  };
+  return { root, report };
+}
+
+test('a recovered job retains both devices and all shell attempts without raw logs', t => {
+  const { root, report } = fixture(t);
+  const first = root + '-ios-driver-first';
+  mkdirSync(join(first, 'attempt-1'), { recursive: true });
+  writeFileSync(join(first, 'attempt-1/attempt.json'), '{"junit":"missing","passed":false}');
+  writeFileSync(join(first, 'attempt-1/maestro-console.log'), 'fixture-sensitive iOS driver not ready in time');
+  writeFileSync(join(first, 'ios-driver-failure'), 'fixture-sensitive');
+  writeFileSync(join(first, 'attempt.json'), '{"junit":"missing","passed":false}');
+  writeFileSync(join(root, 'attempt.json'), '{"passed":true,"junit":"passed","passingCases":1,"exitCode":0,"extra":"fixture-sensitive"}');
+  const result = report({ QZ_STATUS: 'success' });
+  assert.equal(result.firstPass, false);
+  assert.equal(result.category, 'passed');
+  assert.deepEqual(result.attempts.map(a => [a.deviceAttempt, a.invocation, a.category]),
+    [[1, 1, 'driver'], [1, 2, 'driver'], [2, 1, 'passed']]);
+});
+
+test('pre-Maestro setup, build, boot, fixture and cancellation outcomes are explicit', t => {
+  const { root, report } = fixture(t);
+  assert.equal(report({ QZ_FAILED_STEP: 'dependencies' }).category, 'setup');
+  assert.equal(report({ QZ_FAILED_STEP: 'build-host' }).category, 'build');
+  assert.equal(report({ QZ_FAILED_STEP: 'boot-simulator' }).category, 'boot');
+  writeFileSync(join(root, 'contract-host-start-failure'), 'fixture-sensitive');
+  assert.equal(report().category, 'fixture');
+  assert.equal(report({ QZ_STATUS: 'cancelled' }).category, 'cancelled');
+});
+
+test('classify only explicit symptoms and prefer native crashes over selector failures', t => {
+  const { root, report } = fixture(t);
+  for (const [text, category] of [['ECONNREFUSED','connection'], ['DeviceServerDied','transport'],
+    ['Authentication failed','auth'], ['No route named','navigation'], ['irrelevant','unknown'],
+    ['Assertion is false: home-messages is visible','assertion']]) {
+    writeFileSync(join(root, 'maestro-console.log'), 'fixture-sensitive ' + text);
+    assert.equal(report().category, category);
+  }
+  writeFileSync(join(root, 'android-app-crash'), 'fixture-sensitive');
+  const result = report({ GITHUB_JOB: 'mobile-android-journeys', QZ_FORCED: 'true' });
+  assert.equal(result.category, 'app_crash');
+  assert.equal(result.suite, 'journeys');
+  assert.equal(result.forcedFailure, true);
+});
+
+test('all device jobs report even after failure', () => {
+  const workflow = readFileSync('.github/workflows/mobile-device-smoke.yml', 'utf8');
+  assert.equal(workflow.match(/if: always\(\)\s+uses: \.\/.github\/actions\/mobile-device-report/g)?.length, 5);
+});
+
+test('a green step without passing cases never counts as a first pass', t => {
+  const { root, report } = fixture(t);
+  for (const passingCases of [0, 2]) {
+    writeFileSync(join(root, 'attempt.json'), JSON.stringify({ passed: true, junit: 'passed', exitCode: 0, passingCases }));
+    assert.equal(report({ QZ_STATUS: 'success' }).firstPass, passingCases > 0);
+  }
+});
