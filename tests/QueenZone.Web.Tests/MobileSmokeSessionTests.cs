@@ -34,6 +34,21 @@ public sealed class MobileSmokeSessionTests
     }
 
     [Fact]
+    public async Task Unrelated_routes_pass_through_without_changing_headers()
+    {
+        var session = new MobileSmokeSession(new Clock());
+        var context = new DefaultHttpContext();
+        context.Request.Path = "/api/v1/me";
+        await session.HandleAsync(context, next =>
+        {
+            next.Response.StatusCode = 401;
+            return Task.CompletedTask;
+        });
+        Assert.Equal(401, context.Response.StatusCode);
+        Assert.False(context.Response.Headers.ContainsKey("Cache-Control"));
+    }
+
+    [Fact]
     public async Task Only_one_matching_device_request_can_consume_a_grant()
     {
         var clock = new Clock();
@@ -67,6 +82,8 @@ public sealed class MobileSmokeSessionTests
         session.Initialize(Fixture with { Member = Fixture.Member with { AccessToken = " " } });
         Assert.Equal(404, (await Send(session, "arm")).StatusCode);
         session.Initialize(Fixture);
+        Assert.Equal(404, (await Send(session, "unknown")).StatusCode);
+        Assert.Equal(404, (await Send(session, "arm", host: "10.0.2.2")).StatusCode);
         Assert.Equal(404, (await Send(session, "arm", remote: true)).StatusCode);
         Assert.Equal(404, (await Send(session, "arm", browser: true)).StatusCode);
         Assert.Equal(404, (await Send(session, "arm", host: "example.org")).StatusCode);

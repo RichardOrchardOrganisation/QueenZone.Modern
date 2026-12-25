@@ -31,6 +31,13 @@ internal sealed class MobileSmokeSession(TimeProvider clock) : IStartupFilter
         next(app);
     };
 
+    private static bool IsDeviceRequest(HttpContext context) =>
+        context.Connection.RemoteIpAddress is { } ip && IPAddress.IsLoopback(ip)
+        && context.Request.Host.Host is "127.0.0.1" or "10.0.2.2"
+        && HttpMethods.IsPost(context.Request.Method)
+        && !context.Request.Headers.ContainsKey("Origin")
+        && context.Request.Headers["X-QZ-Smoke"] == "1";
+
     internal async Task HandleAsync(HttpContext context, RequestDelegate next)
     {
         var request = context.Request;
@@ -42,10 +49,7 @@ internal sealed class MobileSmokeSession(TimeProvider clock) : IStartupFilter
 
         context.Response.Headers.CacheControl = "no-store";
         context.Response.StatusCode = StatusCodes.Status404NotFound;
-        if (context.Connection.RemoteIpAddress is not { } ip || !IPAddress.IsLoopback(ip)
-            || request.Host.Host is not ("127.0.0.1" or "10.0.2.2")
-            || !HttpMethods.IsPost(request.Method) || request.Headers.ContainsKey("Origin")
-            || request.Headers["X-QZ-Smoke"] != "1")
+        if (!IsDeviceRequest(context))
             return;
 
         var delivery = request.Headers["X-QZ-Delivery"].ToString();
