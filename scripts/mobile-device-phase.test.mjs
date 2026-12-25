@@ -59,16 +59,30 @@ test('the workflow owns CI recovery even on the second device', () => {
 test('device probe uses the emulator host alias, requires an HTTP 200 and never echoes the body', t => {
   const dir = mkdtempSync(join(tmpdir(), 'qz-device-check-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  writeFileSync(join(dir, 'adb'), `#!/usr/bin/env bash
-[[ "$*" == 'shell -T toybox nc -w 5 10.0.2.2 5098' ]] || exit 4
-request="$(cat)"
-[[ "$request" == 'GET /health HTTP/1.1'* ]] || exit 5
-printf 'HTTP/1.1 %s Response\\r\\n\\r\\nsensitive' "$RESPONSE"
+  // Model a host that abandons its response if nc closes the request
+  // stream immediately after writing the HTTP headers.
+  writeFileSync(join(dir, 'adb'), `#!/usr/bin/env python3
+import os, select, sys
+if sys.argv[1:] != "shell -T toybox nc -w 5 -W 5 10.0.2.2 5098".split():
+    sys.exit(4)
+request = b""
+while not request.endswith(b"\\r\\n\\r\\n"):
+    chunk = os.read(0, 1)
+    if not chunk or len(request) > 256:
+        sys.exit(5)
+    request += chunk
+if not request.startswith(b"GET /health HTTP/1.1\\r\\nHost: 10.0.2.2:5098\\r\\n"):
+    sys.exit(6)
+if select.select([0], [], [], 0.05)[0]:
+    sys.exit(7)
+print("HTTP/1.1 " + os.environ["RESPONSE"] + " Response\\r\\n\\r\\nsensitive")
 `, { mode: 0o755 });
   const check = (response, port = '5098') => spawnSync('bash', ['scripts/check-device-health.sh', 'android', port], {
-    encoding: 'utf8', env: { ...process.env, RESPONSE: response, PATH: dir + ':' + process.env.PATH },
+    encoding: 'utf8', timeout: 5000, env: { ...process.env, RESPONSE: response, PATH: dir + ':' + process.env.PATH },
   });
-  assert.equal(check('200').status, 0);
+  const healthy = check('200');
+  assert.equal(healthy.status, 0, healthy.stderr);
+  assert.equal(healthy.stdout, '');
   for (const status of ['500', '302', '']) {
     const failure = check(status);
     assert.equal(failure.status, 1);
