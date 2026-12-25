@@ -12,7 +12,7 @@
  *   node scripts/check-feature-map.mjs --flows mobile.photos.viewer
  */
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { asList } from './lib/feature-map/files.mjs';
 import { loadFeatureMap, resolveFeature } from './lib/feature-map/map.mjs';
 import { updateFeatureIndex } from './lib/feature-map/index.mjs';
@@ -102,7 +102,10 @@ export function main(argv = process.argv.slice(2), { root = repoRootFrom(), stdo
   return 0;
 }
 
-const invokedDirectly = process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
-if (invokedDirectly) {
+// Node resolves the entry module through symlinks, while argv can retain the alias.
+if (import.meta.main === undefined) {
+  throw new Error('The feature-map checker requires Node 24 LTS with import.meta.main.');
+}
+if (import.meta.main) {
   process.exitCode = main();
 }
