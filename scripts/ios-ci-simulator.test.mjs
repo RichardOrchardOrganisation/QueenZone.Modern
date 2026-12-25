@@ -137,6 +137,8 @@ for (const scenario of ['override', 'path', 'maestro', 'missing', 'permission-fa
         FAKE_STATE: tmp,
       };
       delete env.IOS_CI_APPLESIMUTILS;
+      delete env.IOS_CI_BOOT_TIMEOUT_SECONDS;
+      env.RUNNER_ENVIRONMENT = scenario === 'override' ? 'github-hosted' : 'self-hosted';
       if (scenario !== 'missing') {
         const appleBin = scenario === 'path' ? path.join(binDir, 'applesimutils')
           : scenario === 'maestro' ? path.join(tmp, '.maestro/deps/applesimutils')
@@ -155,6 +157,19 @@ exit ${scenario === 'permission-failure' ? 1 : 0}
       const result = spawnSync('bash', [script, 'create'], { encoding: 'utf8', env });
       assert.equal(result.status, scenario === 'first-boot-failure' ? 1 : 0, result.stderr + result.stdout);
       assert.match(readFileSync(envFile, 'utf8'), /IOS_SIM_UDID=AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE/);
+      if (scenario === 'override' || scenario === 'path') {
+        const phases = result.stdout.split('\n').filter(line => line.startsWith('device_phase='))
+          .map(line => JSON.parse(line.slice('device_phase='.length)));
+        const limits = Object.fromEntries(phases.map(row => [row.phase, row.timeoutSeconds]));
+        // Hosted cold starts exceeded five minutes in successful jobs (#2683).
+        const hosted = scenario === 'override';
+        assert.deepEqual(limits, {
+          'ios-boot': hosted ? 180 : 60,
+          'ios-bootstatus': hosted ? 720 : 300,
+          'ios-notifications': hosted ? 120 : 30,
+          'ios-springboard': 60,
+        });
+      }
       if (scenario === 'missing' || scenario === 'first-boot-failure') {
         assert.throws(() => readFileSync(path.join(tmp, 'applesimutils-args')), { code: 'ENOENT' });
         if (scenario === 'missing') assert.match(result.stdout, /suppression skipped/);

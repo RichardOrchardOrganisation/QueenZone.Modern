@@ -117,6 +117,17 @@ PY
   done <<< "${stale}"
 }
 
+# Cold hosted Macs needed up to 596 s to create a working simulator
+# across ten passing jobs (#2683). Keep tighter limits on the local Mac.
+boot_seconds=60
+ready_seconds=300
+notification_seconds=30
+if [[ "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]; then
+  boot_seconds=180
+  ready_seconds=720
+  notification_seconds=120
+fi
+
 # #2565: delayed Apple Intelligence FollowUp banners from Settings can steal
 # Maestro masthead taps. simctl privacy does not cover notification permissions.
 suppress_preferences_notifications() {
@@ -133,7 +144,7 @@ suppress_preferences_notifications() {
   fi
 
   echo "Disabling com.apple.Preferences notification banners for ${udid} (best-effort)."
-  "${phase[@]}" ios-notifications 30 "${applesimutils_cmd}" --byId "${udid}" --bundle com.apple.Preferences --setPermissions "notifications=NO" || true
+  "${phase[@]}" ios-notifications "$notification_seconds" "${applesimutils_cmd}" --byId "${udid}" --bundle com.apple.Preferences --setPermissions "notifications=NO" || true
   # setPermissions restarts SpringBoard; wait again without failing creation.
   "${phase[@]}" ios-springboard 60 "${xcrun_cmd}" simctl bootstatus "${udid}" -b || true
 }
@@ -272,6 +283,6 @@ echo "IOS_SIM_NAME=${name}" >> "${GITHUB_ENV}"
 echo "IOS_SIM_DEVICE_TYPE=${device_type}" >> "${GITHUB_ENV}"
 echo "IOS_SIM_RUNTIME=${runtime}" >> "${GITHUB_ENV}"
 echo "Booting ${udid} (${name}; ${device_type} / ${runtime})"
-"${phase[@]}" ios-boot 60 "${xcrun_cmd}" simctl boot "${udid}" || true
-"${phase[@]}" ios-bootstatus "${IOS_CI_BOOT_TIMEOUT_SECONDS:-300}" "${xcrun_cmd}" simctl bootstatus "${udid}" -b
+"${phase[@]}" ios-boot "$boot_seconds" "${xcrun_cmd}" simctl boot "${udid}" || true
+"${phase[@]}" ios-bootstatus "${IOS_CI_BOOT_TIMEOUT_SECONDS:-$ready_seconds}" "${xcrun_cmd}" simctl bootstatus "${udid}" -b
 suppress_preferences_notifications || true

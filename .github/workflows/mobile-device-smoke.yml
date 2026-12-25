@@ -571,7 +571,7 @@ jobs:
 
       - name: Create job iPhone Simulator
         working-directory: .
-        timeout-minutes: 10
+        timeout-minutes: 20
         run: bash ./scripts/ios-ci-simulator.sh create
 
       - name: Run iOS device smoke
@@ -645,7 +645,7 @@ jobs:
       - name: Recreate job iPhone Simulator for infra retry
         if: steps.ios-smoke-classify.outputs.retry == 'true'
         working-directory: .
-        timeout-minutes: 12
+        timeout-minutes: 22
         env:
           IOS_CI_SIM_NAME_SUFFIX: "-retry"
         run: |
@@ -1394,7 +1394,7 @@ jobs:
 
       - name: Create job iPhone Simulator
         working-directory: .
-        timeout-minutes: 10
+        timeout-minutes: 20
         run: bash ./scripts/ios-ci-simulator.sh create
 
       - name: Run iOS device journeys

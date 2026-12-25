@@ -37,6 +37,7 @@ def run(phase, timeout, command):
             child.wait()
         print("device_phase=" + json.dumps({
             "phase": phase,
+            "timeoutSeconds": timeout,
             "durationMs": round((time.monotonic() - started) * 1000),
             "exitCode": result,
         }), flush=True)
