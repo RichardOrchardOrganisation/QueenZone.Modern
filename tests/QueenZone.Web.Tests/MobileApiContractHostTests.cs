@@ -47,6 +47,36 @@ public sealed class MobileApiContractHostTests : IClassFixture<QueenZoneWebAppli
     }
 
     [Fact]
+    public async Task Fresh_fixture_permits_an_immediate_attachment_reply_and_limits_real_posts()
+    {
+        await using var host = new QueenZoneWebApplicationFactory();
+        var seed = await MobileApiContractHost.SeedAsync(host.Services);
+        using var client = host.CreateAnonymousClient(allowAutoRedirect: false);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", seed.MemberToken);
+        await using var scope = host.Services.CreateAsyncScope();
+        var forum = scope.ServiceProvider.GetRequiredService<IForumWriteRepository>();
+        var now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow();
+        var recent = await forum.CountPostsByMemberSinceAsync(MobileApiContractHost.MemberId, now.AddHours(-1));
+
+        var url = $"/api/v1/forum/topics/{seed.AttachTopicId}/posts";
+        using var content = new MultipartFormDataContent();
+        content.Add(new StringContent("Journey attach reply"), "body");
+        var file = new ByteArrayContent("Attachment fixture"u8.ToArray());
+        file.Headers.ContentType = new MediaTypeHeaderValue("text/plain");
+        content.Add(file, "attachments", "attach.txt");
+        using var first = await client.PostAsync(url, content);
+        Assert.True(first.StatusCode == HttpStatusCode.Created, $"First reply returned {first.StatusCode} with {recent} recent seed posts.");
+        Assert.Equal(0, recent);
+        Assert.Equal(0, await forum.CountPostsByMemberSinceAsync(MobileApiContractHost.OtherMemberId, now.AddHours(-1)));
+
+        using var second = await client.PostAsJsonAsync(url, new { body = "Second genuine post" });
+        Assert.Equal(HttpStatusCode.Created, second.StatusCode);
+        using var limited = await client.PostAsJsonAsync(url, new { body = "Third genuine post" });
+        Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
+        Assert.NotNull(limited.Headers.RetryAfter);
+    }
+
+    [Fact]
     public async Task Seed_issues_bearer_tokens_for_real_me_and_poll_endpoints()
     {
         var seed = await MobileApiContractHost.SeedAsync(factory.Services);
