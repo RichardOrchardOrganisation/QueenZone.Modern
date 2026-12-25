@@ -5,6 +5,12 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'nod
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 
+const identity = {
+  schemaVersion: 1, runId: '100', runAttempt: '2', job: 'mobile-ios-smoke', sha: 'abcd',
+  platform: 'ios', suite: 'smoke', invocation: 1,
+};
+const success = { ...identity, passed: true, junit: 'passed', passingCases: 1, exitCode: 0 };
+
 function fixture(t) {
   const cwd = mkdtempSync(join(tmpdir(), 'qz-reports-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
@@ -13,7 +19,8 @@ function fixture(t) {
   const python = execFileSync('python3', ['-c', 'import sys; print(sys.executable)'], { encoding: 'utf8' }).trim();
   const report = (env = {}) => {
     execFileSync(python, ['-B', resolve('scripts/mobile_job_report.py')], {
-      cwd, env: { PATH: cwd, RUNNER_TEMP: cwd, GITHUB_JOB: 'mobile-ios-smoke',
+      cwd, env: { PATH: cwd, RUNNER_TEMP: cwd, GITHUB_JOB: identity.job,
+        GITHUB_RUN_ID: identity.runId, GITHUB_RUN_ATTEMPT: identity.runAttempt, GITHUB_SHA: identity.sha,
         QZ_STATUS: 'failure', QZ_FAILED_STEP: 'ios-smoke', ...env },
     });
     const raw = readFileSync(join(cwd, 'mobile-device-report.json'), 'utf8');
@@ -27,11 +34,11 @@ test('a recovered job retains both devices and all shell attempts without raw lo
   const { root, report } = fixture(t);
   const first = root + '-ios-driver-first';
   mkdirSync(join(first, 'attempt-1'), { recursive: true });
-  writeFileSync(join(first, 'attempt-1/attempt.json'), '{"junit":"missing","passed":false}');
+  writeFileSync(join(first, 'attempt-1/attempt.json'), JSON.stringify({ ...identity, junit: 'missing', passed: false, exitCode: 1 }));
   writeFileSync(join(first, 'attempt-1/maestro-console.log'), 'fixture-sensitive iOS driver not ready in time');
   writeFileSync(join(first, 'ios-driver-failure'), 'fixture-sensitive');
-  writeFileSync(join(first, 'attempt.json'), '{"junit":"missing","passed":false}');
-  writeFileSync(join(root, 'attempt.json'), '{"passed":true,"junit":"passed","passingCases":1,"exitCode":0,"extra":"fixture-sensitive"}');
+  writeFileSync(join(first, 'attempt.json'), JSON.stringify({ ...identity, invocation: 2, junit: 'missing', passed: false, exitCode: 1 }));
+  writeFileSync(join(root, 'attempt.json'), JSON.stringify({ ...success, extra: 'fixture-sensitive' }));
   const result = report({ QZ_STATUS: 'success' });
   assert.equal(result.firstPass, false);
   assert.equal(result.category, 'passed');
@@ -72,8 +79,35 @@ test('all device jobs report even after failure', () => {
 test('a green step without passing cases never counts as a first pass', t => {
   const { root, report } = fixture(t);
   for (const passingCases of [0, 2]) {
-    writeFileSync(join(root, 'attempt.json'), JSON.stringify({ passed: true, junit: 'passed', exitCode: 0, passingCases }));
+    writeFileSync(join(root, 'attempt.json'), JSON.stringify({ ...success, passingCases }));
     assert.equal(report({ QZ_STATUS: 'success' }).firstPass, passingCases > 0);
+  }
+});
+
+test('a real attempt record survives reporting only for the matching workflow attempt', t => {
+  const { root, report } = fixture(t);
+  writeFileSync(join(root, 'junit.xml'), '<testsuite><testcase name="ok"/></testsuite>');
+  execFileSync('python3', ['-B', 'scripts/record_maestro_attempt.py', root, '1', '1', '0', 'android', 'journeys'], {
+    env: { ...process.env, GITHUB_RUN_ID: identity.runId, GITHUB_RUN_ATTEMPT: identity.runAttempt,
+      GITHUB_JOB: 'mobile-android-journeys', GITHUB_SHA: identity.sha },
+  });
+  const job = { QZ_STATUS: 'success', QZ_SUITE: 'both', GITHUB_JOB: 'mobile-android-journeys' };
+  assert.equal(report(job).firstPass, true);
+  assert.equal(report({ ...job, GITHUB_RUN_ATTEMPT: '3' }).firstPass, false);
+});
+
+test('a stale or malformed passing record cannot be relabelled as this job’s first pass', t => {
+  const { root, report } = fixture(t);
+  for (const mismatch of [
+    { runId: '99' }, { runAttempt: '1' }, { job: 'mobile-ios-journeys' }, { sha: 'fixture-sensitive' },
+    { platform: 'android' }, { suite: 'proof' }, { invocation: 2 }, { invocation: true },
+    { schemaVersion: 2 }, { runId: undefined }, { exitCode: false },
+  ]) {
+    writeFileSync(join(root, 'attempt.json'), JSON.stringify({ ...success, ...mismatch }));
+    const result = report({ QZ_STATUS: 'success' });
+    assert.equal(result.firstPass, false, JSON.stringify(mismatch));
+    assert.equal(result.category, 'unknown');
+    assert.notEqual(result.attempts[0].junit, 'passed');
   }
 });
 

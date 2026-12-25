@@ -57,8 +57,20 @@ def classify(folder, record):
     return "unknown"
 
 
-def attempt(folder, device, invocation):
-    record = read_json(folder / "attempt.json")
+def belongs_to_job(record, identity, invocation):
+    return (type(record.get("schemaVersion")) is int and record["schemaVersion"] == 1
+            and type(record.get("invocation")) is int and record["invocation"] == invocation
+            and type(record.get("exitCode")) is int
+            and all(value and record.get(key) == value for key, value in identity.items()))
+
+
+def attempt(folder, device, invocation, identity):
+    path = folder / "attempt.json"
+    record = read_json(path)
+    # A leftover file must never acquire the enclosing job's SHA or attempt.
+    # Marker-only setup failures legitimately have no invocation record.
+    if path.is_file() and not belongs_to_job(record, identity, invocation):
+        return {"deviceAttempt": device, "invocation": invocation, "category": "unknown", "junit": "unknown"}
     return {
         "deviceAttempt": device,
         "invocation": invocation,
@@ -70,12 +82,12 @@ def attempt(folder, device, invocation):
     }
 
 
-def attempts_in(folder, device):
+def attempts_in(folder, device, identity):
     previous = sorted((p for p in folder.glob("attempt-*") if re.fullmatch(r"attempt-\d+", p.name)),
                       key=lambda p: int(p.name.split("-")[1]))
-    rows = [attempt(p, device, int(p.name.split("-")[1])) for p in previous]
+    rows = [attempt(p, device, int(p.name.split("-")[1]), identity) for p in previous]
     ran = (folder / "attempt.json").is_file() or (folder / "maestro-console.log").is_file()
-    rows.append(attempt(folder, device, len(rows) + 1 if ran else None))
+    rows.append(attempt(folder, device, len(rows) + 1 if ran else None, identity))
     return rows
 
 
@@ -96,8 +108,10 @@ def summarize(root, env):
         suite = job.rsplit("-", 1)[1]
     suffix = "-ios-driver-first" if platform == "ios" else "-transport-first"
     first = root.with_name(root.name + suffix)
-    earlier = attempts_in(first, 1) if first.is_dir() else []
-    rows = earlier + attempts_in(root, 2 if earlier else 1)
+    identity = {"runId": env.get("GITHUB_RUN_ID"), "runAttempt": env.get("GITHUB_RUN_ATTEMPT"),
+                "job": job, "sha": env.get("GITHUB_SHA"), "platform": platform, "suite": suite}
+    earlier = attempts_in(first, 1, identity) if first.is_dir() else []
+    rows = earlier + attempts_in(root, 2 if earlier else 1, identity)
     status = env["QZ_STATUS"]
     step = env.get("QZ_FAILED_STEP", "setup-or-cleanup")
     if step.startswith("build-"):
@@ -120,10 +134,9 @@ def summarize(root, env):
     elif status != "success" and final == "passed":
         final = "unknown"
     return {
-        "schemaVersion": 1, "runId": env.get("GITHUB_RUN_ID"), "runAttempt": env.get("GITHUB_RUN_ATTEMPT"),
-        "job": job, "sha": env.get("GITHUB_SHA"), "event": env.get("GITHUB_EVENT_NAME"),
+        "schemaVersion": 1, **identity, "event": env.get("GITHUB_EVENT_NAME"),
         "runner": env.get("RUNNER_ENVIRONMENT"), "image": env.get("ImageVersion"),
-        "platform": platform, "suite": suite, "forcedFailure": env.get("QZ_FORCED") == "true",
+        "forcedFailure": env.get("QZ_FORCED") == "true",
         "trial": env.get("QZ_TRIAL", "off") != "off",
         "completedAtUnix": int(time.time()), "jobStatus": status, "category": final,
         "failedStep": step if status != "success" else None,
