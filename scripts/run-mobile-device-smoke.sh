@@ -138,8 +138,13 @@ if [[ "$dump_android_host" != true ]] && [[ "$self_test_adb_timeout" != true ]] 
   exit 2
 fi
 
-if [[ "$suite" != "smoke" ]] && [[ "$suite" != "journeys" ]] && [[ "$suite" != "release" ]] && [[ "$suite" != "proof" ]]; then
-  echo "--suite smoke|journeys|release|proof is required (default smoke)." >&2
+if [[ "$suite" != "stress" ]] && [[ "$suite" != "smoke" ]] && [[ "$suite" != "journeys" ]] && [[ "$suite" != "release" ]] && [[ "$suite" != "proof" ]]; then
+  echo "--suite smoke|journeys|release|proof|stress is required (default smoke)." >&2
+  exit 2
+fi
+
+if [[ "$suite" = stress && "$platform" != android ]]; then
+  echo "Navigation stress is Android only." >&2
   exit 2
 fi
 
@@ -1285,6 +1290,9 @@ elif [[ "$suite" = "journeys" ]]; then
   else
     echo "Running on-demand Maestro journeys (#1071)."
   fi
+elif [[ "$suite" = stress ]]; then
+  flow="src/QueenZone.Mobile/maestro/navigation-stress.yaml"
+  run_with_timeout 10 adb shell getprop ro.build.fingerprint > "$results_dir/device-fingerprint.txt"
 elif [[ "$suite" = "release" ]]; then
   flow="src/QueenZone.Mobile/maestro/release.yaml"
   echo "Running the P0 Maestro release suite (#1411)."
@@ -1406,6 +1414,14 @@ run_maestro_once
 maestro_status=$?
 set -e
 
+# A crash near the final assertion can leave a passing JUnit result.
+if [[ "$suite" = stress ]]; then
+  collect_android_crash_artifacts
+  process_state="$(android_app_process_state)"
+  transport_state="$(android_adb_state)"
+  node scripts/android-navigation-result.mjs "$results_dir" "$maestro_status" "$process_state" "$transport_state" || maestro_status=1
+fi
+
 # Hosted Android emulators can drop off ADB while Maestro is running. Maestro
 # has emitted both a generic Unknown-error JUnit failure and the full
 # DeviceServerDiedException across observed runs. Preserve that attempt,
@@ -1422,6 +1438,7 @@ if [[ "$platform" = "android" ]] \
 fi
 if [[ "$platform" = "android" ]] \
   && [[ "$maestro_status" -ne 0 ]] \
+  && [[ "$suite" != stress ]] \
   && ! android_app_crashed \
   && android_transport_died; then
   echo "Maestro lost the Android device transport; recovering ADB and retrying once."

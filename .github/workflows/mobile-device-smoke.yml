@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       suite:
-        description: "Maestro suite to run (smoke stays the 9 #872 flows)"
+        description: "Maestro suite to run (stress always uses Android only)"
         required: false
         type: choice
         options:
@@ -20,6 +20,7 @@ on:
           - release
           - both
           - proof
+          - stress
         default: smoke
       feature:
         description: "Feature-map id when suite is proof (for example mobile.photos.viewer)"
@@ -58,6 +59,8 @@ on:
         type: boolean
         default: false
   schedule:
+    # Weekly Android-only navigation stress, outside the weekday sample.
+    - cron: "0 8 * * 6"
     # After nightly-legacy-checks (03:00 UTC). Weekdays only for Phase 1 soak.
     - cron: "0 4 * * 1-5"
     # Later weekday slot for journeys. Do not steal the 04:00 smoke slot.
@@ -86,15 +89,18 @@ jobs:
   mobile-android-smoke:
     name: Mobile Android device smoke
     if: >-
-      (github.event_name == 'schedule' && github.event.schedule == '0 4 * * 1-5')
+      (github.event_name == 'schedule' && github.event.schedule == '0 8 * * 6')
+      || (github.event_name == 'workflow_dispatch' && github.event.inputs.suite == 'stress')
+      || (github.event_name == 'schedule' && github.event.schedule == '0 4 * * 1-5')
       || (github.event_name == 'workflow_dispatch'
         && (github.event.inputs.suite == 'smoke' || github.event.inputs.suite == 'both' || github.event.inputs.suite == 'proof')
         && (github.event.inputs.platform == 'android' || github.event.inputs.platform == 'both'))
     # Same labels as P0 Android release. Isolated AVD/port in the smoke wrapper.
     # Reversible: previous path was GitHub-hosted Linux qemu.
     runs-on: [self-hosted, macOS, ARM64, queenzone]
-    timeout-minutes: 90
+    timeout-minutes: ${{ (github.event.schedule == '0 8 * * 6' || inputs.suite == 'stress') && 45 || 90 }}
     env:
+      NAVIGATION_STRESS: ${{ github.event.schedule == '0 8 * * 6' || inputs.suite == 'stress' }}
       # Veronica's IOKit USB backend hangs on a cold adb start (#2637).
       # libusb finishes in about 4s; keep later probes at 10s.
       ADB_LIBUSB: "1"
@@ -212,9 +218,10 @@ jobs:
         continue-on-error: true
         working-directory: .
         env:
+          ANDROID_SMOKE_FORCE_AVD: ${{ env.NAVIGATION_STRESS == 'true' && '1' || '0' }}
           ANDROID_SMOKE_AVD: QueenZone_CI_Smoke_API_36
           ANDROID_SMOKE_EMULATOR_PORT: "5558"
-          DEVICE_SUITE: ${{ github.event.inputs.suite || 'smoke' }}
+          DEVICE_SUITE: ${{ env.NAVIGATION_STRESS == 'true' && 'stress' || github.event.inputs.suite || 'smoke' }}
           DEVICE_FEATURE: ${{ github.event.inputs.feature }}
         run: |
           unset ConnectionStrings__QueenZoneLegacy || true
@@ -232,7 +239,7 @@ jobs:
       # misses, APP_CRASH, and contract-host start failures (#2556) are not retried.
       - name: Classify Android smoke infra retry
         id: android-smoke-classify
-        if: steps.android-smoke.outcome == 'failure'
+        if: steps.android-smoke.outcome == 'failure' && env.NAVIGATION_STRESS != 'true'
         working-directory: .
         run: |
           CRASH=src/QueenZone.Mobile/maestro-results/android-app-crash
@@ -336,6 +343,15 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Upload Android navigation stress evidence
+        if: always() && env.NAVIGATION_STRESS == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-navigation-stress-${{ github.run_id }}-${{ github.run_attempt }}
+          path: src/QueenZone.Mobile/maestro-results/
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Package Android evidence for PR gate
         if: success() && github.event.inputs.suite == 'proof'
         working-directory: .
@@ -427,8 +443,8 @@ jobs:
   choose-ios-runner:
     name: Choose iOS runner
     if: >-
-      github.event_name == 'schedule'
-      || (github.event_name == 'workflow_dispatch'
+      (github.event_name == 'schedule' && github.event.schedule != '0 8 * * 6')
+      || (github.event_name == 'workflow_dispatch' && github.event.inputs.suite != 'stress'
         && (github.event.inputs.platform == 'ios' || github.event.inputs.platform == 'both'))
     uses: ./.github/workflows/choose-ios-runner.yml
     with:

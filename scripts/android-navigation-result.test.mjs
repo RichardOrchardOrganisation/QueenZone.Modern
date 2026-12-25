@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { assess } from './android-navigation-result.mjs';
+
+const fixture = name => readFileSync(new URL('fixtures/android-app-crash/' + name, import.meta.url), 'utf8');
+const base = { logcat: fixture('no-crash.logcat'), crashBuffer: '', tombstone: '', processAlive: 'true',
+  transport: 'device', status: 0, consoleLog: '' };
+
+test('native evidence takes precedence over a final pass or lost transport', () => {
+  const fabric = fixture('fabric-parentview-java-fatal-queenzone.crash-buffer');
+  const hermes = fixture('fatal-signal-queenzone.logcat');
+  assert.equal(assess({ ...base, crashBuffer: fabric }).outcome, 'fabric-crash');
+  assert.equal(assess({ ...base, transport: 'offline', logcat: hermes }).outcome, 'hermes-crash');
+  assert.equal(assess({ ...base, logcat: hermes.replaceAll('hermes', 'unknown') }).outcome, 'other-app-crash');
+  assert.equal(assess({ ...base, crashBuffer: fixture('java-fatal-other-process.crash-buffer') }).outcome, 'passed');
+});
+
+test('an assertion, transport failure and missing diagnostics are distinct failures', () => {
+  assert.equal(assess({ ...base, status: 1, consoleLog: 'Element not found' }).outcome, 'assertion');
+  assert.equal(assess({ ...base, status: 1, consoleLog: 'DeviceServerDiedException' }).outcome, 'transport');
+  assert.equal(assess({ ...base, status: 1 }).outcome, 'unclassified');
+  assert.equal(assess({ ...base, logcat: '' }).outcome, 'missing-evidence');
+  assert.equal(assess({ ...base, processAlive: 'false' }).outcome, 'missing-evidence');
+  const result = assess({ ...base, logcat: '10-01 11:00:00.00  100 101 W ReactNative: removeViewAt warning' });
+  assert.equal(result.warnings, 1);
+  assert.equal(result.outcome, 'passed');
+});
+
+test('weekly stress is single-attempt, archived on success and includes the native transitions', () => {
+  const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
+  const workflow = read('.github/workflows/mobile-device-smoke.yml');
+  const shell = read('scripts/run-mobile-device-smoke.sh');
+  const flow = read('src/QueenZone.Mobile/maestro/navigation-stress.yaml');
+  assert.match(workflow, /cron: "0 8 \* \* 6"/);
+  assert.match(workflow, /android-smoke\.outcome == 'failure' && env.NAVIGATION_STRESS != 'true'/);
+  assert.match(workflow, /always\(\) && env.NAVIGATION_STRESS == 'true'/);
+  assert.match(shell, /suite" != stress \]\][^\n]*\n\s*&& ! android_app_crashed/);
+  assert.match(shell, /android-navigation-result\.mjs.*\|\| maestro_status=1/);
+  assert.match(flow, /times: 12[\s\S]*tab-archive[\s\S]*tab-home[\s\S]*31-crossword.yaml[\s\S]*crossword-list-meet-the-band[\s\S]*times: 5[\s\S]*openLink:[\s\S]*crossword-play-screen/);
+  assert.doesNotMatch(flow, /optional:|retry:/);
+});
