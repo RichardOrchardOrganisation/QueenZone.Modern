@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const smoke = readFileSync(new URL('../.github/workflows/mobile-device-smoke.yml', import.meta.url), 'utf8');
 const chooser = readFileSync(new URL('../.github/workflows/choose-ios-runner.yml', import.meta.url), 'utf8');
@@ -46,6 +49,31 @@ const androidSmoke = job(smoke, 'mobile-android-smoke');
 const androidRelease = job(smoke, 'mobile-android-release');
 const androidJourneys = job(smoke, 'mobile-android-journeys');
 const choose = job(smoke, 'choose-ios-runner');
+
+test('a fresh device failure is classified without stale workflow retry markers', () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'qz-device-markers-'));
+  const current = join(cwd, 'src/QueenZone.Mobile/maestro-results');
+  mkdirSync(current, { recursive: true });
+  for (const [suffix, marker] of [['ios-driver-first', 'ios-driver-failure'], ['transport-first', 'android-transport-death']]) {
+    mkdirSync(current + '-' + suffix);
+    writeFileSync(join(current + '-' + suffix, marker), 'stale');
+  }
+  const fail = (block, name) => {
+    const command = step(block, 'Fail ' + name + ' after unrecovered failure').split('run: |')[1];
+    const result = spawnSync('bash', ['-euc', command], {
+      cwd, encoding: 'utf8', env: { PATH: process.env.PATH, MOBILE_RELIABILITY_TRIAL: '' },
+    });
+    assert.equal(result.status, 1, result.stderr);
+    assert.equal(result.stderr, '');
+    return result.stdout;
+  };
+  assert.match(fail(iosSmoke, 'iOS smoke'), /without a JUnit report/);
+  writeFileSync(join(current, 'junit.xml'), '<testsuite><testcase><failure/></testcase></testsuite>');
+  writeFileSync(join(current, 'android-emulator-booted'), 'ready');
+  for (const [block, name] of [[iosSmoke, 'iOS smoke'], [androidSmoke, 'Android smoke'], [androidJourneys, 'Android journeys']]) {
+    assert.match(fail(block, name), /selector or assertion miss/);
+  }
+});
 
 test('iOS smoke and journeys use the shared chooser instead of hard-wired macos-26', () => {
   assert.match(iosSmoke, /fromJSON\(needs\.choose-ios-runner\.outputs\.runs_on\)/);
