@@ -1,0 +1,93 @@
+// Read exported job metadata, the versioned report and the raw Actions job log.
+// Emit timings and fixed categories only. Never persist the original console.
+import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+
+const phases = new Set(['ios-boot', 'ios-bootstatus', 'ios-notifications', 'ios-springboard',
+  'ios-install', 'ios-app-container', 'ios-probe-build', 'ios-host']);
+
+function elapsed(start, end) {
+  const delta = Date.parse(end) - Date.parse(start);
+  return Number.isFinite(delta) && delta >= 0 ? delta : null;
+}
+
+function timings(log) {
+  const events = [];
+  let started;
+  let firstOutputMs = null;
+  let firstEnded = false;
+  for (const line of log.split(/\r?\n/)) {
+    const [stamp, ...rest] = line.split(' ');
+    if (!stamp.endsWith('Z') || !Number.isFinite(Date.parse(stamp))) continue;
+    const message = rest.join(' ');
+    if (message.startsWith('device_phase=')) {
+      let p;
+      try { p = JSON.parse(message.slice('device_phase='.length)); } catch { continue; }
+      if (phases.has(p?.phase) && Number.isSafeInteger(p.durationMs) && p.durationMs >= 0
+          && Number.isSafeInteger(p.exitCode)) {
+        events.push({ phase: p.phase, durationMs: p.durationMs, exitCode: p.exitCode });
+      }
+    }
+    if (/^maestro_invocation=\d+ phase=start/.test(message)) {
+      if (started) firstEnded = true;
+      else started = stamp;
+    }
+    if (started && /^maestro_invocation=\d+ phase=end/.test(message)) firstEnded = true;
+    if (started && !firstEnded && firstOutputMs === null && /^Running on /.test(message)) {
+      firstOutputMs = elapsed(started, stamp);
+    }
+  }
+  return { phases: events, firstOutputMs };
+}
+
+export function measure(sha, job, report, log) {
+  if (!/^[\da-f]{40}$/.test(sha) || job.head_sha !== sha || job.name !== 'Mobile iOS device smoke') {
+    throw new Error('Expected an iOS smoke job on the declared pilot SHA.');
+  }
+  const row = {
+    sha, runId: job.run_id, attempt: job.run_attempt, jobId: job.id,
+    conclusion: job.conclusion, queueMs: elapsed(job.created_at, job.started_at),
+    jobMs: elapsed(job.started_at, job.completed_at), ...timings(log),
+    runner: null, firstOutcome: null, firstPass: null, recovered: null, outcome: 'missing-report',
+  };
+  if (!report) return row;
+  if (report.schemaVersion !== 1 || report.job !== 'mobile-ios-smoke' || report.sha !== sha
+      || report.runId !== String(job.run_id) || report.runAttempt !== String(job.run_attempt)
+      || report.platform !== 'ios' || !Array.isArray(report.attempts)) {
+    throw new Error('Device report identity does not match job.');
+  }
+  if (report.suite !== 'smoke' || report.forcedFailure !== false || report.trial !== false
+      || report.event !== 'workflow_dispatch' || !['github-hosted', 'self-hosted'].includes(report.runner)) {
+    return { ...row, outcome: 'excluded' };
+  }
+  row.runner = report.runner;
+  row.version = {};
+  for (const tool of ['maestro', 'xcodebuild']) {
+    const version = report.versions?.[tool];
+    if (typeof version === 'string' && /^\d+(?:\.\d+){1,3}$/.test(version)) row.version[tool] = version;
+  }
+  if (job.status !== 'completed' || !['success', 'failure'].includes(job.conclusion)
+      || job.conclusion !== report.jobStatus || !report.attempts.length) return { ...row, outcome: 'incomplete' };
+  const last = report.attempts.at(-1);
+  const passes = last?.category === 'passed' && last.junit === 'passed' && last.exitCode === 0
+    && Number.isSafeInteger(last.passingCases) && last.passingCases > 0;
+  if (job.conclusion === 'success' && !passes) return { ...row, outcome: 'incomplete' };
+  const first = report.attempts[0];
+  if (['setup', 'build', 'boot', 'driver', 'transport', 'connection', 'fixture', 'auth', 'navigation',
+    'app_crash', 'assertion', 'passed', 'unknown'].includes(first?.category)) row.firstOutcome = first.category;
+  const single = report.attempts.length === 1 && first?.invocation === 1 && first.deviceAttempt === 1;
+  if (job.conclusion === 'success' && report.firstPass !== single) return { ...row, outcome: 'incomplete' };
+  row.firstPass = job.conclusion === 'success' && single;
+  row.recovered = job.conclusion === 'success' && report.attempts.length > 1;
+  row.outcome = row.firstPass ? 'first-pass' : row.recovered ? 'recovered'
+    : job.conclusion === 'failure' ? 'failed' : 'incomplete';
+  return row;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [sha, metadata, report, log] = process.argv.slice(2);
+  if (!log) throw new Error('Usage: node scripts/measure-ios-smoke.mjs SHA JOB.json REPORT.json|- JOB.log|-');
+  const load = file => JSON.parse(readFileSync(file, 'utf8'));
+  const row = measure(sha, load(metadata), report === '-' ? null : load(report), log === '-' ? '' : readFileSync(log, 'utf8'));
+  console.log(JSON.stringify(row));
+}

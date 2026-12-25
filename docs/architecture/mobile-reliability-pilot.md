@@ -38,6 +38,18 @@ Classify setup/build (toolchain, compile or package), pre-Maestro device (instal
 
 Consider a limited follow-up only if both defect checks fail at the intended assertion on each platform, each platform/journey has two comparable pairs, and at least one first-attempt assertion failure is removed with no new first-attempt failure, masked defect or material slowdown (more than 30 seconds of additional Maestro time per matched run). If all first attempts pass, the pilot has not shown improvement. If the sample is incomplete, incomparable, or the defect is missed, record the result as inconclusive or reject the candidate as appropriate. A tiny pilot supports a follow-up decision, not a reliability rate or a general hardening rule. Keep #2471 open until controlled runs and findings are recorded.
 
+## Paired iOS smoke measurements
+
+Use the sample order and budget declared on [issue 2684](https://github.com/RichardOrchardOrganisation/QueenZone.Modern/issues/2684) before dispatch. Collect each device job separately. Record its intended runner class and compare with the actual class. A fallback, cancellation or setup failure consumes budget even if no Maestro invocation completed.
+
+Export the individual Actions job metadata, download the matching `device-result-<run>-<attempt>-mobile-ios-smoke` artifact, and obtain the timestamped job log from the Actions jobs API. Keep raw logs private and temporary. Run from the repository root with the predeclared full SHA and those local files.
+
+```sh
+node scripts/measure-ios-smoke.mjs "$PILOT_SHA" job.json mobile-device-report.json job.log
+```
+
+Use `-` for a missing report or log. The tool checks report identity against the job and emits one JSON row. Use each job's own log. Only phase names, durations and numeric exit codes are copied from phase messages. Queue time covers job creation to runner start, excluding workflow admission. `firstOutputMs` measures the first invocation's time to a timestamped Maestro “Running on” line when present. It includes CLI startup and is only a proxy for driver readiness. If absent, leave it unknown. Report phase timings in sequence so the second device cannot supply the first device's latency. Check the runner image, simulator model and runtime in the job summary before pairing. Treat mismatched or missing evidence as inconclusive and leave routing unchanged.
+
 ## Diagnostic inventory, 11 November 2026
 
 `mobile-reliability-pilot/initial-inventory.json` records the ten workflow runs inspected on 11 November 2026 (Perth). These runs mix revisions, runners and dispatch purposes. The inventory is diagnostic evidence, **not a controlled baseline or a flake rate**.
