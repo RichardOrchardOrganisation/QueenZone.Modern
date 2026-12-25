@@ -475,13 +475,27 @@ describe('device-smoke harness (#1281)', () => {
     assert.match(workflow, /maestro --version/);
   });
 
+  it('isolates previous console, debug, JUnit and status before starting either platform again', () => {
+    const script = readRepo('run-mobile-device-smoke.sh', scriptsDir);
+    const run = script.slice(script.indexOf('run_maestro_once()'));
+    const archive = run.indexOf('mv "$item" "$previous/"');
+    const invoke = run.indexOf('maestro "${maestro_args[@]}"');
+    assert.ok(archive >= 0 && archive < invoke);
+    const setup = run.slice(0, archive);
+    assert.ok(setup.includes('previous="$results_dir/attempt-$maestro_invocation"'));
+    for (const file of ['$maestro_console_log', '$results_dir/debug', '$results_dir/junit.xml', '$results_dir/attempt.json']) {
+      assert.ok(setup.includes(file), file);
+    }
+    assert.ok(run.includes('tee "$maestro_console_log"'));
+    assert.ok(!run.includes('tee -a "$maestro_console_log"'));
+  });
+
   it('retries only an iOS driver failure that happened before a flow began', () => {
     const script = readRepo('run-mobile-device-smoke.sh', scriptsDir);
     assert.match(script, /iOS driver not ready in time/);
     assert.match(script, /\[\[ ! -s "\$results_dir\/junit\.xml" \]\]/);
     assert.match(script, /simctl shutdown/);
     assert.match(script, /simctl bootstatus/);
-    assert.match(script, /debug-driver-startup-first/);
     assert.match(script, /Selector and assertion failures are not retried/);
   });
 
@@ -499,7 +513,6 @@ describe('device-smoke harness (#1281)', () => {
       /grep -Eq 'DeviceServerDiedException\|Device server died\|device offline' "\$results_dir\/junit\.xml"/,
     );
     assert.match(script, /android-transport-death/);
-    assert.match(script, /android_latest_attempt_transport_died/);
     assert.match(script, /write_android_transport_marker "adb-recover-timeout"/);
     assert.match(script, /write_android_transport_marker "emulator-gone"/);
     assert.match(script, /write_android_transport_marker "retry-still-transport-death"/);
@@ -527,7 +540,6 @@ describe('device-smoke harness (#1281)', () => {
     assert.ok(retryInstallIdx >= 0 && retryStillWrite > retryInstallIdx);
     assert.match(script, /Maestro failing cause: Android device transport death/);
     assert.match(script, /Maestro failing cause: selector or assertion miss/);
-    assert.match(script, /debug-android-transport-first/);
     assert.match(script, /adb reconnect offline/);
     assert.match(script, /adb install -r "\$apk"/);
     assert.match(script, /Selector and assertion failures are not retried/);
