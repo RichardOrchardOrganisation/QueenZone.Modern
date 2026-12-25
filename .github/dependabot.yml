@@ -151,10 +151,14 @@ updates:
           - "version-update:semver-minor"
           - "version-update:semver-patch"
     groups:
+      # Standalone PRs for the patched icon layers, including security fixes.
+      # See docs/architecture/mobile-navigation-patch.md (#2688).
       mobile-npm-minor-patch:
         applies-to: version-updates
         patterns:
           - "*"
+        exclude-patterns:
+          - "@react-navigation/bottom-tabs"
         update-types:
           - "minor"
           - "patch"
@@ -162,6 +166,8 @@ updates:
         applies-to: security-updates
         patterns:
           - "*"
+        exclude-patterns:
+          - "@react-navigation/bottom-tabs"
         update-types:
           - "minor"
           - "patch"
