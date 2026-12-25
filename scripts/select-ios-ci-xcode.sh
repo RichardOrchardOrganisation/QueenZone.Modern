@@ -15,6 +15,27 @@ xcodebuild_cmd="${IOS_CI_XCODEBUILD:-xcodebuild}"
 sudo_cmd="${IOS_CI_SUDO:-sudo}"
 runner_environment="${RUNNER_ENVIRONMENT:-}"
 
+if [[ "${1:-}" == --device ]]; then
+  source "$(dirname "$0")/mobile-device-pins.sh"
+  export DEVELOPER_DIR="$apps_dir/$xcode_app/Contents/Developer"
+  if [[ ! -d "$DEVELOPER_DIR" ]]; then
+    echo "::error::Required $xcode_app is absent. Expected Xcode $xcode_version ($xcode_build)." >&2
+    exit 1
+  fi
+  actual="$("$xcodebuild_cmd" -version)"
+  if [[ "$actual" != "$(printf 'Xcode %s\nBuild version %s' "$xcode_version" "$xcode_build")" ]]; then
+    echo "::error::Expected Xcode $xcode_version ($xcode_build). Found $actual." >&2
+    exit 1
+  fi
+  {
+    echo "DEVELOPER_DIR=$DEVELOPER_DIR"
+    echo "IOS_CI_REQUIRED_RUNTIME=$ios_runtime"
+    echo "IOS_CI_REQUIRED_MODEL=$ios_model"
+  } >> "$GITHUB_ENV"
+  echo "Xcode $xcode_version ($xcode_build), image ${ImageVersion:-local}" | tee -a "$GITHUB_STEP_SUMMARY"
+  exit 0
+fi
+
 ls "${apps_dir}" | grep -i Xcode || true
 latest=$(ls -d "${apps_dir}"/Xcode_*.app 2>/dev/null | sort -V | tail -n 1 || true)
 if [[ -z "${latest}" && -d "${apps_dir}/Xcode.app" ]]; then

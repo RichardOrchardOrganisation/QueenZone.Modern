@@ -408,3 +408,17 @@ test('cleanup only deletes the job UDID', () => {
     rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('device pin overrides the selected SDK and never falls back from a missing runtime or model', t => {
+  const tmp = mkdtempSync(path.join(tmpdir(), 'qz-pin-'));
+  t.after(() => rmSync(tmp, { recursive: true, force: true }));
+  const env = { ...process.env, HOME: tmp, FAKE_STATE: tmp, GITHUB_ENV: path.join(tmp, 'env'),
+    IOS_CI_XCRUN: fakeXcrun(tmp), IOS_CI_REQUIRED_RUNTIME: '18.4', IOS_CI_REQUIRED_MODEL: 'iPhone 16' };
+  const create = (extra) => spawnSync('bash', [script, 'create'], { encoding: 'utf8', env: { ...env, ...extra } });
+  const result = create({});
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(readFileSync(env.GITHUB_ENV, 'utf8'), /SimRuntime.iOS-18-4/);
+  assert.match(create({ IOS_CI_REQUIRED_RUNTIME: '27.0' }).stderr, /Required iOS runtime 27.0 is unavailable/);
+  assert.match(create({ IOS_CI_REQUIRED_MODEL: 'iPhone 11' }).stderr, /Required iPhone 11 is unavailable/);
+  assert.equal(readFileSync(path.join(tmp, 'xcrun-args'), 'utf8').match(/simctl create /g).length, 1);
+});
