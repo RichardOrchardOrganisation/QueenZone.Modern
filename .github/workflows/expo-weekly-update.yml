@@ -1,7 +1,8 @@
 # Weekly Expo SDK alignment (#2419 option a).
 # Not a required check. Do not add this job to any needs: graph.
 # Doctor uses Expo's remote version table; do not set EXPO_OFFLINE.
-# Two jobs keep the write PAT away from npm:
+# Isolate the write PAT from npm:
+#   check-publisher   no checkout, read-only API probe
 #   align      contents:read; persist-credentials: false; no PAT
 #   publish-pr no npm; EXPO_WEEKLY_PR_TOKEN only on the git/gh step
 # No-change runs close a stale open deps/expo-weekly PR (close-with-comment).
@@ -21,8 +22,28 @@ concurrency:
 permissions: {}
 
 jobs:
+  check-publisher:
+    name: Check weekly publisher credentials
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Validate publisher before dependency work
+        env:
+          GH_TOKEN: ${{ secrets.EXPO_WEEKLY_PR_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::EXPO_WEEKLY_PR_TOKEN is not set. See docs/architecture/expo-weekly-update.md."
+            exit 1
+          fi
+          if ! gh api user --silent; then
+            echo "::error::Cannot verify the weekly publisher identity. Check GitHub availability and token expiry. See docs/architecture/expo-weekly-update.md."
+            exit 1
+          fi
+
   align:
     name: Align Expo packages
+    needs: check-publisher
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -124,19 +145,11 @@ jobs:
       - name: Publish or close the weekly PR
         env:
           GH_TOKEN: ${{ secrets.EXPO_WEEKLY_PR_TOKEN }}
-          EXPO_WEEKLY_PR_TOKEN: ${{ secrets.EXPO_WEEKLY_PR_TOKEN }}
           GH_REPO: ${{ github.repository }}
           HAS_CHANGES: ${{ needs.align.outputs.has_changes }}
         run: |
           set -euo pipefail
-          if [ -z "${EXPO_WEEKLY_PR_TOKEN}" ]; then
-            echo "::error::Repository secret EXPO_WEEKLY_PR_TOKEN is not set."
-            echo "Create a fine-grained PAT with Contents: Read and write and Pull requests: Read and write"
-            echo "on this repository only, then store it as EXPO_WEEKLY_PR_TOKEN."
-            echo "GITHUB_TOKEN cannot open a PR that triggers CI."
-            exit 1
-          fi
-          echo "EXPO_WEEKLY_PR_TOKEN is present."
+          : "${GH_TOKEN:?Weekly publisher credential is unavailable}"
           bundle="${RUNNER_TEMP}/expo-weekly-bundle"
           login="$(gh api user --jq .login)"
           user_id="$(gh api user --jq .id)"
@@ -160,7 +173,7 @@ jobs:
           git config user.email "${user_id}+${login}@users.noreply.github.com"
           git checkout -B deps/expo-weekly
           git commit -m "chore(mobile): weekly Expo SDK alignment"
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: bearer ${EXPO_WEEKLY_PR_TOKEN}" \
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: bearer ${GH_TOKEN}" \
             push --force origin HEAD:refs/heads/deps/expo-weekly
 
           if [ -n "${number}" ]; then
