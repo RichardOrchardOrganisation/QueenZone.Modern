@@ -83,7 +83,7 @@ export function measure(sha, job, report, log) {
       || job.conclusion !== report.jobStatus || !report.attempts.length) return { ...row, outcome: 'incomplete' };
   if (job.conclusion === 'success' && !validSuccess(report)) return { ...row, outcome: 'incomplete' };
   const first = report.attempts[0];
-  if (['setup', 'build', 'boot', 'driver', 'transport', 'connection', 'fixture', 'auth', 'navigation',
+  if (['setup', 'build', 'boot', 'install', 'driver', 'transport', 'connection', 'fixture', 'auth', 'navigation',
     'app_crash', 'assertion', 'passed', 'unknown'].includes(first?.category)) row.firstOutcome = first.category;
   row.firstPass = job.conclusion === 'success' && report.firstPass;
   row.recovered = job.conclusion === 'success' && report.attempts.length > 1;

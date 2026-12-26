@@ -765,6 +765,7 @@ rm -f "$results_dir/android-transport-death" \
   "$results_dir/android-app-crash-summary.md" \
   "$results_dir/logcat-crash.txt" \
   "$results_dir/tombstone" \
+  "$results_dir/ios-install-failure" \
   "$results_dir/ios-driver-failure" \
   "$results_dir/contract-host-start-failure"
 {
@@ -1247,8 +1248,7 @@ else
     # prior install so journeys start clean before their fixture is copied.
     xcrun simctl uninstall "${IOS_SIM_UDID:-booted}" org.queenzone.mobile >/dev/null 2>&1 || true
   fi
-  python3 scripts/mobile_device_phase.py ios-install 120 xcrun simctl install "${IOS_SIM_UDID:-booted}" "$app"
-  python3 scripts/mobile_device_phase.py ios-app-container 20 xcrun simctl get_app_container "${IOS_SIM_UDID:-booted}" org.queenzone.mobile app
+  python3 -B scripts/install_ios_smoke.py "${IOS_SIM_UDID:-booted}" "$app" "$results_dir"
 fi
 
 if [[ "${QZ_DEVICE_RECOVERY:-local}" == workflow ]]; then

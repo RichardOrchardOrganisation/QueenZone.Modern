@@ -9,6 +9,7 @@ import time
 MARKERS = {
     "android-app-crash": "app_crash",
     "contract-host-start-failure": "fixture",
+    "ios-install-failure": "install",
     "android-apk-install-failure": "install",
     "android-install-failure": "setup",
     "android-boot-failure": "boot",
@@ -64,6 +65,14 @@ def belongs_to_job(record, identity, invocation):
             and all(value and record.get(key) == value for key, value in identity.items()))
 
 
+def ios_install_details(folder):
+    marker = read_json(folder / "ios-install-failure")
+    phase, code = marker.get("phase"), marker.get("exitCode")
+    if phase in ("ios-install", "ios-app-container") and type(code) is int and code != 0:
+        return {"failedPhase": phase, "phaseExitCode": code}
+    return {}
+
+
 def attempt(folder, device, invocation, identity):
     path = folder / "attempt.json"
     record = read_json(path)
@@ -75,6 +84,7 @@ def attempt(folder, device, invocation, identity):
         "deviceAttempt": device,
         "invocation": invocation,
         "category": classify(folder, record),
+        **ios_install_details(folder),
         "junit": record.get("junit") if record.get("junit") in
                  ("passed", "missing", "invalid", "not-passing") else "unknown",
         **{key: record[key] for key in ("startedAtUnix", "durationSeconds", "exitCode", "passingCases")

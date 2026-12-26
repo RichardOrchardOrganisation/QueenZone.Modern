@@ -28,6 +28,17 @@ test('measure only positive first-pass evidence and export no raw lines', () => 
   assert.doesNotMatch(JSON.stringify(row), /sensitive/);
 });
 
+test('a failed app installation before Maestro is preserved without a driver timing', () => {
+  const attempt = { deviceAttempt: 1, invocation: null, category: 'install', failedPhase: 'ios-app-container' };
+  const row = measure(sha, { ...job, conclusion: 'failure' }, {
+    ...report, jobStatus: 'failure', firstPass: false, category: 'install', attempts: [attempt],
+  }, '');
+  assert.equal(row.firstOutcome, 'install');
+  assert.equal(row.outcome, 'failed');
+  assert.equal(row.firstPass, false);
+  assert.equal(row.firstOutputMs, null);
+});
+
 test('a linked CLI must produce a measurement and preserve only numeric tool versions', t => {
   const directory = mkdtempSync(join(tmpdir(), 'qz-pair-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));

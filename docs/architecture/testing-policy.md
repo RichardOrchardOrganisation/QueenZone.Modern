@@ -722,6 +722,8 @@ The backend is the same Testing contract host as #869: `ASPNETCORE_ENVIRONMENT=T
 
 `node scripts/check-maestro-flows.mjs` enforces rules 1–4 (Scripts tests workflow). Suite flows that predate rule 1 are listed in `config/maestro-flow-baseline.json`; the check fails if a listed flow is fixed and not removed, so the list only shrinks. Never add entries by hand. The [reliability pilot](mobile-reliability-pilot.md) measures whether fixing a baselined flow under these rules actually stops its failures; record its findings under #2471 and tighten the rules here rather than in the pilot document.
 
+**iOS installation (#2747)**. The simulator must install the app and resolve its app container before Maestro. Installation has at most 120 seconds. Hosted macOS can spend the remaining part of the combined 140 seconds on container lookup. Other runners retain the 20-second lookup cap. Each command runs once. Check the two `device_phase` records and the `ios-install-failure` marker for the failing phase and exit code. Preserve exit 124 as a setup timeout. No assertion has run.
+
 **Android package isolation (#2718)**. Self-hosted smoke, its infrastructure retry and release acceptance each use a private `ANDROID_AVD_HOME` in runner temporary storage. The wrapper stops the emulator before removing the attempt directory. The SDK and system image remain cached. An earlier dispatch may start after a newer scheduled build. A shared package store can then reject the older version code before Maestro starts. Disabling snapshot saves or clearing app data does not remove the installed APK. Keep the normal package version checks and the separate reserved emulator ports.
 
 **P0 release acceptance (#1411):** `maestro/release.yaml` is manually selected
