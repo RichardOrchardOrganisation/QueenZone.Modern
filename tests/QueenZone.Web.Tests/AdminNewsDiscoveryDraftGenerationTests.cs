@@ -1,6 +1,7 @@
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using QueenZone.Data;
+using QueenZone.NewsAgent;
 using QueenZone.Web.Pages.Admin.NewsDiscovery;
 using static QueenZone.Web.Tests.AdminNewsDiscoveryRouteTestContext;
 
@@ -20,6 +21,17 @@ public sealed class AdminNewsDiscoveryDraftGenerationTests : IClassFixture<WebHo
     public Task InitializeAsync() => factory.ResetAsync();
 
     public Task DisposeAsync() => Task.CompletedTask;
+
+    [Fact]
+    public async Task Discovery_source_is_isolated_and_rejects_unknown_articles()
+    {
+        var source = Assert.IsType<AdminDiscoveryArticleFixture>(factory.Services.GetRequiredService<INewsDiscoveryHttpClient>());
+        var html = await source.GetStringAsync("https://www.queenonline.com/news/tour-2026");
+        Assert.Contains(AdminDiscoveryArticleFixture.ArticleText, html);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => source.GetAsync("https://example.org/unseeded"));
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            source.GetAsync("https://www.queenonline.com/news/tour-2026", new CancellationToken(true)));
+    }
 
     [Fact]
     public async Task AuthorizedAdminCanRegenerateDraftFromReviewPage()
@@ -45,6 +57,8 @@ public sealed class AdminNewsDiscoveryDraftGenerationTests : IClassFixture<WebHo
         var draft = await discoveryRepository.GetDraftByCandidateIdAsync(candidateId);
         Assert.NotNull(draft);
         Assert.Equal("Queen announce 2026 tour", draft.ProposedTitle);
+        var evidence = await discoveryRepository.GetCandidateEvidenceAsync(candidateId);
+        Assert.Contains(evidence, item => item.Excerpt?.Contains(AdminDiscoveryArticleFixture.ArticleText, StringComparison.Ordinal) == true);
     }
 
     [Fact]
@@ -133,6 +147,7 @@ public sealed class AdminNewsDiscoveryDraftGenerationTests : IClassFixture<WebHo
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
 
         var reviewBody = await client.GetStringAsync($"/admin/news-discovery/{candidateId}");
+        Assert.Equal(1, factory.NewsAi!.CompletionCount);
         Assert.Contains("Draft regeneration failed", reviewBody);
     }
 

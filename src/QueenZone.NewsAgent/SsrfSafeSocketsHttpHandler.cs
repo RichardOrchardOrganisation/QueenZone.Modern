@@ -47,7 +47,8 @@ public static class SsrfSafeSocketsHttpHandler
 
     internal static async Task<IPEndPoint> ResolveAllowedEndPointAsync(
         DnsEndPoint dnsEndPoint,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<string, CancellationToken, Task<IPAddress[]>>? resolve = null)
     {
         ArgumentNullException.ThrowIfNull(dnsEndPoint);
 
@@ -72,7 +73,8 @@ public static class SsrfSafeSocketsHttpHandler
         IPAddress[] addresses;
         try
         {
-            addresses = await Dns.GetHostAddressesAsync(dnsEndPoint.Host, cancellationToken)
+            resolve ??= Dns.GetHostAddressesAsync;
+            addresses = await resolve(dnsEndPoint.Host, cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
