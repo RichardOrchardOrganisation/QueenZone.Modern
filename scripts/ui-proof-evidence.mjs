@@ -25,6 +25,9 @@ export async function discoverEvidence({ github, repo, headSha, root, decode = d
   const evidence = [];
   for (const run of runs) {
     if (run.head_sha !== headSha || !producers[run.path] || !['pull_request', 'workflow_dispatch'].includes(run.event)) continue;
+    // A run waiting for a concurrency slot can return 404 for its jobs.
+    // Keep reading other producers, including completed jobs in active runs.
+    if (['pending', 'queued', 'requested', 'waiting'].includes(run.status)) continue;
     const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, { ...repo, run_id: run.id, filter: 'all', per_page: 100 });
     const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, { ...repo, run_id: run.id, per_page: 100 });
     evidence.push(...await evidenceFromArtifacts({ github, repo, headSha, root, decode, producers, run, jobs, artifacts }));

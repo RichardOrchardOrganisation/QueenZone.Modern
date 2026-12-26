@@ -67,3 +67,45 @@ test('stale, deleted, unrelated or ambiguous sources cannot select a PR', async 
   assert.deepEqual(await dispatch(others.map(change => ({ ...pull, head: { ...head, ...change } }))), []);
   await assert.rejects(dispatch([pull, { ...pull, number: 43 }]), /Ambiguous/);
 });
+
+async function queuedRefresh({ status = 'pending', ciStatus = 'completed', payload = { inputs: { pr: '42' } }, gate = 'completed', changed = false } = {}) {
+  const step = workflow.split('id: producers')[1]?.match(/script: \|\n((?: {12}.*\n)+)/)?.[1];
+  assert.ok(step);
+  const calls = [];
+  let reads = 0;
+  const github = { rest: {
+    pulls: { get: async () => ({ data: changed && ++reads > 1 ? { ...pull, head: { sha: 'b'.repeat(40) } } : pull }) },
+    actions: { listWorkflowRunsForRepo: 'runs', listJobsForWorkflowRun: 'jobs',
+      reRunJobForWorkflowRun: async p => calls.push(p.job_id) },
+  }, paginate: async (method, params) => {
+    if (method === 'runs') return [
+      { id: 23, path: '.github/workflows/mobile-device-smoke.yml', event: 'workflow_dispatch', status, head_sha: head.sha },
+      { id: 12, path: '.github/workflows/ci.yml', event: 'pull_request', status: ciStatus, head_sha: head.sha },
+    ];
+    assert.equal(ciStatus, 'completed');
+    assert.equal(params.run_id, 12);
+    return [{ name: 'e2e-test', id: 8, status: gate }];
+  } };
+  const result = await runInNewContext('(async () => {' + step + '})()', { github, context: { repo, payload }, core: { info() {} } });
+  return { result, calls };
+}
+
+test('a pending proof defers only the pinned publisher and keeps policy edits effective', async () => {
+  assert.match(workflow, /if: steps\.producers\.outputs\.result == 'true'/);
+  assert.deepEqual(await queuedRefresh(), { result: false, calls: [8] });
+  assert.deepEqual(await queuedRefresh({ changed: true }), { result: false, calls: [] });
+  assert.deepEqual(await queuedRefresh({ gate: 'in_progress' }), { result: false, calls: [] });
+  for (const ciStatus of ['pending', 'queued', 'waiting', 'requested']) {
+    assert.deepEqual(await queuedRefresh({ ciStatus, status: 'completed' }), { result: false, calls: [] });
+  }
+  for (const status of ['completed', 'in_progress']) {
+    assert.deepEqual(await queuedRefresh({ status }), { result: true, calls: [] });
+  }
+});
+
+test('completion during a queued proof cannot loop or trigger privileged reruns by SHA alone', async () => {
+  for (const path of ['.github/workflows/ci.yml', '.github/workflows/mobile-device-smoke.yml']) {
+    const payload = { workflow_run: { path, head_sha: head.sha } };
+    assert.deepEqual(await queuedRefresh({ payload }), { result: false, calls: [] });
+  }
+});

@@ -70,12 +70,18 @@ Every path in the kit's `installation-manifest.json` is a managed path. The upda
 | `scripts/check-suppressions.mjs` | Kit version (since 0.3.0) | QueenZone's native-project skips and two-digit issue-link rule are now the `suppressions` settings in `development-standards.json`. Counts are unchanged. `scripts/check-suppressions.test.mjs` is the kit's test file; `development-standards.test.mjs` pins QueenZone's policy |
 | `scripts/check-feature-map.mjs` | QueenZone version kept | Validates the domain maps, exclusions, generated index (`--write`), and `--resolve` / `--flows` used by mobile preflight, device proof, and the issue filer. The kit's version reads `config/feature-map.json` |
 | `scripts/check-pr-verification.mjs` | Thin QueenZone adapter kept | Translates domain maps and source paths into shared `checkProof` / `evaluateProof` inputs. Platform requirements come from `uiProof.platforms`; no duplicate waiver or evidence enforcement |
-| `scripts/ui-proof-policy.mjs`, `ui-proof-config.mjs`, `ui-proof-evidence.mjs`, `ui-proof-gate.mjs`, `refresh-ui-proof.mjs`, `ui_proof_archive.py` | Kit versions, adopted verbatim | Shared policy, artifact validation, publishing and queue handling. Producer paths/job names and base branch come from `uiProof` |
+| `scripts/ui-proof-policy.mjs`, `ui-proof-config.mjs`, `ui-proof-evidence.mjs`, `ui-proof-gate.mjs`, `refresh-ui-proof.mjs`, `ui_proof_archive.py` | Kit files with the local pending-run guard described below | Shared policy, artifact validation, publishing and queue handling. Producer paths/job names and base branch come from `uiProof` |
 | `scripts/verify.mjs` | Kit version | Since the kit gate adoption the TypeScript profile runs the kit gate; the earlier QueenZone adapter line is gone |
 | `.github/pull_request_template.md` | QueenZone template kept, kit wording merged | Keeps issue-link, legacy-probe, UI proof, review-finding, migration, and follow-up sections the QueenZone checks parse |
 | `config/feature-map.json` | **Deliberately absent** | Would be a second, hand-maintained feature map beside `docs/feature-map/` |
 | `config/typescript-coverage.json` | **Deliberately absent** | Its 90 / 70 / 70 new-project floors would compete with the measured mobile floors |
 | `scripts/Test-TypeScriptCoverageGate.mjs` | Kit version (since `e4939cc`) | Replaced QueenZone's `Test-MobileCoverageGate.mjs`, which it was generalised from. It resolves `src/QueenZone.Mobile` from `typescript.projectRoot`, works from any directory (CI, the `coverage:gate` npm script), and `Get-MobileCrapReport.mjs` imports its helpers. Merged totals are identical to the old gate. Since 0.6.2 it imports `resolveGitExecutable` from `scripts/lib/git-executable.mjs` |
+
+### Pending producer runs (#2716)
+
+GitHub can return a run by commit before it creates the job list. During a manual device queue wait, the jobs API returned 404 for run 51776554907. The local evidence reader excludes producers waiting to start. It still validates completed jobs in active workflows and reports missing feature/platform pairs. It never treats an API failure as proof.
+
+The pinned 0.6.2 publisher has its own reader. The trusted workflow defers link updates until producer completion while a matching run is waiting. Numeric metadata dispatches still refresh a completed required gate on the current head so a waiver change takes effect. No new permissions or application checkout are needed. When upgrading the kit, verify pending-run handling in both readers before removing the local guard and workflow step. Keep the metadata and evidence regression tests.
 
 The updater keeps a deletion while the kit leaves that file unchanged. If a future kit version changes one of the absent files, the update reports a conflict; review the change, port anything useful into the QueenZone equivalent, then pass `--keep-local <path>` to keep it absent.
 
