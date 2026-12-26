@@ -86,3 +86,29 @@ test('stress cannot override another platform, suite or deliberate failure', () 
     assert.match(result.stderr, /Navigation stress requires/);
   }
 });
+
+test('a transient missing emulator at launch remains transport after adb reconnects', () => {
+  const missing = "Command failed (host:transport:emulator-5558): device 'emulator-5558' not found";
+  const assessFailure = consoleLog => assess({ ...base, status: 1, processAlive: 'false', consoleLog }).outcome;
+  assert.equal(assess({ ...base, consoleLog: 'Assertion is false\n' + missing }).outcome, 'transport');
+  assert.equal(assessFailure('1/1 Flow Failed\njava.io.IOException: ' + missing), 'transport');
+  assert.equal(assessFailure('Assertion is false\n' + missing), 'assertion');
+  assert.equal(assessFailure(missing + '\nElement not found'), 'transport');
+  assert.equal(assessFailure("device 'emulator-5558' not found"), 'unclassified');
+  assert.equal(assessFailure(missing.replace('transport:emulator-5558', 'transport:emulator-5560')), 'unclassified');
+});
+
+test('a stress failure still allows the diagnostics-only workflow command', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'navigation-stress-dump-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const tool of ['adb', 'ps', 'sudo', 'dmesg']) {
+    writeFileSync(join(dir, tool), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  }
+  const script = fileURLToPath(new URL('./run-mobile-device-smoke.sh', import.meta.url));
+  const result = spawnSync('bash', [script, '--dump-android-host', '--results-dir', dir], {
+    encoding: 'utf8', timeout: 10000,
+    env: { HOME: dir, NAVIGATION_STRESS: 'true', PATH: dir + ':' + process.env.PATH },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(readFileSync(join(dir, 'emulator-host.txt'), 'utf8'), /dump tag=cli-dump-android-host/);
+});
