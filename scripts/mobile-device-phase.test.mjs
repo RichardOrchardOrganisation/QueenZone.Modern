@@ -92,6 +92,45 @@ print("HTTP/1.1 " + os.environ["RESPONSE"] + " Response\\r\\n\\r\\nsensitive")
   assert.equal(check('200', 'bad-port').status, 2);
 });
 
+test('only an explicit ADB disconnect before any HTTP response marks the health probe as transport', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'qz-probe-transport-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'adb'), `#!/bin/bash
+    read -r request
+    if [ -n "$RESPONSE" ]; then printf '%s\\r\\n' "$RESPONSE"; fi
+    echo "$DIAGNOSTIC" >&2
+    exit 1
+  `, { mode: 0o755 });
+  const script = readFileSync('scripts/run-mobile-device-smoke.sh', 'utf8');
+  const probe = script.match(/^probe_device_host\(\) \{[\s\S]*?^\}/m)?.[0];
+  assert.ok(probe);
+  for (const [diagnostic, response, expected] of [
+    ['error: closed', '', 'transport'],
+    ['adb: device offline', '', 'transport'],
+    ['error: closed', 'HTTP/1.1 503 Unavailable', 'fixture'],
+    ['error: closed', 'HTTP/1.1 200 OK', 'fixture'],
+    ['error: closed fixture-sensitive', '', 'fixture'],
+    ['nc: connection refused', '', 'fixture'],
+    ['', '', 'fixture'],
+  ]) {
+    const result = spawnSync('bash', ['-c', `set -eu
+      platform=android
+      port=5098
+      probe=''
+      write_contract_host_start_failure() { echo fixture; }
+      write_android_transport_marker() { echo transport; }
+      ${probe}
+      probe_device_host
+    `], {
+      encoding: 'utf8', timeout: 5000,
+      env: { ...process.env, PATH: dir + ':' + process.env.PATH, DIAGNOSTIC: diagnostic, RESPONSE: response },
+    });
+    assert.equal(result.status, 1, result.stderr);
+    assert.equal(result.stdout.trim().split('\n').at(-1), expected, diagnostic);
+    assert.doesNotMatch(result.stdout + result.stderr, /fixture-sensitive/);
+  }
+});
+
 test('an APK rejection never reaches Maestro or enters the system image retry path', t => {
   const dir = mkdtempSync(join(tmpdir(), 'qz-apk-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
