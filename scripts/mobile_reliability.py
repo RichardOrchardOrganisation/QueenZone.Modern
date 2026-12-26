@@ -1,0 +1,219 @@
+"""Read-only rolling first-attempt audit. Never download raw device logs."""
+import argparse
+import collections
+import datetime as dt
+import io
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import zipfile
+
+PLATFORMS = {"Android": "android", "iOS": "ios"}
+SUITES = {"device smoke": "smoke", "extended device suite": "journeys"}
+CATEGORIES = {"setup", "build", "boot", "driver", "transport", "connection", "auth", "navigation",
+              "assertion", "unknown", "passed", "cancelled", "crash", "app_crash", "install", "fixture"}
+STRESS = "Android navigation stress"
+VERSION_FIELDS = {"maestro", "xcodebuild", "adb", "iosRuntime", "emulator", "androidApi", "imageRevision"}
+
+
+def category(value):
+    return value if isinstance(value, str) and value in CATEGORIES else "unknown"
+
+
+def stamp(value):
+    return dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+def duration(job):
+    if not job.get("started_at") or not job.get("completed_at"):
+        return None
+    return max(0, int((stamp(job["completed_at"]) - stamp(job["started_at"])).total_seconds()))
+
+
+def summarize_job(run, job, platform, suite, report):
+    key = f"mobile-{platform}-{suite}"
+    conclusion = job.get("conclusion") or "missing"
+    row = dict(run=run["id"], job=job.get("id"), sha=run["head_sha"], platform=platform,
+               suite=suite, runner=job.get("runner_name") or "unassigned",
+               url=job.get("html_url") or run["html_url"], date=run["created_at"][:10],
+               seconds=duration(job), versions={}, attempts=[], conclusion=conclusion,
+               first=False, recovered=False, recoverySeconds=None, evidence="missing",
+               category="cancelled" if conclusion == "cancelled" else "unknown")
+    if not isinstance(report, dict) or not report:
+        return row
+    if (type(report.get("schemaVersion")) is not int or report["schemaVersion"] != 1
+            or str(report.get("runId")) != str(run["id"])
+            or str(report.get("runAttempt")) != "1" or report.get("job") != key
+            or report.get("sha") != run["head_sha"] or report.get("event") != "schedule"
+            or report.get("platform") != platform or report.get("suite") != suite):
+        return {**row, "evidence": "mismatch"}
+    if report.get("forcedFailure") or report.get("trial"):
+        return None
+    if not isinstance(report.get("attempts"), list) or not isinstance(report.get("versions", {}), dict):
+        return {**row, "evidence": "invalid"}
+    records = {}
+    for attempt in report["attempts"]:
+        if not isinstance(attempt, dict) or type(attempt.get("deviceAttempt")) is not int or (
+                attempt.get("invocation") is not None and type(attempt.get("invocation")) is not int):
+            return {**row, "evidence": "invalid"}
+        identity = attempt.get("deviceAttempt"), attempt.get("invocation")
+        if identity in records and records[identity] != attempt:
+            return {**row, "evidence": "conflict"}
+        records[identity] = attempt
+    if not records:
+        return row
+    if any(type(device) is not int or device < 1 or (inv is not None and (type(inv) is not int or inv < 1))
+           for device, inv in records):
+        return {**row, "evidence": "invalid"}
+    records = dict(sorted(records.items(), key=lambda pair: (pair[0][0], pair[0][1] or 0)))
+    attempts = list(records.values())
+    row["evidence"] = "recorded"
+    row["versions"] = {k: v for k, v in (report.get("versions") or {}).items()
+                       if k in VERSION_FIELDS and isinstance(v, str) and re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", v)}
+    row["attempts"] = [{**{k: a[k] for k in ("deviceAttempt", "invocation", "durationSeconds") if type(a.get(k)) is int},
+                        "category": category(a.get("category"))} for a in attempts]
+    last = attempts[-1]
+    passed = (conclusion == "success" and report.get("jobStatus") == "success"
+              and report.get("category") == "passed" and last.get("category") == "passed"
+              and last.get("junit") == "passed" and type(last.get("exitCode")) is int and last["exitCode"] == 0
+              and type(last.get("passingCases")) is int and last["passingCases"] > 0)
+    row["first"] = passed and list(records) == [(1, 1)] and report.get("firstPass") is True
+    row["recovered"] = passed and len(records) > 1
+    if conclusion == "success" and not (row["first"] or row["recovered"]):
+        row["evidence"] = "incomplete"
+    if row["recovered"]:
+        start, retry = attempts[0].get("startedAtUnix"), last.get("startedAtUnix")
+        if type(start) is int and type(retry) is int and retry >= start:
+            row["recoverySeconds"] = retry - start
+    if conclusion != "cancelled":
+        row["category"] = category(attempts[0].get("category") if row["recovered"] else report.get("category"))
+        if row["category"] == "passed" and not row["first"]:
+            row["category"] = "unknown"
+    return row
+
+
+def collect(runs, jobs_for, report_for, limit=100):
+    rows, seen, excluded = [], set(), collections.Counter()
+    for run in sorted(runs, key=lambda r: r["created_at"], reverse=True):
+        if len(rows) >= limit:
+            break
+        if run["id"] in seen:
+            continue
+        seen.add(run["id"])
+        if run["event"] != "schedule" or run.get("display_title") == STRESS or run["status"] != "completed":
+            excluded["nonstandardRuns"] += 1
+            continue
+        excluded["reruns"] += run.get("run_attempt", 1) - 1
+        jobs = {j["name"]: j for j in jobs_for(run) if j.get("conclusion") != "skipped"}
+        suites = [name for name in SUITES if any(f"Mobile {p} {name}" in jobs for p in PLATFORMS)]
+        # Entire scheduled run cancelled before job allocation. Keep both
+        # expected devices in the denominator without guessing the suite.
+        for name in suites or ["unknown"]:
+            for label, platform in PLATFORMS.items():
+                job = jobs.get(f"Mobile {label} {name}", {})
+                if not job and run.get("conclusion") == "cancelled":
+                    job = {"conclusion": "cancelled"}
+                suite = SUITES.get(name, "unknown")
+                report = report_for(run, platform, suite) if job.get("id") else None
+                row = summarize_job(run, job, platform, suite, report)
+                if row is None:
+                    excluded["controls"] += 1
+                elif len(rows) < limit:
+                    rows.append(row)
+    return {"rows": rows, "excluded": dict(excluded)}
+
+
+def totals(rows):
+    return dict(jobs=len(rows), first=sum(r["first"] for r in rows),
+                final=sum(r["conclusion"] == "success" for r in rows),
+                recovered=sum(r["recovered"] for r in rows),
+                cancelled=sum(r["conclusion"] == "cancelled" for r in rows),
+                missing=sum(r["evidence"] != "recorded" for r in rows),
+                setup=sum(r["category"] in ("install", "setup", "fixture", "build", "boot") for r in rows))
+
+
+def render(data):
+    rows = data["rows"]
+    counts = totals(rows)
+    qualified = len(rows) == 100 and counts["missing"] == 0
+    verdict = ("met" if counts["first"] >= 98 else "below target") if qualified else "inconclusive"
+    first_passes = f'{counts["first"]}/{len(rows)}' if len(rows) > counts["missing"] else "unknown"
+    lines = ["# Scheduled mobile reliability", "",
+             f'Confirmed first passes {first_passes}. Final successes {counts["final"]}/{len(rows)}. '
+             f'Target 98/100 is **{verdict}**. Missing evidence never counts as a first pass.',
+             "", "| Platform / suite | Jobs | First | Final | Recovered | Setup | Cancelled | Missing reports |",
+             "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    groups, incidents = collections.defaultdict(list), collections.defaultdict(list)
+    for row in rows:
+        groups[row["platform"], row["suite"]].append(row)
+        if not row["first"]:
+            incidents[row["platform"], row["suite"], row["category"]].append(row)
+    for key, group in sorted(groups.items()):
+        values = totals(group)
+        columns = ("jobs", "first", "final", "recovered", "setup", "cancelled", "missing")
+        cells = [str(values[column]) if column not in ("first", "recovered", "setup")
+                 or values["missing"] < len(group) else "?" for column in columns]
+        lines.append("| " + " / ".join(key) + " | " + " | ".join(cells) + " |")
+    known = [r["recoverySeconds"] for r in rows if r["recoverySeconds"] is not None]
+    recovery = (f'Known recovery time {sum(known)} seconds across {len(known)} of {counts["recovered"]} recoveries.'
+                if known else "No measured recovery intervals.")
+    lines.extend(["", recovery, f'Excluded workflow reruns {data.get("excluded", {}).get("reruns", 0)}.'])
+    lines.extend(["", "## Review queue", "", "Categories group symptoms only. Confirm matching traces before linking incidents."])
+    for key, group in sorted(incidents.items()):
+        sample = group[0]
+        due = dt.date.fromisoformat(group[-1]["date"]) + dt.timedelta(days=7)
+        disposition = "evidence needed" if key[-1] == "unknown" else "investigate"
+        lines.append(f'- {" / ".join(key)} ×{len(group)} — {disposition}, review by {due}. [Latest job]({sample["url"]})')
+    lines.extend(["", "The JSON artifact includes revisions, versions, runner names, durations, retry cost and job links.",
+                  "Manual proofs, deliberate defects, navigation stress and workflow reruns are outside the sample."])
+    return "\n".join(lines) + "\n"
+
+
+def github(repository, limit):
+    def api(path, raw=False):
+        result = subprocess.check_output(["gh", "api", f"repos/{repository}/actions/{path}"], timeout=60)
+        return result if raw else json.loads(result)
+
+    runs = api("workflows/mobile-device-smoke.yml/runs?event=schedule&per_page=100")["workflow_runs"]
+    artifacts = {}
+
+    def jobs_for(run):
+        return api(f'runs/{run["id"]}/attempts/1/jobs?per_page=100')["jobs"]
+
+    def report_for(run, platform, suite):
+        rid = run["id"]
+        if rid not in artifacts:
+            artifacts[rid] = {a["name"]: a for a in api(f"runs/{rid}/artifacts?per_page=100")["artifacts"]}
+        item = artifacts[rid].get(f"device-result-{rid}-1-mobile-{platform}-{suite}")
+        if not item or item["expired"] or item["size_in_bytes"] > 131072:
+            return None
+        try:
+            with zipfile.ZipFile(io.BytesIO(api(f'artifacts/{item["id"]}/zip', raw=True))) as archive:
+                info = archive.getinfo("mobile-device-report.json")
+                if info.file_size <= 131072:
+                    return json.loads(archive.read(info))
+        except (KeyError, ValueError, zipfile.BadZipFile):
+            return None
+        return None
+
+    return collect(runs, jobs_for, report_for, limit)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("destination", type=Path)
+    parser.add_argument("--limit", type=int, default=100, choices=range(1, 101))
+    args = parser.parse_args()
+    report = github(os.environ["GITHUB_REPOSITORY"], args.limit)
+    groups = collections.defaultdict(list)
+    for row in report["rows"]:
+        groups[row["platform"], row["suite"], row["sha"], row["runner"],
+               json.dumps(row["versions"], sort_keys=True)].append(row)
+    report["breakdown"] = [dict(platform=p, suite=s, sha=sha, runner=r, versions=json.loads(v), **totals(group))
+                           for (p, s, sha, r, v), group in groups.items()]
+    args.destination.mkdir(parents=True, exist_ok=True)
+    (args.destination / "mobile-reliability.json").write_text(json.dumps(report, indent=2) + "\n")
+    (args.destination / "mobile-reliability.md").write_text(render(report))
+    print(render(report))
