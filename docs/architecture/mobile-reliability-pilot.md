@@ -4,6 +4,20 @@ Measure the Photos tab → Brian May category → photo 101 → wallpaper/Save c
 
 The [Maestro flow rules](testing-policy.md#mobile-device-smoke-872-option-a) remain in the testing policy. The flow checker and its shrink-only baseline remain the policy enforcement. This pilot measures two proposed changes to existing journeys and leaves the tracked flow baseline as-is.
 
+## Diagnosing a missing News story
+
+On a local development smoke embed, each GET attempt under `/api/v1/content/` at the Testing origin (port 5098 on loopback or the emulator alias) sends a fresh `X-QZ-Smoke` correlation ID. Search the device logs for `smoke_client` and the Testing host log for `smoke_host`. Filter by the same ID. The host trace is registered only with the opt-in in-memory fixture. No query, payload, article ID, exception message or credentials belong in these records. Never attach unfiltered logs to an issue.
+
+| Observation | What to check next |
+| --- | --- |
+| No client start | Confirm that device logging is available. Check the last visible screen, tap, destination and cache hit before blaming the network. |
+| Client start without a corresponding host start | Check the device route, host availability and log capture. Missing evidence alone cannot prove a network outage. |
+| Host start without completion | Inspect server processing and cancellation. A status of zero means no status was available when the operation failed. |
+| Host completion before client timeout | Compare elapsed times, response read, decoding and JS responsiveness. The client timer includes body processing. |
+| Matching completion on both sides but the screen is absent | Check navigation and the view hierarchy against the expected destination. Keep the story title assertion. |
+
+Elapsed times are local durations. Never subtract wall-clock timestamps from different devices to infer transit time. A cancelled request can be expected on navigation away. The trace does not add a retry or change the product deadline.
+
 ## Fixed comparison
 
 - Record one full pilot commit SHA before dispatch. Use one fixed SHA per platform cohort for the workflow, app, Testing host, fixtures and all six modes. The app and original flows start from `2f6e8963f4b54e6c5c53631cb52e983e34744ec3` (includes the attachment download change from #2451).

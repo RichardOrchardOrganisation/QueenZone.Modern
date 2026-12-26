@@ -1646,6 +1646,8 @@ if [[ "$maestro_status" -ne 0 ]]; then
   fi
   write_failure_summary "$platform" "$suite" "$android_failure_class" "$failure_signature"
   collect_diagnostics "maestro-$maestro_status"
+  # Evidence can be incomplete after a driver crash. Preserve the original failure.
+  node scripts/diagnose-mobile-transition.mjs "$results_dir" || true
 fi
 
 exit "$maestro_status"

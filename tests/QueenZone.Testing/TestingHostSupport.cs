@@ -15,7 +15,10 @@ public sealed class TestingHostSupport : ILocalHostSupport
     public void AddContractHost(IServiceCollection services, IHostEnvironment environment)
     {
         if (MobileApiContractHost.IsEnabled(environment))
+        {
             services.AddHostedService<MobileApiContractHostedService>();
+            services.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter, MobileRequestTrace>();
+        }
     }
 
     public async Task SeedAsync(IHostEnvironment environment, IConfiguration configuration, IServiceProvider services)

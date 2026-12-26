@@ -1,4 +1,5 @@
 import { apiV1Url } from '../config';
+import { beginSmokeRead } from './smokeTrace';
 import { reportApiFailure } from '../config/sentry';
 import { ApiError, isExpoFetchCanceled, isOfflineFailure, isTimeoutFailure } from './errors';
 import {
@@ -384,10 +385,19 @@ async function request<T>(input: RequestInput): Promise<T> {
       throw error;
     }
     const deadline = composeDeadline(input.signal, attemptMs);
+    const trace = beginSmokeRead(input.method, input.url);
+    let status = 0;
     try {
-      const response = await fetchResponse(input, deadline);
-      return await readResponse<T>(response, input);
+      const requestInput = trace
+        ? { ...input, headers: { ...input.headers, 'X-QZ-Smoke': trace.id } }
+        : input;
+      const response = await fetchResponse(requestInput, deadline);
+      status = response.status;
+      const value = await readResponse<T>(response, input);
+      trace?.finish('completed', status);
+      return value;
     } catch (err) {
+      trace?.finish(input.signal?.aborted ? 'cancelled' : deadline.timedOut() ? 'timeout' : 'fault', status);
       lastError = err;
       if (attempt < input.policy.maxAttempts - 1 && shouldRetryGet(err)) {
         continue;
