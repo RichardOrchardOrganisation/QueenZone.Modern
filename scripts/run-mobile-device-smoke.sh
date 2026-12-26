@@ -50,6 +50,7 @@ self_test_adb_timeout=false
 self_test_app_crash=false
 suite="smoke"
 feature=""
+isolated=false
 apk=""
 app=""
 port="${SMOKE_PORT:-5098}"
@@ -66,6 +67,10 @@ usage() {
 
 while [[ "$#" -gt 0 ]]; do
   case "$1" in
+    --isolated-scenario)
+      isolated=true
+      shift
+      ;;
     --platform)
       platform="${2:-}"
       shift 2
@@ -142,6 +147,15 @@ fi
 if [[ "$suite" != "auth-links" ]] && [[ "$suite" != "smoke" ]] && [[ "$suite" != "journeys" ]] && [[ "$suite" != "release" ]] && [[ "$suite" != "proof" ]]; then
   echo "--suite smoke|journeys|release|proof|auth-links is required (default smoke)." >&2
   exit 2
+fi
+
+# Only the scenario runner supplies a fresh results directory and entry.
+if [[ "$isolated" = true ]]; then
+  if [[ "$skip_host" = true || "$prove_failure" = true || ! -s "$results_dir/scenario.yaml" || -n "${MOBILE_RELIABILITY_TRIAL:-}" ]] ||
+     [[ "$suite" != smoke && "$suite" != journeys ]]; then
+    echo "Isolated scenarios need a fresh host and a smoke or journeys entry." >&2
+    exit 2
+  fi
 fi
 
 if [[ "$suite" = "proof" ]] && [[ -z "$feature" ]]; then
@@ -1310,6 +1324,10 @@ elif [[ "$suite" = "proof" ]]; then
     done
   } > "$flow"
   echo "Running feature-map proof for $feature."
+fi
+
+if [[ "$isolated" = true ]]; then
+  flow="$results_dir/scenario.yaml"
 fi
 
 # bash 3.2 (macOS) treats "${arr[*]}" on an empty array as unbound under set -u.
