@@ -14,7 +14,8 @@ function timings(log) {
   const events = [];
   let started;
   let firstOutputMs = null;
-  let firstEnded = false;
+  let firstOutputMarker = null;
+  let outputClosed = false;
   for (const line of log.split(/\r?\n/)) {
     const [stamp, ...rest] = line.split(' ');
     if (!stamp.endsWith('Z') || !Number.isFinite(Date.parse(stamp))) continue;
@@ -27,16 +28,28 @@ function timings(log) {
         events.push({ phase: p.phase, durationMs: p.durationMs, exitCode: p.exitCode });
       }
     }
-    if (/^maestro_invocation=\d+ phase=start/.test(message)) {
-      if (started) firstEnded = true;
+    if (outputClosed) continue;
+    if (/^maestro_invocation=\d+ phase=(?:start|end)\b/.test(message)) {
+      // A retry on a fresh device restarts the invocation counter at 1.
+      if (started || message !== 'maestro_invocation=1 phase=start') outputClosed = true;
       else started = stamp;
+      continue;
     }
-    if (started && /^maestro_invocation=\d+ phase=end/.test(message)) firstEnded = true;
-    if (started && !firstEnded && firstOutputMs === null && /^Running on /.test(message)) {
+    if (!started) continue;
+    const marker = outputMarker(message);
+    if (marker) {
       firstOutputMs = elapsed(started, stamp);
+      if (firstOutputMs !== null) firstOutputMarker = marker;
+      outputClosed = true;
     }
   }
-  return { phases: events, firstOutputMs };
+  return { phases: events, firstOutputMs, firstOutputMarker };
+}
+
+function outputMarker(message) {
+  if (message === 'Waiting for flows to complete...') return 'waiting-for-flows';
+  if (message.startsWith('Running on ')) return 'running-on';
+  return null;
 }
 
 // The pilot permits one fresh simulator after a pre-flow driver failure.

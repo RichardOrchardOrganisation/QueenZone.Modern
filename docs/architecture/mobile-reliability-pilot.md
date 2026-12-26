@@ -66,7 +66,11 @@ node scripts/measure-ios-smoke.mjs "$PILOT_SHA" job.json mobile-device-report.js
 
 A first pass requires a single passing invocation on the first simulator. Only a verified pre-flow driver failure followed by one passing invocation on a fresh simulator counts as recovery. Conflicts, duplicates and unexpected retry sequences are incomplete. The version summary includes the observed simulator runtime when available.
 
-Use `-` for a missing report or log. The tool checks report identity against the job and emits one JSON row. Use each job's own log. Only phase names, durations and numeric exit codes are copied from phase messages. Queue time covers job creation to runner start, excluding workflow admission. `firstOutputMs` measures the first invocation's time to a timestamped Maestro “Running on” line when present. It includes CLI startup and is only a proxy for driver readiness. If absent, leave it unknown. Report phase timings in sequence so the second device cannot supply the first device's latency. Check the runner image, simulator model and runtime in the job summary before pairing. Treat mismatched or missing evidence as inconclusive and leave routing unchanged.
+Use `-` for a missing report or log. The tool checks report identity against the job and emits one JSON row. Use each job's own log. Only phase names, durations and numeric exit codes are copied from phase messages. Queue time covers job creation to runner start, excluding workflow admission.
+
+`firstOutputMs` measures the first invocation's time to a recognized Maestro console message. `firstOutputMarker` identifies the observation. Maestro 2.14.0 with JUnit output prints “Waiting for flows to complete...” (`waiting-for-flows`). The older “Running on” message is `running-on`. Compare like markers only. This includes CLI startup and log delivery. It cannot establish the exact moment XCTest became ready. Missing markers stay unknown, even if a recovery later prints one.
+
+Report phase timings in sequence so the second device cannot supply the first device's latency. Check the runner image, simulator model and runtime in the job summary before pairing. Treat mismatched or missing evidence as inconclusive and leave routing unchanged.
 
 ## Diagnostic inventory, 11 November 2026
 
