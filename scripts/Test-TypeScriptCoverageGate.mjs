@@ -1186,9 +1186,10 @@ function runSelfTest() {
   }
 }
 
-const invokedDirectly = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-
-if (invokedDirectly) {
+if (import.meta.main === undefined) {
+  throw new Error('This mobile check requires Node 24 LTS with import.meta.main.');
+}
+if (import.meta.main) {
   const args = parseArgs(process.argv.slice(2));
   try {
     if (args.selfTest) {

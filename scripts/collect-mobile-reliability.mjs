@@ -1,7 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 const repository = 'RichardOrchardOrganisation/QueenZone.Modern';
 
@@ -76,7 +75,10 @@ export function collect(runIds, api) {
     rows, summary: summarize(rows) };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (import.meta.main === undefined) {
+  throw new Error('This mobile check requires Node 24 LTS with import.meta.main.');
+}
+if (import.meta.main) {
   const [output, ...ids] = process.argv.slice(2);
   if (!output || ids.length === 0) throw new Error('Usage: node scripts/collect-mobile-reliability.mjs OUTPUT.json RUN_ID [RUN_ID ...]');
   const gh = resolveGhExecutable();

@@ -75,7 +75,7 @@ Every path in the kit's `installation-manifest.json` is a managed path. The upda
 | `.github/pull_request_template.md` | QueenZone template kept, kit wording merged | Keeps issue-link, legacy-probe, UI proof, review-finding, migration, and follow-up sections the QueenZone checks parse |
 | `config/feature-map.json` | **Deliberately absent** | Would be a second, hand-maintained feature map beside `docs/feature-map/` |
 | `config/typescript-coverage.json` | **Deliberately absent** | Its 90 / 70 / 70 new-project floors would compete with the measured mobile floors |
-| `scripts/Test-TypeScriptCoverageGate.mjs` | Kit version (since `e4939cc`) | Replaced QueenZone's `Test-MobileCoverageGate.mjs`, which it was generalised from. It resolves `src/QueenZone.Mobile` from `typescript.projectRoot`, works from any directory (CI, the `coverage:gate` npm script), and `Get-MobileCrapReport.mjs` imports its helpers. Merged totals are identical to the old gate. Since 0.6.2 it imports `resolveGitExecutable` from `scripts/lib/git-executable.mjs` |
+| `scripts/Test-TypeScriptCoverageGate.mjs` | Kit version with local entry point (#2733) | Replaced QueenZone's `Test-MobileCoverageGate.mjs`, which it was generalised from. It resolves `src/QueenZone.Mobile` from `typescript.projectRoot`, works from any directory (CI, the `coverage:gate` npm script), and `Get-MobileCrapReport.mjs` imports its helpers. Merged totals are identical to the old gate. Since 0.6.2 it imports `resolveGitExecutable` from `scripts/lib/git-executable.mjs`. QueenZone uses `import.meta.main` so aliases cannot silently skip coverage. Keep the local change until the kit passes the missing-floors case in `scripts/mobile-cli-entry.test.mjs`. |
 
 ### Pending producer runs (#2716)
 

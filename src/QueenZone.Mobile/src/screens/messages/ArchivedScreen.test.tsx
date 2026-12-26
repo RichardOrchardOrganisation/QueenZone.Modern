@@ -49,6 +49,10 @@ describe('ArchivedScreen', () => {
     unarchiveConversationMock.mockReset();
   });
 
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   it('gates unsigned visitors', async () => {
     await renderArchived();
     expect(screen.getByText('Archived messages')).toBeOnTheScreen();
@@ -79,6 +83,8 @@ describe('ArchivedScreen', () => {
   });
 
   it('opens a conversation from an archived row', async () => {
+    // Keep userEvent's press duration and Pressability's Date.now on one clock (#2736).
+    jest.useFakeTimers();
     const navigation = fakeNavigation();
     mockSession.isSignedIn = true;
     mockSession.accessToken = 'tok';
@@ -110,6 +116,7 @@ describe('ArchivedScreen', () => {
   });
 
   it('unarchives a conversation and refreshes the list', async () => {
+    jest.useFakeTimers();
     mockSession.isSignedIn = true;
     mockSession.accessToken = 'tok';
     fetchArchivedInboxMock.mockResolvedValue(

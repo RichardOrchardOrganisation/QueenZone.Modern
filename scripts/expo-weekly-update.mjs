@@ -16,7 +16,6 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 export const MOBILE_DIR = 'src/QueenZone.Mobile';
 export const TOP_LEVEL_LOCK_KEY = 'node_modules/expo-modules-core';
@@ -421,6 +420,9 @@ export function main(argv = process.argv, io = {}) {
   return 2;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (import.meta.main === undefined) {
+  throw new Error('This mobile check requires Node 24 LTS with import.meta.main.');
+}
+if (import.meta.main) {
   process.exitCode = main();
 }

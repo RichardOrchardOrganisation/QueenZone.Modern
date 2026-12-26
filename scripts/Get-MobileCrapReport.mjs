@@ -459,8 +459,10 @@ export async function main(argv) {
   return rows;
 }
 
-const invokedDirectly = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-if (invokedDirectly) {
+if (import.meta.main === undefined) {
+  throw new Error('This mobile check requires Node 24 LTS with import.meta.main.');
+}
+if (import.meta.main) {
   try {
     await main(process.argv.slice(2));
   } catch (error) {
