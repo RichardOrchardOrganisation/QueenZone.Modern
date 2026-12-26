@@ -137,3 +137,32 @@ test('APK rejection is an install failure without an invocation', t => {
   assert.equal(result.attempts[0].invocation, null);
   assert.equal(result.firstPass, false);
 });
+
+test('the first explicit failure survives later transport or driver errors in the same invocation', t => {
+  const { root, report } = fixture(t);
+  writeFileSync(join(root, 'attempt.json'), JSON.stringify({ ...identity, junit: 'missing', exitCode: 1 }));
+  const file = join(root, 'maestro-console.log');
+  for (const [consoleText, expected] of [
+    ['Assertion is false\ndevice offline', 'assertion'],
+    ['device offline\nAssertion is false', 'transport'],
+    ['Device emulator-5554 was requested, but it is not connected.', 'transport'],
+    ['Element not found then DeviceServerDiedException', 'assertion'],
+    ['No route named fixture-sensitive\nECONNREFUSED', 'navigation'],
+    ['Assertion is false\niOS driver not ready in time', 'assertion'],
+    ['Waiting for flows to complete...\niOS driver not ready in time', 'unknown'],
+    ['iOS driver not ready in time\ndevice offline', 'driver'],
+    ['Authentication failed\n' + 'fixture-sensitive\n'.repeat(5000) + 'device offline', 'auth'],
+  ]) {
+    writeFileSync(file, consoleText);
+    const row = report();
+    assert.equal(row.category, expected, consoleText.slice(0, 64));
+    assert.equal(row.attempts[0].category, expected);
+    assert.equal(row.firstPass, false);
+  }
+  writeFileSync(file, 'iOS driver not ready in time');
+  mkdirSync(join(root, 'debug', 'flow'), { recursive: true });
+  writeFileSync(join(root, 'debug', 'flow', 'commands.json'), 'fixture-sensitive');
+  assert.equal(report().category, 'unknown');
+  writeFileSync(join(root, 'android-app-crash'), 'fixture-sensitive');
+  assert.equal(report().category, 'app_crash');
+});
