@@ -1,7 +1,16 @@
 appId: org.queenzone.mobile
 name: Smoke fixture URL delivery on cold and foreground starts
 ---
+# Cold delivery bypasses launchApp's permission setup. Keep the system Open
+# prompt under test without a notification alert covering the signed-in Home.
 - stopApp
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - setPermissions:
+          permissions:
+            notifications: deny
 - runScript:
     file: flows/arm-session.js
     env:

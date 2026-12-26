@@ -187,6 +187,16 @@ describe('Maestro device flows (#1281)', () => {
     );
   });
 
+  it('sets only notification permission before iOS cold-link delivery without launching the app', () => {
+    const flow = readMaestro('auth-links.yaml');
+    const setup = flow.slice(flow.indexOf('---') + 3, flow.indexOf('- runScript:'))
+      .replace(/^\s*#.*$/gm, '').trim();
+    assert.match(
+      setup,
+      /^- stopApp\s+- runFlow:\s+when:\s+platform: iOS\s+commands:\s+- setPermissions:\s+permissions:\s+notifications: deny$/,
+    );
+  });
+
   it('preserves iOS URL acceptance and attachment prompts separately from routine setup', () => {
     const openAuth = readMaestro('auth-links.yaml');
     const accept = readMaestro('flows/accept-ios-open-link.yaml');
