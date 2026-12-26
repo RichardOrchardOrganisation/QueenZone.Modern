@@ -47,6 +47,26 @@ file, JUnit, attempt record and diagnostics. A failed or missing report stops
 the batch. Run later IDs individually after investigating. A run that stops
 early has no observations for the remaining IDs.
 
+## When the first case stops before Maestro
+
+Every batch starts with a Release build of QueenZone.TestHost, including when
+`--skip-build` reuses the native binary. The runner never substitutes an old
+host after a failed build. It starts a fresh process and fixture per case.
+A failed compile stops the batch with `failurePhase` set to `host-build`,
+the original exit status and a null invocation in `scenarios.json`. When the
+compiler supplies one, `firstError` contains a diagnostic code and, for supported
+source locations, a filename and position. The console has the full error.
+Keep raw build logs private. Never count a build exit as an app failure.
+
+If many unchanged pages suddenly report RZ1021 followed by duplicate member
+errors, record the first location, `dotnet --info` and the selected SDK path.
+See [the Razor diagnosis](https://github.com/dotnet/roslyn/issues/85656#issuecomment-6969645202)
+and [#2741](https://github.com/RichardOrchardOrganisation/QueenZone.Modern/issues/2741).
+The .NET 10 JIT fix shipped in runtime 10.0.13. Use a current serviced .NET 10
+SDK as described in the [setup guide](../../README.md#local-development).
+Check genuine markup errors separately. Do not restart shared compiler servers
+or repeat a failed assertion to obtain a pass.
+
 ## Rollout evidence
 
 Record the SHA, runner, device, versions and total duration. Compare the same

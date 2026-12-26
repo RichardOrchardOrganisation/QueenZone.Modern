@@ -54,6 +54,58 @@ function passedAttempt(report, platform, suite) {
     && Number.isSafeInteger(report.invocation) && report.invocation > 0;
 }
 
+// The console keeps full build diagnostics. Only the first error code and
+// source location may enter the scenario report, never paths or messages.
+function firstBuildError(log) {
+  let text;
+  try {
+    text = readFileSync(log, 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
+  const first = text.split(/\r?\n/).find(line => /\berror(?:\s|:)/.test(line));
+  const diagnostic = /^(.*?)\berror ([A-Z]{1,12}\d{3,6})\s*:/.exec(first ?? '');
+  if (!diagnostic) return null;
+  const result = { code: diagnostic[2] };
+  const location = /(?:^|[/\\ ])([\w.-]+\.(?:cshtml|razor|cs))\((\d+),(\d+)\)\s*:\s*$/.exec(diagnostic[1]);
+  if (!location) return result;
+  return { ...result, file: location[1], line: Number(location[2]), column: Number(location[3]) };
+}
+
+function buildHost(invoke, privateDir) {
+  const log = join(privateDir, 'host-errors.log');
+  const env = { ...process.env, DOTNET_CLI_UI_LANGUAGE: 'en', ASPNETCORE_ENVIRONMENT: 'Testing' };
+  delete env.ConnectionStrings__QueenZoneLegacy;
+  delete env.ConnectionStrings__BlobStorage;
+  delete env.ConnectionStrings__SqlServerTest;
+  const child = invoke('dotnet', ['build', 'tests/QueenZone.TestHost/QueenZone.TestHost.csproj',
+    '--configuration', 'Release', '-flp:ErrorsOnly;LogFile=' + log], { env, cwd: root, stdio: 'inherit' });
+  if (child.status === 0) return null;
+  const firstError = firstBuildError(log);
+  if (firstError?.code === 'RZ1021') {
+    console.error('If many unchanged pages fail, check dotnet --info for runtime 10.0.13 or later. See #2741.');
+  }
+  if (child.error) console.error('Could not start dotnet build:', child.error.code);
+  return { status: child.status ?? 1, failurePhase: 'host-build', firstError };
+}
+
+function executeCase(invoke, args, directory, first) {
+  const privateDir = mkdtempSync(join(tmpdir(), 'qz-scenario-'));
+  try {
+    if (first) {
+      const failure = buildHost(invoke, privateDir);
+      if (failure) return failure;
+    }
+    const env = { ...process.env, SMOKE_RESULTS_DIR: directory, SMOKE_HOST_LOG: join(directory, 'contract-host.log'),
+      QUEENZONE_MOBILE_CONTRACT_FIXTURE: join(privateDir, 'fixture.json') };
+    const child = invoke('bash', args, { env, cwd: root, stdio: 'inherit' });
+    return { status: child.status ?? 1 };
+  } finally {
+    rmSync(privateDir, { force: true, recursive: true });
+  }
+}
+
 export function runCases(platform, suite, selection, skipBuild, destination, invoke = spawnSync) {
   if (!['ios', 'android'].includes(platform)) throw new Error('Select android or ios.');
   const cases = plan(suite, selection);
@@ -67,18 +119,10 @@ export function runCases(platform, suite, selection, skipBuild, destination, inv
     writeEntry(directory, item);
     const args = ['scripts/run-mobile-device-smoke.sh', '--platform', platform, '--suite', suite, '--isolated-scenario'];
     if (skipBuild || results.length) args.push('--skip-build');
-    if (results.length) args.push('--no-build');
-    const privateDir = mkdtempSync(join(tmpdir(), 'qz-scenario-'));
+    args.push('--no-build');
     const start = Date.now();
-    let status;
-    try {
-      const env = { ...process.env, SMOKE_RESULTS_DIR: directory, SMOKE_HOST_LOG: join(directory, 'contract-host.log'),
-        QUEENZONE_MOBILE_CONTRACT_FIXTURE: join(privateDir, 'fixture.json') };
-      const child = invoke('bash', args, { env, cwd: root, stdio: 'inherit' });
-      status = child.status ?? 1;
-    } finally {
-      rmSync(privateDir, { force: true, recursive: true });
-    }
+    const outcome = executeCase(invoke, args, directory, results.length === 0);
+    const { status } = outcome;
     let report;
     try {
       report = JSON.parse(readFileSync(join(directory, 'attempt.json'), 'utf8'));
@@ -86,7 +130,7 @@ export function runCases(platform, suite, selection, skipBuild, destination, inv
       // An early setup failure has no invocation. It cannot count as a pass.
     }
     const passed = status === 0 && passedAttempt(report, platform, suite);
-    results.push({ ...item, status, passed, durationMs: Date.now() - start, invocation: report?.invocation ?? null });
+    results.push({ ...item, ...outcome, passed, durationMs: Date.now() - start, invocation: report?.invocation ?? null });
     writeFileSync(join(output, 'scenarios.json'), JSON.stringify({ platform, suite, selection, results }, null, 2));
     if (!passed) return status || 1;
   }
