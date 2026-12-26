@@ -36,7 +36,11 @@ if (import.meta.main) {
     consoleLog: read('maestro-console.log'), processAlive, transport,
     status: /^(0|[1-9]\d{0,2})$/.test(code) ? Number(code) : null,
   });
-  const result = { ...report, sha: process.env.GITHUB_SHA ?? null, fingerprint: read('device-fingerprint.txt').trim() };
+  const result = {
+    ...report, sha: process.env.GITHUB_SHA ?? null, fingerprint: read('device-fingerprint.txt').trim(),
+    runId: process.env.GITHUB_RUN_ID ?? null, runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? null,
+    job: process.env.GITHUB_JOB ?? null,
+  };
   writeFileSync(join(dir, 'navigation-stress.json'), JSON.stringify(result, null, 2));
   console.log('Navigation stress', JSON.stringify(result));
   if (report.outcome !== 'passed') process.exitCode = 1;

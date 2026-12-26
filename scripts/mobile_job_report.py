@@ -86,6 +86,30 @@ def ios_install_details(folder):
     return {}
 
 
+NATIVE_CATEGORIES = {
+    "fabric-crash": "app_crash", "hermes-crash": "app_crash", "other-app-crash": "app_crash",
+    "transport": "transport", "assertion": "assertion", "passed": "passed",
+    "missing-evidence": "unknown", "unclassified": "unknown",
+}
+
+
+def stress_details(folder, record, category):
+    verdict = read_json(folder / "navigation-stress.json")
+    outcome = verdict.get("outcome")
+    # Never turn a successful JUnit result alone into a native pass.
+    if (not isinstance(outcome, str) or outcome not in NATIVE_CATEGORIES
+            or not all(verdict.get(key) == record[key] for key in ("runId", "runAttempt", "job", "sha"))
+            or type(verdict.get("maestroStatus")) is not int
+            or verdict["maestroStatus"] != record["exitCode"]):
+        return {"category": "unknown" if category == "passed" else category}
+    if outcome == "passed" and (verdict.get("processAlive") != "true" or verdict.get("transport") != "device"):
+        return {"category": "unknown" if category == "passed" else category}
+    native = NATIVE_CATEGORIES[outcome]
+    if native == "app_crash" or category == "passed" or (category == "unknown" and native != "passed"):
+        category = native
+    return {"category": category, "nativeOutcome": outcome}
+
+
 def attempt(folder, device, invocation, identity):
     path = folder / "attempt.json"
     record = read_json(path)
@@ -93,10 +117,14 @@ def attempt(folder, device, invocation, identity):
     # Marker-only setup failures legitimately have no invocation record.
     if path.is_file() and not belongs_to_job(record, identity, invocation):
         return {"deviceAttempt": device, "invocation": invocation, "category": "unknown", "junit": "unknown"}
+    category = classify(folder, record)
+    details = {"category": category}
+    if identity["suite"] == "stress" and record:
+        details = stress_details(folder, record, category)
     return {
         "deviceAttempt": device,
         "invocation": invocation,
-        "category": classify(folder, record),
+        **details,
         **ios_install_details(folder),
         "junit": record.get("junit") if record.get("junit") in
                  ("passed", "missing", "invalid", "not-passing") else "unknown",
@@ -149,7 +177,9 @@ def summarize(root, env):
     job = env["GITHUB_JOB"]
     platform = "ios" if job.startswith("mobile-ios") else "android"
     suite = env.get("QZ_SUITE")
-    if suite not in SUITES:
+    if job == "mobile-android-smoke" and (env.get("NAVIGATION_STRESS") == "true" or suite == "stress"):
+        suite = "stress"
+    elif suite not in SUITES:
         suite = job.rsplit("-", 1)[1]
     suffix = "-ios-driver-first" if platform == "ios" else "-transport-first"
     first = root.with_name(root.name + suffix)
