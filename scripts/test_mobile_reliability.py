@@ -1,4 +1,9 @@
+import json
+from pathlib import Path
+import tempfile
 import unittest
+
+from mobile_job_report import summarize
 from mobile_reliability import collect, render, summarize_job, totals
 
 RUN = dict(id=5, head_sha="abc", status="completed", event="schedule", created_at="2026-12-01T04:00:00Z",
@@ -73,6 +78,42 @@ class ReliabilityTests(unittest.TestCase):
             self.assertIsNone(self.row({**REPORT, flag: True}))
         runs = [dict(RUN, event="workflow_dispatch"), dict(RUN, id=6, display_title="Android navigation stress")]
         self.assertFalse(collect(runs, lambda _: [JOB], lambda *_: REPORT)["rows"])
+
+    def test_ios_install_signatures_from_producer_survive_the_rolling_audit(self):
+        env = dict(GITHUB_JOB="mobile-ios-smoke", GITHUB_RUN_ID="5", GITHUB_RUN_ATTEMPT="1",
+                   GITHUB_SHA="abc", GITHUB_EVENT_NAME="schedule", QZ_STATUS="failure",
+                   QZ_FAILED_STEP="ios-smoke")
+        job = dict(JOB, name="Mobile iOS device smoke", conclusion="failure")
+        rows = []
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder) / "maestro-results"
+            root.mkdir()
+            for phase, code in [("ios-install", 124), ("ios-app-container", 124),
+                                ("ios-app-container", 7), ("ios-app-container", 124)]:
+                marker = dict(phase=phase, exitCode=code, message="private text")
+                (root / "ios-install-failure").write_text(json.dumps(marker))
+                report = summarize(root, env)
+                row = summarize_job(RUN, job, "ios", "smoke", report)
+                self.assertEqual(row["attempts"], [dict(deviceAttempt=1, category="install",
+                                                        failedPhase=phase, phaseExitCode=code)])
+                rows.append(row)
+        text = render({"rows": rows})
+        self.assertIn("ios / smoke / install / ios-install (exit 124) ×1", text)
+        self.assertIn("ios / smoke / install / ios-app-container (exit 124) ×2", text)
+        self.assertIn("ios / smoke / install / ios-app-container (exit 7) ×1", text)
+        self.assertEqual(totals(rows)["setup"], 4)
+
+    def test_untrusted_or_absent_phase_cannot_change_incident_identity(self):
+        for platform, phase, code in [
+            ("ios", None, None), ("ios", "private text", 124), ("ios", "ios-install", True),
+            ("ios", "ios-install", "124"), ("ios", "ios-install", 0), ("android", "ios-install", 124),
+        ]:
+            attempt = dict(deviceAttempt=1, category="install", failedPhase=phase, phaseExitCode=code)
+            report = dict(REPORT, job=f"mobile-{platform}-smoke", platform=platform, attempts=[attempt],
+                          jobStatus="failure", category="install", firstPass=False)
+            row = summarize_job(RUN, dict(JOB, conclusion="failure"), platform, "smoke", report)
+            self.assertEqual(row["attempts"], [dict(deviceAttempt=1, category="install")])
+            self.assertIn(f"{platform} / smoke / install ×1", render({"rows": [row]}))
 
     def test_scheduled_window_includes_setup_failures_and_deduplicates_review_queue(self):
         setup = dict(REPORT, category="fixture", jobStatus="failure",
