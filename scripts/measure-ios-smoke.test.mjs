@@ -80,3 +80,23 @@ test('missing and cancelled jobs never become green or zero duration', () => {
   const row = measure(sha, job, { ...report, attempts: [{ ...pass, passingCases: 0 }] }, '');
   assert.equal(row.outcome, 'incomplete');
 });
+
+test('the pinned JUnit console reports the first suite-wait marker, never UI text or final results', () => {
+  const start = '2026-12-26T04:28:39.5074670Z maestro_invocation=1 phase=start';
+  const ready = '2026-12-26T04:28:52.5322400Z Waiting for flows to complete...';
+  const end = '2026-12-26T04:30:50.0808520Z maestro_invocation=1 phase=end exit=0';
+  const measureLines = (...lines) => measure(sha, job, report, lines.join('\r\n'));
+  const row = measureLines(start, ready + ' private', ready, end);
+  assert.equal(row.firstOutputMs, 13025);
+  assert.equal(row.firstOutputMarker, 'waiting-for-flows');
+  assert.equal(measure(sha, job, report, log).firstOutputMarker, 'running-on');
+  assert.doesNotMatch(JSON.stringify(row), /private|Waiting for/);
+  const truncated = start.replace('=1 ', '=2 ');
+  for (const lines of [[ready], [start, ready + ' private'], [start, end, start, ready],
+    [start, start, ready], [truncated, ready], [end, start, ready],
+    [start, ready.replace('52.', '30.')], [start, ready.replace('Waiting for flows to complete...', '[Passed]')]]) {
+    const missing = measureLines(...lines);
+    assert.equal(missing.firstOutputMs, null, lines.join('\n'));
+    assert.equal(missing.firstOutputMarker, null);
+  }
+});
