@@ -2,9 +2,10 @@
 // variables, typed input, URLs or raw artifact paths into a summary.
 import { globSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
-const screens = ['home-screen', 'news-screen', 'news-story-screen'];
+const screens = ['home-screen', 'news-screen', 'news-story-screen', 'forum-screen', 'photos-screen'];
+const masthead = ['home-profile', 'home-messages'];
+const markers = new Set([...screens, ...masthead]);
 const actions = new Set(['home-hero', 'tab-news', 'news-story-1003', 'news-story-back']);
 const labels = new Set(['Loading article…', 'Unable to load', 'QueenZone is taking too long to respond. Check your connection and try again.']);
 
@@ -14,11 +15,26 @@ function visibleMarkers(root) {
   while (nodes.length) {
     const node = nodes.pop();
     const attrs = node?.attributes ?? {};
-    if (screens.includes(attrs['resource-id'])) seen.add(attrs['resource-id']);
+    if (markers.has(attrs['resource-id'])) seen.add(attrs['resource-id']);
     for (const value of Object.values(attrs)) if (labels.has(value)) seen.add(value);
     if (Array.isArray(node?.children)) for (const child of node.children) nodes.push(child);
   }
   return seen;
+}
+
+function previousActions(records, failure) {
+  let lastTap;
+  for (let i = failure - 1; i >= 0; i--) {
+    const { command, metadata } = records[i];
+    if (metadata?.status !== 'COMPLETED') continue;
+    if (command?.openLinkCommand) return { lastTap, lastLaunch: 'open-link' };
+    if (command?.launchAppCommand) return { lastTap, lastLaunch: 'launch' };
+    if (command?.stopAppCommand) break;
+    if (command?.tapOnElement && lastTap === undefined) {
+      lastTap = command.tapOnElement.selector?.idRegex ?? null;
+    }
+  }
+  return { lastTap, lastLaunch: null };
 }
 
 export function diagnose(records, loadHierarchy) {
@@ -28,17 +44,20 @@ export function diagnose(records, loadHierarchy) {
   if (failure === -1) return null;
   const record = records[failure];
   const target = record.command.assertConditionCommand.condition.visible.idRegex;
-  const press = records.slice(0, failure).findLast(row =>
-    row.metadata?.status === 'COMPLETED' && row.command?.tapOnElement);
-  const id = press?.command.tapOnElement.selector?.idRegex;
+  const { lastTap: id, lastLaunch } = previousActions(records, failure);
   const path = record.metadata.artifacts?.find(file => file.type === 'SCREEN_HIERARCHY')?.path;
   if (typeof path !== 'string' || !/^screen-hierarchy\/step-[\w.-]+\.json$/.test(path)) return null;
   const seen = visibleMarkers(loadHierarchy(path));
   const visible = screens.filter(screen => seen.has(screen));
   const result = {
-    expected: screens.includes(target) || actions.has(target) ? target : 'other',
+    expected: markers.has(target) || actions.has(target) ? target : 'other',
     lastTap: actions.has(id) ? id : null, visible, symptom: 'missing-element',
   };
+  if (target === 'home-messages') {
+    result.lastLaunch = lastLaunch;
+    result.masthead = masthead.filter(marker => seen.has(marker));
+    if (seen.has(target)) result.symptom = 'target-in-hierarchy';
+  }
   if (target === 'news-story-screen' || target === 'home-hero') {
     if (seen.has('QueenZone is taking too long to respond. Check your connection and try again.')) {
       result.symptom = 'timeout-visible';
@@ -55,7 +74,8 @@ export function diagnose(records, loadHierarchy) {
   return result;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (import.meta.main === undefined) throw new Error('Use Node 24 LTS to diagnose mobile transitions.');
+if (import.meta.main) {
   const root = process.argv[2];
   const results = [];
   const load = path => JSON.parse(readFileSync(path, 'utf8'));

@@ -4,6 +4,10 @@ Measure the Photos tab → Brian May category → photo 101 → wallpaper/Save c
 
 The [Maestro flow rules](testing-policy.md#mobile-device-smoke-872-option-a) remain in the testing policy. The flow checker and its shrink-only baseline remain the policy enforcement. This pilot measures two proposed changes to existing journeys and leaves the tracked flow baseline as-is.
 
+## Diagnosing a missing messages control
+
+For a failed `home-messages` assertion, inspect `transition-evidence.json` alongside the screenshot and hierarchy. The report lists known screen and masthead IDs and the most recent completed launch or open-link command. A launch resets the previous tap. Only fixed labels are recorded. A completed open-link command does not prove that the app received a link. The profile control can appear in either session state. If the target is present in the hierarchy, check visibility and timing before drawing a conclusion about authentication. The original assertion remains failed.
+
 ## Diagnosing a missing News story
 
 On a local development smoke embed, each GET attempt under `/api/v1/content/` at the Testing origin (port 5098 on loopback or the emulator alias) sends a fresh `X-QZ-Smoke` correlation ID. Search the device logs for `smoke_client` and the Testing host log for `smoke_host`. Filter by the same ID. The host trace is registered only with the opt-in in-memory fixture. No query, payload, article ID, exception message or credentials belong in these records. Never attach unfiltered logs to an issue.
