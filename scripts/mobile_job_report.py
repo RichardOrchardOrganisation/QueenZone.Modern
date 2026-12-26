@@ -1,0 +1,175 @@
+"""Summarize device attempts without publishing raw console, fixture or UI text."""
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import time
+
+MARKERS = {
+    "android-app-crash": "app_crash",
+    "contract-host-start-failure": "fixture",
+    "android-apk-install-failure": "install",
+    "android-install-failure": "setup",
+    "android-boot-failure": "boot",
+    "ios-driver-failure": "driver",
+    "android-transport-death": "transport",
+}
+SUITES = {"smoke", "journeys", "release", "proof"}
+
+
+def read_json(path):
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def classify(folder, record):
+    for marker, category in MARKERS.items():
+        if (folder / marker).is_file():
+            return category
+    if (record.get("passed") is True and record.get("junit") == "passed"
+            and type(record.get("passingCases")) is int and record["passingCases"] > 0
+            and record.get("exitCode") == 0):
+        return "passed"
+    console = folder / "maestro-console.log"
+    if not console.is_file():
+        return "unknown"
+    # Match explicit failure signatures only. A missing screen by itself does
+    # not identify a failed sign-in, request or navigation transition.
+    with console.open("r", errors="replace") as stream:
+        stream.seek(max(0, console.stat().st_size - 65536))
+        tail = stream.read()
+    if record.get("junit") == "missing" and "iOS driver not ready in time" in tail:
+        return "driver"
+    for category, signature in [
+        ("setup", "Unknown Property:|Error parsing flow|Commands Section Required"),
+        ("transport", "DeviceServerDied|Device server died|device offline|host:transport:"),
+        ("connection", "ECONNREFUSED|NSURLErrorTimedOut|ConnectException"),
+        ("auth", "Authentication failed|Invalid access token"),
+        ("navigation", "was not handled by any navigator|No route named"),
+        ("assertion", "Assertion is false|No visible element found|Element not found"),
+    ]:
+        if re.search(signature, tail, re.I):
+            return category
+    return "unknown"
+
+
+def belongs_to_job(record, identity, invocation):
+    return (type(record.get("schemaVersion")) is int and record["schemaVersion"] == 1
+            and type(record.get("invocation")) is int and record["invocation"] == invocation
+            and type(record.get("exitCode")) is int
+            and all(value and record.get(key) == value for key, value in identity.items()))
+
+
+def attempt(folder, device, invocation, identity):
+    path = folder / "attempt.json"
+    record = read_json(path)
+    # A leftover file must never acquire the enclosing job's SHA or attempt.
+    # Marker-only setup failures legitimately have no invocation record.
+    if path.is_file() and not belongs_to_job(record, identity, invocation):
+        return {"deviceAttempt": device, "invocation": invocation, "category": "unknown", "junit": "unknown"}
+    return {
+        "deviceAttempt": device,
+        "invocation": invocation,
+        "category": classify(folder, record),
+        "junit": record.get("junit") if record.get("junit") in
+                 ("passed", "missing", "invalid", "not-passing") else "unknown",
+        **{key: record[key] for key in ("startedAtUnix", "durationSeconds", "exitCode", "passingCases")
+           if type(record.get(key)) is int},
+    }
+
+
+def attempts_in(folder, device, identity):
+    previous = sorted((p for p in folder.glob("attempt-*") if re.fullmatch(r"attempt-\d+", p.name)),
+                      key=lambda p: int(p.name.split("-")[1]))
+    rows = [attempt(p, device, int(p.name.split("-")[1]), identity) for p in previous]
+    ran = (folder / "attempt.json").is_file() or (folder / "maestro-console.log").is_file()
+    rows.append(attempt(folder, device, len(rows) + 1 if ran else None, identity))
+    return rows
+
+
+def version(*command, pattern=r"\b(\d+\.\d+(?:\.\d+)*)\b"):
+    try:
+        result = subprocess.run(command, capture_output=True, timeout=8, text=True)
+        match = re.search(pattern, result.stdout, re.MULTILINE)
+        return match[1] if result.returncode == 0 and match else None
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def tool_versions(platform, env):
+    versions = {"maestro": version("maestro", "--version")}
+    if platform == "ios":
+        versions["xcodebuild"] = version("xcodebuild", "-version", pattern=r"^Xcode (\d+(?:\.\d+)+)\b")
+        runtime = re.fullmatch(r"com\.apple\.CoreSimulator\.SimRuntime\.iOS-(\d+(?:-\d+)+)",
+                               env.get("IOS_SIM_RUNTIME", ""))
+        if runtime:
+            versions["iosRuntime"] = runtime[1].replace("-", ".")
+        return versions
+
+    # The first line is ADB's protocol version, shared across different SDK releases.
+    versions["adb"] = version("adb", "version", pattern=r"^Version (\d+(?:\.\d+)+)\b")
+    emulator = env.get("QZ_ANDROID_EMULATOR", "")
+    if re.fullmatch(r"\d+(?:\.\d+)+", emulator):
+        versions["emulator"] = emulator
+    image = re.fullmatch(r"system-images/android-(\d+)/google_apis/[\w-]+@(\d+)",
+                         env.get("QZ_ANDROID_IMAGE", ""))
+    if image:
+        versions.update(androidApi=image[1], imageRevision=image[2])
+    return versions
+
+
+def summarize(root, env):
+    job = env["GITHUB_JOB"]
+    platform = "ios" if job.startswith("mobile-ios") else "android"
+    suite = env.get("QZ_SUITE")
+    if suite not in SUITES:
+        suite = job.rsplit("-", 1)[1]
+    suffix = "-ios-driver-first" if platform == "ios" else "-transport-first"
+    first = root.with_name(root.name + suffix)
+    identity = {"runId": env.get("GITHUB_RUN_ID"), "runAttempt": env.get("GITHUB_RUN_ATTEMPT"),
+                "job": job, "sha": env.get("GITHUB_SHA"), "platform": platform, "suite": suite}
+    earlier = attempts_in(first, 1, identity) if first.is_dir() else []
+    rows = earlier + attempts_in(root, 2 if earlier else 1, identity)
+    status = env["QZ_STATUS"]
+    step = env.get("QZ_FAILED_STEP", "setup-or-cleanup")
+    if step.startswith("build-"):
+        stage = "build"
+    elif step in ("boot-simulator", "reboot-simulator"):
+        stage = "boot"
+    elif step.startswith(("ios-", "android-")) and step not in ("android-sysimg-cache", "android-emulator-install"):
+        stage = "device"
+    else:
+        stage = "setup"
+    final = rows[-1]["category"]
+    if status == "cancelled":
+        final = "cancelled"
+    elif (status == "failure" and job == "mobile-android-journeys" and stage == "device"
+          and final == "unknown" and rows[-1]["invocation"] is None
+          and not (root / "android-emulator-booted").is_file()):
+        final = "boot"
+    elif status != "success" and final in ("passed", "unknown") and stage != "device":
+        final = stage
+    elif status != "success" and final == "passed":
+        final = "unknown"
+    return {
+        "schemaVersion": 1, **identity, "event": env.get("GITHUB_EVENT_NAME"),
+        "runner": env.get("RUNNER_ENVIRONMENT"), "image": env.get("ImageVersion"),
+        "forcedFailure": env.get("QZ_FORCED") == "true",
+        "trial": env.get("QZ_TRIAL", "off") != "off",
+        "completedAtUnix": int(time.time()), "jobStatus": status, "category": final,
+        "failedStep": step if status != "success" else None,
+        "firstPass": status == "success" and len(rows) == 1 and final == "passed",
+        "attempts": rows,
+    }
+
+
+if __name__ == "__main__":
+    report = summarize(Path("src/QueenZone.Mobile/maestro-results"), os.environ)
+    report["versions"] = tool_versions(report["platform"], os.environ)
+    output = Path(os.environ["RUNNER_TEMP"]) / "mobile-device-report.json"
+    output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print("Device result", report["category"], "· first pass", report["firstPass"])
