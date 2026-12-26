@@ -199,6 +199,10 @@ run_maestro_once
   ]);
 });
 
+function driverChecks(platform) {
+  return extractFunction('no_flow_artifacts') + extractFunction(platform + '_driver_failed_before_flow');
+}
+
 const maestroDriverTimeoutLine =
   'iOS driver not ready in time, consider increasing timeout by configuring MAESTRO_DRIVER_STARTUP_TIMEOUT env variable';
 
@@ -214,7 +218,7 @@ platform=ios
 suite=smoke
 ios_driver_timeout_re="iOS driver not ready in time"
 ${extractFunction('run_maestro_once')}
-${extractFunction('ios_driver_failed_before_flow')}
+${driverChecks('ios')}
 maestro() { echo "${maestroDriverTimeoutLine}"; return 1; }
 run_maestro_once
 ios_driver_failed_before_flow || exit 2
@@ -287,7 +291,7 @@ if android_transport_died; then exit 3; fi
 });
 
 test('iOS driver timeout matcher uses the real Maestro console text', () => {
-  const fn = extractFunction('ios_driver_failed_before_flow');
+  const fn = driverChecks('ios');
   assert.match(script, /ios_driver_timeout_re="iOS driver not ready in time"/);
   const dir = mkdtempSync(path.join(os.tmpdir(), 'qz-ios-driver-'));
   writeFileSync(path.join(dir, 'maestro-console.log'), `${maestroDriverTimeoutLine}\n`);
@@ -499,12 +503,53 @@ echo continued`);
 });
 
 test('XCTest timeout text cannot authorize recovery after a flow, assertion, or crash', () => {
-  const fn = extractFunction('ios_driver_failed_before_flow');
+  const fn = driverChecks('ios');
   const dir = mkdtempSync(path.join(os.tmpdir(), 'qz-driver-evidence-'));
   const file = path.join(dir, 'maestro-console.log');
-  for (const evidence of ['Launch app', 'Assertion is false', 'Element not found', 'APP_CRASH', 'Flow Failed']) {
+  for (const evidence of ['Waiting for flows to complete...', '[Failed] flow', 'Launch app', 'Assertion is false', 'Element not found', 'APP_CRASH', 'Flow Failed']) {
     writeFileSync(file, evidence + '\niOS driver not ready in time\n');
     const result = bash(`results_dir="${dir}"; maestro_console_log="${file}"; ios_driver_timeout_re="iOS driver not ready in time"; ${fn}\nios_driver_failed_before_flow`);
     assert.equal(result.status, 1, evidence);
   }
+});
+
+test('local Android recovery requires the selected emulator to fail before any flow', t => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'qz-recovery-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const recovery = [...script.matchAll(/^if \[\[ "\$platform" = "android"[\s\S]*?^fi$/gm)]
+    .find(([block]) => block.includes('android_recover_adb'))[0];
+  const disconnected = 'Device emulator-5554 was requested, but it is not connected.';
+  function check(name, consoleText, recover, evidence, serial = 'emulator-5554') {
+    const folder = path.join(dir, name);
+    mkdirSync(folder);
+    writeFileSync(path.join(folder, 'maestro-console.log'), consoleText);
+    if (evidence) {
+      const target = path.join(folder, evidence);
+      mkdirSync(path.dirname(target), { recursive: true });
+      writeFileSync(target, name === 'empty-junit' ? '' : 'evidence');
+    }
+    const result = bash([
+      'set -eu', 'platform=android', 'maestro_status=1', 'QZ_DEVICE_RECOVERY=local',
+      'results_dir="' + folder + '"', 'maestro_console_log="$results_dir/maestro-console.log"',
+      'MAESTRO_TARGET_DEVICE=emulator-5554', 'ANDROID_SERIAL=' + serial,
+      'QZ_SMOKE_SHARED_ADB=' + (name === 'shared' ? '1' : '0'), 'NAVIGATION_STRESS=false',
+      'android_app_crashed() { return 1; }', 'android_transport_died() { return 0; }',
+      'android_recover_adb() { exit 99; }',
+      driverChecks('android'),
+      recovery,
+    ].join('\n'));
+    assert.equal(result.status, recover ? 99 : 0, name + ': ' + result.stderr);
+  }
+  check('assertion-offline', 'Assertion is false\ndevice offline', false, 'junit.xml');
+  check('ambiguous', 'DeviceServerDiedException', false);
+  check('hierarchy', 'DEADLINE_EXCEEDED', false);
+  check('other-device', disconnected.replace('5554', '5556'), false);
+  check('started', 'Waiting for flows to complete...\n' + disconnected, false);
+  check('assertion', 'Element not found\n' + disconnected, false);
+  check('junit', disconnected, false, 'junit.xml');
+  check('empty-junit', disconnected, false, 'junit.xml');
+  check('commands', disconnected, false, 'debug/Flow/commands.json');
+  check('shared', disconnected, false);
+  check('serial-mismatch', disconnected, false, null, 'emulator-5556');
+  check('preflight', '\n' + disconnected + '\n', true);
 });

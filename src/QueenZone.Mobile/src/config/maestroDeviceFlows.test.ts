@@ -484,7 +484,7 @@ describe('device-smoke harness (#1281)', () => {
   it('retries only an iOS driver failure that happened before a flow began', () => {
     const script = readRepo('run-mobile-device-smoke.sh', scriptsDir);
     assert.match(script, /iOS driver not ready in time/);
-    assert.match(script, /\[\[ ! -s "\$results_dir\/junit\.xml" \]\]/);
+    assert.match(script, /\[\[ ! -e "\$results_dir\/junit\.xml" \]\]/);
     assert.match(script, /simctl shutdown/);
     assert.match(script, /simctl bootstatus/);
     assert.match(script, /Selector and assertion failures are not retried/);
@@ -519,7 +519,7 @@ describe('device-smoke harness (#1281)', () => {
     // is defined, before any APK install). Runtime recover-timeout is written
     // when ADB recover fails, still before the live-emulator retry install.
     // retry-still-transport-death is the only marker that follows that install.
-    const recoverIdx = script.indexOf('adb reconnect offline');
+    const recoverIdx = script.indexOf('adb -s "$ANDROID_SERIAL" wait-for-device');
     const selfTestWrite = script.indexOf('write_android_transport_marker "adb-recover-timeout"');
     const runtimeRecoverTimeout = script.lastIndexOf(
       'write_android_transport_marker "adb-recover-timeout"',
@@ -536,7 +536,8 @@ describe('device-smoke harness (#1281)', () => {
     assert.ok(runtimeRecoverTimeout < retryInstallIdx && retryInstallIdx < retryStillWrite);
     assert.match(script, /Maestro failing cause: Android device transport death/);
     assert.match(script, /Maestro failing cause: selector or assertion miss/);
-    assert.match(script, /adb reconnect offline/);
+    assert.doesNotMatch(script, /adb (?:kill-server|reconnect offline)/);
+    assert.match(script, /run_with_timeout "\$ANDROID_ADB_TIMEOUT_SECONDS" adb -s "\$ANDROID_SERIAL" wait-for-device/);
     const installHelper = script.match(/^install_android_apk\(\) \{[\s\S]*?^\}/m)?.[0];
     assert.ok(installHelper, 'shared APK installer is defined');
     assert.match(installHelper, /android-install 120 adb install -r "\$apk"/);

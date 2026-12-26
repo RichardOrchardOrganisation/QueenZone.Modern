@@ -182,23 +182,12 @@ ANDROID_ADB_PROBE_TIMEOUT_SECONDS="${ANDROID_ADB_PROBE_TIMEOUT_SECONDS:-10}"
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/run-with-timeout.sh"
 
-# reconnect / kill-server / start-server share one deadline so a wedged
-# daemon cannot sit on start-server until the job timeout (#1529).
+# Recovery must not restart a shared ADB daemon or reconnect sibling
+# devices. Wait only for the emulator selected before this attempt.
 android_recover_adb() {
-  if [[ "${QZ_SMOKE_SHARED_ADB:-0}" == "1" ]]; then
-    echo "Shared-host proof refuses global ADB recovery; stop and inspect only the selected device." >&2
-    return 1
-  fi
-  echo "Recovering ADB (deadline ${ANDROID_ADB_TIMEOUT_SECONDS}s)..."
-  if run_with_timeout "$ANDROID_ADB_TIMEOUT_SECONDS" bash -c '
-    adb reconnect offline || true
-    adb kill-server || true
-    adb start-server
-  '; then
-    return 0
-  fi
-  echo "ADB recover timed out or failed after ${ANDROID_ADB_TIMEOUT_SECONDS}s." >&2
-  return 1
+  [[ "${ANDROID_SERIAL:-}" =~ ^emulator-[0-9]+$ ]] || return 1
+  echo "Waiting for the selected Android emulator (deadline ${ANDROID_ADB_TIMEOUT_SECONDS}s)..."
+  run_with_timeout "$ANDROID_ADB_TIMEOUT_SECONDS" adb -s "$ANDROID_SERIAL" wait-for-device
 }
 
 android_adb_state() {
@@ -419,11 +408,33 @@ android_app_crashed() {
 # (run 45415391573). A missing JUnit report alone does not identify a startup fault.
 ios_driver_timeout_re="iOS driver not ready in time"
 
+# The pinned JUnit console omits individual commands. A trace or the
+# suite-wait message can be the only evidence of a started flow.
+no_flow_artifacts() {
+  local traces
+  [[ ! -e "$results_dir/junit.xml" ]] || return 1
+  [[ -d "$results_dir/debug" ]] || return 0
+  traces="$(find "$results_dir/debug" -name commands.json -print -quit)" || return 1
+  [[ -z "$traces" ]]
+}
+
 ios_driver_failed_before_flow() {
-  [[ ! -s "$results_dir/junit.xml" ]] \
+  no_flow_artifacts \
     && [[ -f "$maestro_console_log" ]] \
     && grep -q "$ios_driver_timeout_re" "$maestro_console_log" \
-    && ! grep -Eiq 'Running on |Running flow|Launch app|Assertion is false|Element not found|Flow Failed|APP_CRASH' "$maestro_console_log"
+    && ! grep -Eiq 'Running on |Running flow|Waiting for flows to complete|Launch app|Assertion is false|Element not found|Flow Failed|APP_CRASH|\[(Failed|Passed)\]' "$maestro_console_log"
+}
+
+# A missing ADB connection after a failed command cannot establish when
+# transport died. Only accept Maestro's sole device-selection error for
+# the emulator explicitly selected by both Maestro and ADB.
+android_driver_failed_before_flow() {
+  local target="${MAESTRO_TARGET_DEVICE:-}" message
+  [[ "${QZ_SMOKE_SHARED_ADB:-0}" != 1 ]] || return 1
+  [[ "$target" =~ ^emulator-[0-9]+$ && "$target" = "${ANDROID_SERIAL:-}" ]] || return 1
+  no_flow_artifacts || return 1
+  message="$(sed '/^[[:space:]]*$/d' "$maestro_console_log")" || return 1
+  [[ "$message" = "Device $target was requested, but it is not connected." ]]
 }
 
 ios_sim_state() {
@@ -636,8 +647,7 @@ run_adb_timeout_self_test() {
   tmpdir="$(mktemp -d)"
   cat > "$tmpdir/adb" <<'EOF'
 #!/usr/bin/env bash
-if [[ "${1:-}" = "start-server" ]]; then
-  echo "* daemon not running; starting now at tcp:5037"
+if [[ "$*" = "-s emulator-5554 wait-for-device" ]]; then
   sleep 120
   exit 0
 fi
@@ -646,18 +656,18 @@ EOF
   chmod +x "$tmpdir/adb"
   start="$(date +%s)"
   set +e
-  PATH="$tmpdir:$PATH" ANDROID_ADB_TIMEOUT_IMPL=bash ANDROID_ADB_TIMEOUT_SECONDS=2 android_recover_adb
+  PATH="$tmpdir:$PATH" ANDROID_SERIAL=emulator-5554 ANDROID_ADB_TIMEOUT_IMPL=bash ANDROID_ADB_TIMEOUT_SECONDS=2 android_recover_adb
   status=$?
   set -e
   finish="$(date +%s)"
   elapsed=$((finish - start))
   rm -rf "$tmpdir"
   if [[ "$status" -eq 0 ]]; then
-    echo "self-test: hung adb start-server should fail recover" >&2
+    echo "self-test: hung adb wait-for-device should fail recover" >&2
     exit 1
   fi
   if [[ "$elapsed" -ge 15 ]]; then
-    echo "self-test: hung adb start-server recover took ${elapsed}s; expected fail-fast under 15s" >&2
+    echo "self-test: hung adb wait-for-device recover took ${elapsed}s; expected fail-fast under 15s" >&2
     exit 1
   fi
 
@@ -1464,16 +1474,8 @@ if [[ "$suite" = stress ]]; then
   node scripts/android-navigation-result.mjs "$results_dir" "$maestro_status" "$process_state" "$transport_state" || maestro_status=1
 fi
 
-# Hosted Android emulators can drop off ADB while Maestro is running. Maestro
-# has emitted both a generic Unknown-error JUnit failure and the full
-# DeviceServerDiedException across observed runs. Preserve that attempt,
-# recover ADB, reinstall the same APK, and retry once when the emulator is
-# still alive. A hierarchy timeout is not a product assert failure. If the
-# emulator process is gone or ADB recover times out, write
-# android-transport-death so CI can boot a fresh emulator and rerun the same
-# flows. A selector miss or APP_CRASH after a live in-process retry must not
-# write that marker. Selector, assertion, and app-crash failures stay
-# single-attempt.
+# Local recovery must never replay a possible write. Keep transport
+# classification for diagnostics even when it is unsafe to retry.
 if [[ "$platform" = "android" ]] \
   && [[ "$maestro_status" -ne 0 ]]; then
   detect_android_app_crash
@@ -1482,9 +1484,10 @@ if [[ "$platform" = "android" ]] \
   && [[ "${NAVIGATION_STRESS:-false}" != true ]] \
   && [[ "$maestro_status" -ne 0 ]] \
   && [[ "${QZ_DEVICE_RECOVERY:-local}" != workflow ]] \
+  && android_driver_failed_before_flow \
   && ! android_app_crashed \
   && android_transport_died; then
-  echo "Maestro lost the Android device transport; recovering ADB and retrying once."
+  echo "Maestro lost the Android device transport; waiting for the selected emulator before retrying once."
   if ! android_recover_adb; then
     write_android_transport_marker "adb-recover-timeout"
     echo "Android ADB recover timed out or failed after Maestro transport loss; a fresh-emulator job retry is required." >&2
@@ -1496,7 +1499,7 @@ if [[ "$platform" = "android" ]] \
         android_ready=true
         break
       fi
-      # After ADB restarts, a still-running emulator may take a few seconds to
+      # After a disconnect, a still-running emulator may take a few seconds to
       # reappear. A vanished qemu process never will — stop waiting so CI can
       # boot a fresh emulator instead of burning 90s (#1432).
       if [[ "$i" -ge 5 ]] && android_emulator_gone; then
