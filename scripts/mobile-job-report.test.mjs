@@ -145,6 +145,46 @@ test('reports the installed SDK revisions and ignores protocol and diagnostic nu
     { maestro: '2.14.0', xcodebuild: '27.2', iosRuntime: '26.5' });
 });
 
+test('Android transport in the failed Maestro command survives a generic console without authorizing recovery', t => {
+  const { root, report } = fixture(t);
+  const env = { GITHUB_JOB: 'mobile-android-smoke', QZ_FAILED_STEP: 'android-smoke' };
+  const attempt = { ...identity, platform: 'android', job: env.GITHUB_JOB, exitCode: 1, junit: 'not-passing' };
+  const path = join(root, 'attempt.json');
+  const consolePath = join(root, 'maestro-console.log');
+  const debug = join(root, 'debug', 'smoke');
+  mkdirSync(debug, { recursive: true });
+  const trace = join(debug, 'commands.json');
+  const failed = { metadata: { status: 'FAILED', error: {
+    message: 'Command failed (host:transport:emulator-5576): device offline',
+  } }, command: { launchAppCommand: 'fixture-sensitive' } };
+  writeFileSync(path, JSON.stringify(attempt));
+  writeFileSync(consolePath, 'Waiting for flows to complete...\n[Failed] smoke\n1/1 Flow Failed');
+  for (const data of ['{', '{}', '[null]', JSON.stringify([{ metadata: { ...failed.metadata, status: 'COMPLETED' } }]),
+    JSON.stringify([{ metadata: { status: 'FAILED', error: { message: 'fixture-sensitive' } } }, failed])]) {
+    writeFileSync(trace, data);
+    assert.equal(report(env).category, 'unknown');
+  }
+  writeFileSync(trace, JSON.stringify([failed, failed]));
+  const result = report(env);
+  assert.equal(result.category, 'transport');
+  assert.equal(result.attempts[0].category, 'transport');
+  assert.equal(result.firstPass, false);
+  assert.equal(result.attempts.length, 1);
+  mkdirSync(join(debug, 'other'));
+  writeFileSync(join(debug, 'other', 'commands.json'), JSON.stringify([failed]));
+  assert.equal(report(env).category, 'unknown');
+  rmSync(join(debug, 'other', 'commands.json'));
+  writeFileSync(path, JSON.stringify({ ...attempt, sha: 'old' }));
+  assert.equal(report(env).category, 'unknown');
+  writeFileSync(path, JSON.stringify({ ...identity, exitCode: 1 }));
+  assert.equal(report().category, 'unknown');
+  writeFileSync(path, JSON.stringify(attempt));
+  writeFileSync(consolePath, 'Assertion is false');
+  assert.equal(report(env).category, 'assertion');
+  writeFileSync(join(root, 'android-app-crash'), 'fixture-sensitive');
+  assert.equal(report(env).category, 'app_crash');
+});
+
 test('APK rejection is an install failure without an invocation', t => {
   const { root, report } = fixture(t);
   writeFileSync(join(root, 'android-apk-install-failure'), 'fixture-sensitive');
