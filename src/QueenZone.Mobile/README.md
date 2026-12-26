@@ -622,11 +622,18 @@ on that bake because `appEnv` is development and `smokeEmbed` is set.
 ./scripts/run-mobile-device-smoke.sh --platform android --suite release
 ```
 
-Authenticated smoke injects the contract-host access token through
-`queenzone://smoke-auth`. That deep link is handled when `appEnv` is
-development and either `__DEV__` is true (local Debug) or `smokeEmbed`
-was baked (CI/local Release smoke). It is not compiled into
-staging/production store Release behavior.
+Authenticated scenarios arm one launch on the loopback Testing contract
+host. The host requires both `QUEENZONE_MOBILE_CONTRACT_HOST=1` and
+`QUEENZONE_MOBILE_SMOKE_SESSION=1` (set by the runner, also needed with
+`--skip-host`). Only a development smoke embed on the simulator or emulator
+can consume the grant. It expires after 60 seconds, stays in memory, and
+must resolve to Contract Member via `/me`. A normal launch stays signed out.
+Maestro receives no credentials. Keep the contract fixture out of artifacts.
+
+Run `./scripts/run-mobile-device-smoke.sh --platform ios --suite auth-links`
+and repeat with `--platform android` for cold and foreground URL acceptance.
+The URL selects a fixture and contains no access token. Routine setup avoids
+the OS prompt. Manual access-token links remain a local Debug feature.
 
 CI: [`.github/workflows/mobile-device-smoke.yml`](../../.github/workflows/mobile-device-smoke.yml)
 runs on **Actions → Mobile device smoke** (`workflow_dispatch`) and
@@ -650,9 +657,7 @@ boots a fresh isolated AVD (`QueenZone_CI_Smoke_API_36_retry` on port
 5558, not the P0 `QueenZone_CI_API_36` / 5556 path) and reruns once.
 Failure logs name transport death versus a selector miss. An iOS driver startup may likewise retry once only when no
 JUnit file exists; the harness reboots the Simulator and preserves the
-first driver log. The authenticated smoke flow repeats only the
-iOS smoke-auth deep link when the profile explicitly remains signed out after
-the system Open prompt; it does not repeat failed app assertions.
+first driver log. URL acceptance requires both deliveries to succeed.
 
 On-demand journeys (`maestro/journeys.yaml`, #1071–#1074 plus crossword
 play 31–33, #2160) are a

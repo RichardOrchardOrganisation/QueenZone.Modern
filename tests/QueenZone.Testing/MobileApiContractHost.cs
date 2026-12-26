@@ -450,6 +450,7 @@ public sealed class MobileApiContractHostedService(
         var seed = await MobileApiContractHost.SeedAsync(services, cancellationToken);
         var fixture = MobileApiContractHost.BuildFixture(baseUrl, seed);
         var path = MobileApiContractHost.ResolveFixturePath();
+        services.GetService<MobileSmokeSession>()?.Initialize(fixture);
         MobileApiContractHost.WriteFixture(path, fixture);
         logger.LogInformation(
             "Mobile API contract host ready. baseUrl={BaseUrl} fixture={FixturePath}",

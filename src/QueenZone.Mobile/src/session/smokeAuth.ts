@@ -62,3 +62,38 @@ function tryParseUrl(url: string): URL | null {
     return null;
   }
 }
+
+// Only the dedicated local contract host understands this POST. The launcher
+// and URL carry a delivery mode, never a bearer credential.
+export const smokeFixtureUrl = 'queenzone://smoke-auth?fixture=member';
+export const smokeMemberId = '11111111-1111-1111-1111-111111111111';
+
+export async function consumeSmokeGrant(
+  config: SmokeAuthGate & { apiBaseUrl: string },
+  delivery: 'launch' | 'link',
+  request: typeof fetch = fetch,
+): Promise<string | null> {
+  if (config.appEnv !== 'development' || config.smokeEmbed !== true ||
+      !/^http:\/\/(?:127\.0\.0\.1|10\.0\.2\.2):[1-9]\d{0,4}$/.test(config.apiBaseUrl)) {
+    return null;
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const response = await request(config.apiBaseUrl + '/__smoke/session/consume', {
+      method: 'POST',
+      headers: { 'X-QZ-Smoke': '1', 'X-QZ-Delivery': delivery },
+      redirect: 'error',
+      signal: controller.signal,
+    });
+    if (response.status !== 200 || response.redirected) return null;
+    const body = await response.json();
+    return body?.environment === 'Testing' && typeof body.accessToken === 'string'
+      ? body.accessToken.trim() || null : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}

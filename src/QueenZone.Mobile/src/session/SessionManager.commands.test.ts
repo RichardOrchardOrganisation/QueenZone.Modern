@@ -155,3 +155,42 @@ it('rejects empty smoke tokens and invalidates smoke profile completion after si
     me.resolve(profile()); assert.equal(await applying, false); assert.equal(h.manager.getSnapshot().status, 'signedOut');
   }
 });
+
+it('consumes a local smoke grant in memory, validates /me and resets on launch', async () => {
+  const h = harness();
+  Object.assign(h.ports.config, { smokeEmbed: true, isDev: false });
+  await h.manager.restore();
+  h.ports.config.apiBaseUrl = 'http://10.0.2.2:5098';
+  h.ports.oauth.loadProfile.impl = async () => profile({ memberId: '11111111-1111-1111-1111-111111111111' });
+  const request = async () => Response.json({ environment: 'Testing', accessToken: 'sample' });
+  assert.equal(await h.manager.consumeFixture('launch', request), true);
+  assert.equal(h.session().accessToken, 'sample');
+  assert.equal(h.ports.tokenStore.writeStoredSession.calls.length, 0);
+  assert.equal(h.ports.tokenStore.writeStoredIdentityShell.calls.length, 0);
+  assert.equal(await h.manager.consumeFixture('link', request), false);
+  h.ports.config.apiBaseUrl = 'http://qz.test';
+  await h.manager.restore();
+  assert.equal(h.session().isSignedIn, false);
+  assert.equal(h.manager.getSnapshot().refreshToken, null);
+  assert.equal(h.manager.getSnapshot().memberId, null);
+});
+
+it('never exposes an unverified or obsolete fixture session', async () => {
+  const h = harness();
+  h.ports.config.smokeEmbed = true;
+  await h.manager.restore();
+  h.ports.config.apiBaseUrl = 'http://127.0.0.1:5098';
+  const request = async () => Response.json({ environment: 'Testing', accessToken: 'sample' });
+  h.ports.oauth.loadProfile.impl = async () => null;
+  assert.equal(await h.manager.consumeFixture('launch', request), false);
+  h.ports.oauth.loadProfile.impl = async () => profile({ memberId: 'wrong' });
+  assert.equal(await h.manager.consumeFixture('launch', request), false);
+  const pending = deferred<ReturnType<typeof profile>>();
+  h.ports.oauth.loadProfile.impl = () => pending.promise;
+  const consuming = h.manager.consumeFixture('link', request);
+  await settle();
+  await h.manager.signOut();
+  pending.resolve(profile({ memberId: '11111111-1111-1111-1111-111111111111' }));
+  assert.equal(await consuming, false);
+  assert.equal(h.session().isSignedIn, false);
+});

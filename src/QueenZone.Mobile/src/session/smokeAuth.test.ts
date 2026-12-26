@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   buildSmokeAuthUrl,
+  consumeSmokeGrant,
   isSmokeAuthEnabled,
   parseSmokeAuthAccessToken,
   smokeAuthHost,
@@ -46,4 +47,31 @@ describe('smokeAuth', () => {
   it('rejects an empty token when building a smoke-auth URL', () => {
     assert.throws(() => buildSmokeAuthUrl('   '), /non-empty access token/);
   });
+});
+
+it('requires an explicit development embed and an exact emulator origin', async () => {
+  const config = { appEnv: 'development', smokeEmbed: true, apiBaseUrl: 'http://127.0.0.1:5098' };
+  let calls = 0;
+  const request: typeof fetch = async (url, options) => {
+    calls++;
+    assert.equal(url, config.apiBaseUrl + '/__smoke/session/consume');
+    assert.equal(options?.method, 'POST');
+    assert.deepEqual(options?.headers, { 'X-QZ-Smoke': '1', 'X-QZ-Delivery': 'link' });
+    return Response.json({ environment: 'Testing', accessToken: 'sample' });
+  };
+  for (const override of [
+    { appEnv: 'staging' }, { appEnv: 'production' }, { smokeEmbed: false },
+    { apiBaseUrl: 'https://example.org' }, { apiBaseUrl: 'http://127.0.0.1:5098@other' },
+  ]) {
+    assert.equal(await consumeSmokeGrant({ ...config, ...override }, 'link', request), null);
+  }
+  assert.equal(calls, 0);
+  assert.equal(await consumeSmokeGrant(config, 'link', request), 'sample');
+  for (const response of [
+    new Response(null, { status: 204 }), new Response('malformed'),
+    Response.json({ environment: 'Production', accessToken: 'no' }),
+    Response.json({ environment: 'Testing', accessToken: ' ' }),
+  ]) {
+    assert.equal(await consumeSmokeGrant(config, 'launch', async () => response), null);
+  }
 });

@@ -14,6 +14,14 @@ public sealed class TestingHostSupport : ILocalHostSupport
 
     public void AddContractHost(IServiceCollection services, IHostEnvironment environment)
     {
+        if (MobileApiContractHost.IsEnabled(environment)
+            && Environment.GetEnvironmentVariable("QUEENZONE_MOBILE_SMOKE_SESSION") == "1")
+        {
+            services.AddSingleton<MobileSmokeSession>();
+            services.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter>(provider =>
+                provider.GetRequiredService<MobileSmokeSession>());
+        }
+
         if (MobileApiContractHost.IsEnabled(environment))
         {
             services.AddHostedService<MobileApiContractHostedService>();

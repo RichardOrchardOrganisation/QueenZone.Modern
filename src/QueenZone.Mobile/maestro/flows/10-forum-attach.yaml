@@ -1,10 +1,6 @@
 appId: org.queenzone.mobile
 ---
-# Journeys is a cold simctl install with no 01-launch. launchApp first so
-# openLink is not the SpringBoard "Open in QueenZone?" prompt (#1247).
-# Wait for home-screen before the deep link: SessionProvider mounts only
-# after BootSplash leaves booting, and iOS still shows the Open confirm
-# on a fresh install (#1281). Files first, then Debug inject (#1072).
+
 - launchApp:
     clearKeychain: true
 - extendedWaitUntil:

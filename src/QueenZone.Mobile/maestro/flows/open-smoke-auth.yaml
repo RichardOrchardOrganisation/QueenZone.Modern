@@ -1,68 +1,14 @@
 appId: org.queenzone.mobile
 ---
-# Inject the Testing fixture token. Caller must already show chrome so
-# SessionProvider (Linking) is mounted — App.tsx BootSplash keeps it off
-# until after 'booting'. Fresh-install iOS still shows the Open confirm,
-# and that sheet can land several seconds after openLink returns (#1455).
-- openLink: ${SMOKE_AUTH_URL}
-- runFlow: accept-ios-open-link.yaml
-# Hosted iOS 26 journeys raise the first Open sheet after accept-ios-open-link's
-# 15s optional wait (run 35910502340: first wait WARNED, Open only after a
-# second openLink). Stacking that second URL while the first confirm is still
-# pending leaves a leftover "Open in QueenZone?" over signed-out Home, so
-# home-messages never appears (#1703). Poll for the late first sheet before
-# the #1281 retry. optional waits so a still-unsigned-in cold start can
-# continue to one more openLink.
-- runFlow:
-    when:
-      platform: iOS
-      notVisible:
-        id: home-messages
-    commands:
-      - runFlow: poll-late-ios-open-for-home.yaml
-      - runFlow: poll-late-ios-open-for-home.yaml
-      - runFlow: poll-late-ios-open-for-home.yaml
-      - runFlow: poll-late-ios-open-for-home.yaml
-# iOS can accept the system Open prompt without delivering the first
-# foreground URL event. Retry once when the signed-in masthead affordance did
-# not appear. Hosted iOS 26 simulators can show another Open confirmation for
-# that retry, so dismiss it before waiting for the signed-in affordance (#1281).
-- runFlow:
-    when:
-      platform: iOS
-      notVisible:
-        id: home-messages
-    commands:
-      - openLink: ${SMOKE_AUTH_URL}
-      - runFlow: accept-ios-open-link.yaml
-# Leftover first-URL confirm can land ~15–20s after the retry sheet is dismissed
-# (#1703, #2569): lsd scheme-approval -10814, then accepted retry prompt without
-# URL delivery. Keep polling leftover ^Open$ while requiring home-messages.
-# Android keeps the existing 20s wait.
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      - retry:
-          maxRetries: 5
-          commands:
-            - runFlow:
-                when:
-                  visible:
-                    text: '^Open$'
-                commands:
-                  - tapOn:
-                      text: '^Open$'
-                      retryTapIfNoChange: true
-            - extendedWaitUntil:
-                visible:
-                  id: home-messages
-                timeout: 8000
-- runFlow:
-    when:
-      platform: Android
-    commands:
-      - extendedWaitUntil:
-          visible:
-            id: home-messages
-          timeout: 20000
+# End any in-flight startup before arming the next cold launch. Keep local
+# preferences and files for cross-screen proofs. The grant is memory-only.
+- stopApp
+- runScript:
+    file: arm-session.js
+    env:
+      DELIVERY: launch
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: home-messages
+    timeout: 45000
