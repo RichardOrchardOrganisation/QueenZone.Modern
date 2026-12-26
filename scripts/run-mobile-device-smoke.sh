@@ -1256,10 +1256,15 @@ if [[ "$suite" = "journeys" ]]; then
   push_attach_fixture
 fi
 
-# Installer writes $HOME/.maestro/bin. GITHUB_PATH should expose it to later
-# steps; iOS smoke 33733955768 still failed with "Maestro is not on PATH"
-# after the install step. Always prepend before probing (#1281).
-if [[ -d "${HOME}/.maestro/bin" ]]; then
+# CI must run the checksum-verified job installation. A developer's
+# existing installation is a fallback for local runs only.
+if [[ -n "${QZ_MAESTRO_BIN:-}" ]]; then
+  if [[ ! -x "$QZ_MAESTRO_BIN/maestro" ]]; then
+    echo "Pinned Maestro installation is missing." >&2
+    exit 1
+  fi
+  export PATH="$QZ_MAESTRO_BIN:$PATH"
+elif ! command -v maestro >/dev/null && [[ -d "${HOME}/.maestro/bin" ]]; then
   PATH="${HOME}/.maestro/bin:${PATH}"
   export PATH
 fi

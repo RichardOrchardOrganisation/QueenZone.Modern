@@ -200,6 +200,12 @@ def matches_sdk(runtime, wanted):
 
 
 matched = [runtime for runtime in ios_runtimes if matches_sdk(runtime, sdk)]
+required = os.environ.get("IOS_CI_REQUIRED_RUNTIME")
+model = os.environ.get("IOS_CI_REQUIRED_MODEL")
+if required:
+    matched = [r for r in ios_runtimes if r.get("version") == required]
+    if not matched:
+        sys.exit(f"::error::Required iOS runtime {required} is unavailable.")
 chosen = max(matched or ios_runtimes, key=lambda runtime: version_key(runtime.get("version")))
 
 supported = chosen.get("supportedDeviceTypes") or []
@@ -216,6 +222,10 @@ if not iphones:
         if str(device.get("productFamily") or "") == "iPhone"
         or "iPhone" in str(device.get("name") or "")
     ]
+if model:
+    iphones = [device for device in iphones if device.get("name") == model]
+    if not iphones:
+        sys.exit(f"::error::Required {model} is unavailable on {chosen.get('name')}.")
 if not iphones:
     print(
         f"::error::No iPhone device type for runtime {chosen.get('identifier')}.",
@@ -270,6 +280,9 @@ echo "IOS_SIM_UDID=${udid}" >> "${GITHUB_ENV}"
 echo "IOS_SIM_NAME=${name}" >> "${GITHUB_ENV}"
 echo "IOS_SIM_DEVICE_TYPE=${device_type}" >> "${GITHUB_ENV}"
 echo "IOS_SIM_RUNTIME=${runtime}" >> "${GITHUB_ENV}"
+if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+  echo "Simulator $device_type on $runtime" >> "$GITHUB_STEP_SUMMARY"
+fi
 echo "Booting ${udid} (${name}; ${device_type} / ${runtime})"
 "${xcrun_cmd}" simctl boot "${udid}" || true
 "${xcrun_cmd}" simctl bootstatus "${udid}" -b

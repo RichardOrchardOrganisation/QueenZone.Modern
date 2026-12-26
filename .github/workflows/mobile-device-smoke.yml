@@ -146,6 +146,10 @@ jobs:
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
           echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
 
+      - name: Verify self-hosted Android device SDK
+        working-directory: .
+        run: bash scripts/check-android-device-sdk.sh
+
       - name: Install mobile JS
         id: dependencies
         run: npm ci
@@ -181,15 +185,12 @@ jobs:
       - name: Install Maestro
         id: install-maestro
         working-directory: .
+        timeout-minutes: 8
+        run: bash scripts/install-device-maestro.sh
+
+      - name: Check Maestro on job PATH
         run: |
-          curl -Ls "https://get.maestro.mobile.dev" | bash
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
-          export PATH="$HOME/.maestro/bin:$PATH"
-          if ! command -v maestro >/dev/null; then
-            echo "::error::Maestro install finished but maestro is not on PATH ($HOME/.maestro/bin)."
-            ls -la "$HOME/.maestro/bin" || true
-            exit 1
-          fi
+          test "$(command -v maestro)" = "$QZ_MAESTRO_BIN/maestro"
           maestro --version
 
       # Compute prove_failure in this prior run step (schedule has no inputs,
@@ -481,11 +482,11 @@ jobs:
           echo "/opt/homebrew/sbin" >> "$GITHUB_PATH"
           echo "/usr/local/bin" >> "$GITHUB_PATH"
 
-      - name: Select latest available Xcode
+      - name: Select pinned device Xcode
         working-directory: .
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
-        run: bash ./scripts/select-ios-ci-xcode.sh
+        run: bash ./scripts/select-ios-ci-xcode.sh --device
 
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -578,15 +579,12 @@ jobs:
       - name: Install Maestro
         id: install-maestro
         working-directory: .
+        timeout-minutes: 8
+        run: bash scripts/install-device-maestro.sh
+
+      - name: Check Maestro on job PATH
         run: |
-          curl -Ls "https://get.maestro.mobile.dev" | bash
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
-          export PATH="$HOME/.maestro/bin:$PATH"
-          if ! command -v maestro >/dev/null; then
-            echo "::error::Maestro install finished but maestro is not on PATH ($HOME/.maestro/bin)."
-            ls -la "$HOME/.maestro/bin" || true
-            exit 1
-          fi
+          test "$(command -v maestro)" = "$QZ_MAESTRO_BIN/maestro"
           maestro --version
 
       - name: Create job iPhone Simulator
@@ -910,15 +908,12 @@ jobs:
       - name: Install Maestro
         id: install-maestro
         working-directory: .
+        timeout-minutes: 8
+        run: bash scripts/install-device-maestro.sh
+
+      - name: Check Maestro on job PATH
         run: |
-          curl -Ls "https://get.maestro.mobile.dev" | bash
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
-          export PATH="$HOME/.maestro/bin:$PATH"
-          if ! command -v maestro >/dev/null; then
-            echo "::error::Maestro install finished but maestro is not on PATH ($HOME/.maestro/bin)."
-            ls -la "$HOME/.maestro/bin" || true
-            exit 1
-          fi
+          test "$(command -v maestro)" = "$QZ_MAESTRO_BIN/maestro"
           maestro --version
 
       - name: Prepare Android journeys harness
@@ -939,6 +934,8 @@ jobs:
             echo "DEVICE_SUITE_ARGS=--suite journeys" >> "$GITHUB_ENV"
           fi
           SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          echo "$SDK_ROOT/emulator" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
           echo "ANDROID_SYSIMG_DIR=$SDK_ROOT/system-images/android-${ANDROID_EMULATOR_API_LEVEL}/${ANDROID_EMULATOR_TARGET}/${ANDROID_EMULATOR_ARCH}" >> "$GITHUB_ENV"
 
       # #2351: a truncated system-image zip ("Error on ZipFile unknown archive")
@@ -950,13 +947,18 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.ANDROID_SYSIMG_DIR }}
-          key: android-sysimg-${{ runner.os }}-api${{ env.ANDROID_EMULATOR_API_LEVEL }}-${{ env.ANDROID_EMULATOR_TARGET }}-${{ env.ANDROID_EMULATOR_ARCH }}-v1
+          key: android-sysimg-${{ runner.os }}-api${{ env.ANDROID_EMULATOR_API_LEVEL }}-${{ env.ANDROID_EMULATOR_TARGET }}-${{ env.ANDROID_EMULATOR_ARCH }}-${{ hashFiles('scripts/mobile-device-pins.sh') }}
 
       - name: Install Android emulator and system image
         id: android-emulator-install
         continue-on-error: true
         working-directory: .
-        run: ./scripts/preinstall-android-emulator.sh --results-dir src/QueenZone.Mobile/maestro-results
+        run: |
+          ./scripts/preinstall-android-emulator.sh --results-dir src/QueenZone.Mobile/maestro-results
+          bash scripts/check-android-device-sdk.sh || {
+            echo "Device SDK revision mismatch" > src/QueenZone.Mobile/maestro-results/android-install-failure
+            exit 1
+          }
 
       - name: Save Android emulator system image cache
         if: >-
@@ -965,7 +967,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.ANDROID_SYSIMG_DIR }}
-          key: android-sysimg-${{ runner.os }}-api${{ env.ANDROID_EMULATOR_API_LEVEL }}-${{ env.ANDROID_EMULATOR_TARGET }}-${{ env.ANDROID_EMULATOR_ARCH }}-v1
+          key: android-sysimg-${{ runner.os }}-api${{ env.ANDROID_EMULATOR_API_LEVEL }}-${{ env.ANDROID_EMULATOR_TARGET }}-${{ env.ANDROID_EMULATOR_ARCH }}-${{ hashFiles('scripts/mobile-device-pins.sh') }}
 
       # Hosted GHA Linux only: API 34 + stable emulator channel (#1458).
       # The first script line only runs after the emulator booted, so a missing
@@ -987,6 +989,7 @@ jobs:
           emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: |
+            bash scripts/check-android-device-sdk.sh
             mkdir -p src/QueenZone.Mobile/maestro-results && date -u +%Y-%m-%dT%H:%M:%SZ > src/QueenZone.Mobile/maestro-results/android-emulator-booted
             ./scripts/run-mobile-device-smoke.sh --platform android $DEVICE_SUITE_ARGS --skip-build --no-build --apk src/QueenZone.Mobile/android/app/build/outputs/apk/release/app-release.apk
 
@@ -1047,6 +1050,7 @@ jobs:
           emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: |
+            bash scripts/check-android-device-sdk.sh
             mkdir -p src/QueenZone.Mobile/maestro-results && date -u +%Y-%m-%dT%H:%M:%SZ > src/QueenZone.Mobile/maestro-results/android-emulator-booted
             ./scripts/run-mobile-device-smoke.sh --platform android $DEVICE_SUITE_ARGS --skip-build --no-build --apk src/QueenZone.Mobile/android/app/build/outputs/apk/release/app-release.apk
 
@@ -1226,6 +1230,10 @@ jobs:
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
           echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
 
+      - name: Verify self-hosted Android device SDK
+        working-directory: .
+        run: bash scripts/check-android-device-sdk.sh
+
       - name: Install mobile JS
         id: dependencies
         run: npm ci
@@ -1267,10 +1275,12 @@ jobs:
       - name: Install Maestro
         id: install-maestro
         working-directory: .
+        timeout-minutes: 8
+        run: bash scripts/install-device-maestro.sh
+
+      - name: Check Maestro on job PATH
         run: |
-          curl -Ls "https://get.maestro.mobile.dev" | bash
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
-          export PATH="$HOME/.maestro/bin:$PATH"
+          test "$(command -v maestro)" = "$QZ_MAESTRO_BIN/maestro"
           maestro --version
 
       - name: Run Android P0 release suite
@@ -1354,11 +1364,11 @@ jobs:
           echo "/opt/homebrew/sbin" >> "$GITHUB_PATH"
           echo "/usr/local/bin" >> "$GITHUB_PATH"
 
-      - name: Select latest available Xcode
+      - name: Select pinned device Xcode
         working-directory: .
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
-        run: bash ./scripts/select-ios-ci-xcode.sh
+        run: bash ./scripts/select-ios-ci-xcode.sh --device
 
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -1458,15 +1468,12 @@ jobs:
       - name: Install Maestro
         id: install-maestro
         working-directory: .
+        timeout-minutes: 8
+        run: bash scripts/install-device-maestro.sh
+
+      - name: Check Maestro on job PATH
         run: |
-          curl -Ls "https://get.maestro.mobile.dev" | bash
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
-          export PATH="$HOME/.maestro/bin:$PATH"
-          if ! command -v maestro >/dev/null; then
-            echo "::error::Maestro install finished but maestro is not on PATH ($HOME/.maestro/bin)."
-            ls -la "$HOME/.maestro/bin" || true
-            exit 1
-          fi
+          test "$(command -v maestro)" = "$QZ_MAESTRO_BIN/maestro"
           maestro --version
 
       - name: Create job iPhone Simulator
