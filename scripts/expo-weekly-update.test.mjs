@@ -6,7 +6,6 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  TOKEN_SECRET_NAME,
   WEEKLY_BRANCH,
   WORKFLOW_PATH,
   alignCommands,
@@ -317,7 +316,8 @@ test('align runs npm ci, the lockfile-local expo CLI, then a full npm install wi
     execFile(command, argv, options) {
       calls.push({ command, argv, cwd: options.cwd, env: options.env });
     },
-    env: { PATH: '/bin', EXPO_WEEKLY_PR_TOKEN: 'must-not-leak-into-requirement' },
+    env: { PATH: '/bin', EXPO_WEEKLY_PR_TOKEN: 'legacy', GH_TOKEN: 'fixture', GITHUB_TOKEN: 'fixture',
+      ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'fixture', ACTIONS_ID_TOKEN_REQUEST_URL: 'fixture' },
   });
   assert.equal(code, 0);
   assert.deepEqual(alignCommands('/repo/src/QueenZone.Mobile'), [
@@ -336,7 +336,7 @@ test('align runs npm ci, the lockfile-local expo CLI, then a full npm install wi
   assert.equal(calls[0].env.npm_config_ignore_scripts, 'true');
   assert.equal(calls[1].env.npm_config_ignore_scripts, 'true');
   assert.equal(calls[0].env.EXPO_WEEKLY_PR_TOKEN, undefined);
-  assert.equal(calls[0].env.GH_TOKEN, undefined);
+  for (const call of calls) assert.deepEqual(call.env, { PATH: '/bin', npm_config_ignore_scripts: 'true' });
 });
 
 test('excuse-doctor never excuses findings now that the pin is gone', () => {
@@ -400,7 +400,7 @@ test('parseArgs and unknown commands stay strict', () => {
   assert.match(errors[0], /Usage:/);
 });
 
-test('the weekly workflow uses a PAT, remote doctor, the pin script, and is not a required check', () => {
+test('the weekly workflow uses federated App credentials, remote doctor, the pin script, and is not a required check', () => {
   assert.match(workflow, /cron: "0 21 \* \* 0"/);
   assert.match(workflow, /workflow_dispatch:/);
   assert.match(workflow, /scripts\/expo-weekly-update\.mjs align/);
@@ -410,8 +410,16 @@ test('the weekly workflow uses a PAT, remote doctor, the pin script, and is not 
   assert.doesNotMatch(workflow, /npm ci|npm install/);
   assert.match(workflow, /do not set EXPO_OFFLINE/);
   assert.doesNotMatch(workflow, /EXPO_OFFLINE\s*=/);
-  assert.match(workflow, new RegExp(TOKEN_SECRET_NAME));
-  assert.match(workflow, /EXPO_WEEKLY_PR_TOKEN is not set/);
+  assert.doesNotMatch(workflow, /secrets\.|private-key:|EXPO_WEEKLY_PR_TOKEN|gh api user\b/);
+  assert.equal(workflow.match(/id-token: write/g)?.length, 2);
+  for (const name of ['check-publisher', 'publish-pr']) {
+    const job = workflowJob(name);
+    assert.match(job, /id-token: write/);
+    assert.match(job, /uses: actions\/create-github-app-token@[a-f0-9]{40}/);
+    assert.match(job, /client-id: \$\{\{ vars\.EXPO_WEEKLY_APP_CLIENT_ID \}\}/);
+    assert.match(job, /GH_TOKEN: \$\{\{ steps\.publisher\.outputs\.token \}\}/);
+    assert.doesNotMatch(job, /^\s+(?:owner|repositories|skip-token-revoke):/m);
+  }
   assert.doesNotMatch(workflow, /length \$\{#/);
   assert.match(workflow, new RegExp(WEEKLY_BRANCH));
   assert.match(workflow, /scripts\/expo-weekly-update\.mjs check-pin --json/);
@@ -432,26 +440,29 @@ test('the weekly workflow uses a PAT, remote doctor, the pin script, and is not 
   assert.match(foundTests.replaceAll('\\', '/'), /(^|\/)scripts\/expo-weekly-update\.test\.mjs$/m);
 });
 
-test('publisher preflight checks identity before alignment and never prints its credential', () => {
+test('publisher requires main, a configured client and a working read-only installation before alignment', () => {
   const job = workflowJob('check-publisher');
-  assert.doesNotMatch(job, /checkout@|npm|npx/);
+  assert.doesNotMatch(job, /checkout@|npm|npx|permission-contents:|permission-pull-requests: write/);
+  assert.match(job, /permission-pull-requests: read/);
   assert.match(workflowJob('align'), /needs: check-publisher/);
-  const script = job.split('run: |')[1];
-  const run = (token, status) => spawnSync('bash', ['-c', `
-    gh() {
-      [[ "$*" == 'api user --silent' ]] || exit 8
-      echo identity-probe
-      return ${status}
-    }
-    ${script}`], { encoding: 'utf8', env: { PATH: process.env.PATH, GH_TOKEN: token } });
-  const missing = run('', 0);
-  assert.equal(missing.status, 1);
-  assert.match(missing.stdout, /EXPO_WEEKLY_PR_TOKEN is not set/);
-  assert.doesNotMatch(missing.stdout, /identity-probe/);
-  for (const status of [0, 1]) {
-    const result = run('fixture-only', status);
-    assert.equal(result.status, status);
-    assert.match(result.stdout, /identity-probe/);
+  const [, check, probe] = job.split('run: |');
+  const env = { PATH: process.env.PATH, GITHUB_REF: 'refs/heads/main', CLIENT_ID: 'configured' };
+  for (const [overrides, status] of [[{ CLIENT_ID: '' }, 1], [{ GITHUB_REF: 'refs/heads/topic' }, 1], [{}, 0]]) {
+    const result = spawnSync('bash', ['-c', check.split('\n      - name:')[0]],
+      { encoding: 'utf8', env: { ...env, ...overrides } });
+    assert.equal(result.status, status, result.stderr);
+    if (overrides.CLIENT_ID === '') assert.match(result.stdout, /EXPO_WEEKLY_APP_CLIENT_ID/);
+  }
+  for (const [slug, status, expected] of [['wrong-app', 0, 1], ['queenzone-expo-weekly', 1, 1], ['queenzone-expo-weekly', 0, 0]]) {
+    const result = spawnSync('bash', ['-c', `
+      gh() {
+        [[ "$*" == "api repos/owner/repo/pulls?per_page=1 --silent" ]] || exit 8
+        echo identity-probe
+        return ${status}
+      }
+      ${probe}`], { encoding: 'utf8', env: { ...env, GH_TOKEN: 'fixture-only', APP_SLUG: slug, GITHUB_REPOSITORY: 'owner/repo' } });
+    assert.equal(result.status, expected, result.stderr);
+    assert.equal(result.stdout.includes('identity-probe'), slug !== 'wrong-app');
     assert.doesNotMatch(result.stdout + result.stderr, /fixture-only/);
   }
 });
@@ -459,57 +470,69 @@ test('publisher preflight checks identity before alignment and never prints its 
 test('weekly publish updates only the matching PR and closes it only on an empty diff', () => {
   const script = workflowJob('publish-pr').split('run: |')[1];
   const publish = (hasChanges, matching) => {
-    const candidates = [
-      { number: 1, author: { login: 'other' }, isCrossRepository: false },
-      { number: 2, author: { login: 'publisher' }, isCrossRepository: true },
-    ];
-    if (matching) candidates.push({ number: 3, author: { login: 'publisher' }, isCrossRepository: false });
+    const user = { login: 'queenzone-expo-weekly[bot]', type: 'Bot' };
+    const head = { repo: { full_name: 'owner/repo' }, ref: WEEKLY_BRANCH, sha: 'a'.repeat(40) };
+    const candidates = [{ number: 2, user, head: { ...head, repo: { full_name: 'fork/repo' } } }];
+    const state = matching === 'closed' ? 'closed' : 'open';
+    if (matching) candidates.push({ number: 3, user: matching === 'foreign' ? { login: 'other' } : user, head, state });
     const result = spawnSync('bash', ['-c', `
       git() {
-        if [[ "$*" == *"push --force"* ]]; then echo pushed; fi
+        if [[ "$*" == *fixture-only* ]]; then exit 7; fi
+        if [[ "$*" == *ls-remote* ]]; then echo "$REMOTE"; fi
+        if [[ "$*" == *"push --force-with-lease="* ]]; then
+          [[ "$*" == *"--force-with-lease=refs/heads/deps/expo-weekly:$REMOTE "* ]] || exit 9
+          echo pushed
+        fi
       }
       gh() {
         case "$1 $2" in
-          "api user") if [[ "$4" == .login ]]; then echo publisher; else echo 123; fi ;;
-          "pr list") echo "$CANDIDATES" ;;
+          "api users/queenzone-expo-weekly%5Bbot%5D") echo 123 ;;
+          "api repos/owner/repo/pulls") echo "$CANDIDATES" ;;
           "pr create"|"pr edit"|"pr close") echo "$2 $3" ;;
           *) exit 8 ;;
         esac
       }
       ${script}`], { encoding: 'utf8', env: {
       PATH: process.env.PATH, RUNNER_TEMP: tmpdir(), HAS_CHANGES: String(hasChanges),
-      GH_TOKEN: 'fixture-only', CANDIDATES: JSON.stringify(candidates),
+      REMOTE: matching ? head.sha : '',
+      GH_TOKEN: 'fixture-only', APP_SLUG: 'queenzone-expo-weekly', GH_REPO: 'owner/repo', CANDIDATES: JSON.stringify(candidates),
     } });
-    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.status, matching === 'foreign' && hasChanges ? 1 : 0, result.stderr);
     assert.doesNotMatch(result.stdout + result.stderr, /fixture-only/);
     return result.stdout;
   };
   assert.doesNotMatch(publish(false, false), /pushed|create |edit |close /);
   assert.match(publish(false, true), /close 3/);
+  for (const changes of [true, false]) assert.doesNotMatch(publish(changes, 'foreign'), /pushed|create |edit |close /);
+  assert.doesNotMatch(publish(false, 'closed'), /pushed|create |edit |close /);
+  assert.match(publish(true, 'closed'), /pushed\ncreate --base/);
   assert.match(publish(true, false), /pushed\ncreate --base/);
   assert.match(publish(true, true), /pushed\nedit 3\nedit 3/);
 });
 
-test('the weekly workflow isolates the write PAT from npm and closes a stale PR', () => {
+test('the weekly workflow isolates the App token from npm and closes a stale PR', () => {
   const align = workflowJob('align');
   const publish = workflowJob('publish-pr');
   assert.match(align, /contents: read/);
   assert.doesNotMatch(align, /actions: write/);
   assert.match(align, /npm_config_ignore_scripts: "true"/);
   assert.match(align, /persist-credentials: false/);
-  assert.doesNotMatch(align, /secrets\.EXPO_WEEKLY_PR_TOKEN/);
+  assert.doesNotMatch(align, /secrets\.|id-token:|create-github-app-token|GH_TOKEN/);
   assert.doesNotMatch(align, /^\s+token:/m);
   assert.doesNotMatch(workflow, /fetch-depth:\s*0/);
   assert.match(publish, /needs: align/);
   assert.match(publish, /contents: read/);
   assert.doesNotMatch(publish, /actions: read/);
   assert.match(publish, /persist-credentials: false/);
-  assert.match(publish, /secrets\.EXPO_WEEKLY_PR_TOKEN/);
-  assert.match(publish, /isCrossRepository == false/);
-  assert.match(publish, /author\.login == \$login/);
+  assert.match(publish, /permission-contents: write/);
+  assert.match(publish, /permission-pull-requests: write/);
+  assert.match(publish, /\.head\.repo\.full_name == \$repo/);
+  assert.match(publish, /\.user\.login == \$login/);
+  assert.match(publish, /credential.helper=!gh auth git-credential/);
+  assert.doesNotMatch(publish, /extraheader|--force /);
   assert.match(publish, /gh pr close/);
   assert.match(publish, /closing the stale weekly PR/);
-  assert.match(publish, /gh api user/);
+  assert.match(publish, /gh api "users\//);
   assert.match(publish, /users\.noreply\.github\.com/);
   assert.doesNotMatch(workflow, /github-actions\[bot\]/);
   assert.doesNotMatch(publish, /\bnpm\b/);

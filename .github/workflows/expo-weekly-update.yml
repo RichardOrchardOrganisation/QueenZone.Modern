@@ -1,12 +1,9 @@
 # Weekly Expo SDK alignment (#2419 option a).
 # Not a required check. Do not add this job to any needs: graph.
 # Doctor uses Expo's remote version table; do not set EXPO_OFFLINE.
-# Isolate the write PAT from npm:
-#   check-publisher   no checkout, read-only API probe
-#   align      contents:read; persist-credentials: false; no PAT
-#   publish-pr no npm; EXPO_WEEKLY_PR_TOKEN only on the git/gh step
-# No-change runs close a stale open deps/expo-weekly PR (close-with-comment).
-# Commit author is the PAT owner's GitHub noreply identity (gh api user).
+# App federation is restricted to this workflow on main (#2680).
+# The preflight requests read access only. The dependency job cannot request
+# OIDC tokens. Only the final job requests a short-lived writer.
 name: Expo weekly update
 
 on:
@@ -26,18 +23,39 @@ jobs:
     name: Check weekly publisher credentials
     runs-on: ubuntu-latest
     timeout-minutes: 2
+    permissions:
+      id-token: write
     steps:
-      - name: Validate publisher before dependency work
+      - name: Check trusted branch and publisher configuration
         env:
-          GH_TOKEN: ${{ secrets.EXPO_WEEKLY_PR_TOKEN }}
+          CLIENT_ID: ${{ vars.EXPO_WEEKLY_APP_CLIENT_ID }}
         run: |
           set -euo pipefail
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::error::EXPO_WEEKLY_PR_TOKEN is not set. See docs/architecture/expo-weekly-update.md."
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::Run Expo weekly update on main. The App trusts only this workflow on main."
             exit 1
           fi
-          if ! gh api user --silent; then
-            echo "::error::Cannot verify the weekly publisher identity. Check GitHub availability and token expiry. See docs/architecture/expo-weekly-update.md."
+          if [[ -z "$CLIENT_ID" ]]; then
+            echo "::error::Set EXPO_WEEKLY_APP_CLIENT_ID. See docs/architecture/expo-weekly-update.md."
+            exit 1
+          fi
+
+      - name: Request read-only App token (check the installation and federation policy on failure)
+        id: publisher
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.EXPO_WEEKLY_APP_CLIENT_ID }}
+          permission-pull-requests: read
+
+      - name: Verify the publisher can read pull requests
+        env:
+          APP_SLUG: ${{ steps.publisher.outputs.app-slug }}
+          GH_TOKEN: ${{ steps.publisher.outputs.token }}
+        run: |
+          set -euo pipefail
+          if [[ "$APP_SLUG" != queenzone-expo-weekly ]] ||
+             ! gh api "repos/${GITHUB_REPOSITORY}/pulls?per_page=1" --silent; then
+            echo "::error::Check the QueenZone Expo Weekly installation and PR access. See docs/architecture/expo-weekly-update.md."
             exit 1
           fi
 
@@ -129,6 +147,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      id-token: write
     steps:
       - name: Checkout main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -142,23 +161,36 @@ jobs:
           name: expo-weekly-align-${{ github.run_id }}
           path: ${{ runner.temp }}/expo-weekly-bundle
 
+      - name: Request repository-scoped publisher token
+        id: publisher
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.EXPO_WEEKLY_APP_CLIENT_ID }}
+          permission-contents: write
+          permission-pull-requests: write
+
       - name: Publish or close the weekly PR
         env:
-          GH_TOKEN: ${{ secrets.EXPO_WEEKLY_PR_TOKEN }}
+          GH_TOKEN: ${{ steps.publisher.outputs.token }}
+          APP_SLUG: ${{ steps.publisher.outputs.app-slug }}
           GH_REPO: ${{ github.repository }}
           HAS_CHANGES: ${{ needs.align.outputs.has_changes }}
         run: |
           set -euo pipefail
           : "${GH_TOKEN:?Weekly publisher credential is unavailable}"
+          [[ "$APP_SLUG" == queenzone-expo-weekly ]] || exit 1
           bundle="${RUNNER_TEMP}/expo-weekly-bundle"
-          login="$(gh api user --jq .login)"
-          user_id="$(gh api user --jq .id)"
-          number="$(
-            gh pr list --head deps/expo-weekly --base main --state open \
-              --json number,isCrossRepository,author \
-              | jq -r --arg login "${login}" \
-                '[.[] | select(.isCrossRepository == false and .author.login == $login)] | first | .number // empty'
+          login="${APP_SLUG}[bot]"
+          # REST exposes the canonical bot login and the exact remote head SHA.
+          candidate="$(
+            gh api "repos/${GH_REPO}/pulls" --method GET -f state=all -f base=main -f sort=created -f direction=desc \
+              -f "head=${GH_REPO%/*}:deps/expo-weekly" |
+              jq -c --arg repo "$GH_REPO" --arg login "$login" '
+                [.[] | select(.head.repo.full_name == $repo and .head.ref == "deps/expo-weekly")]
+                | (map(select(.state == "open"))[0] // .[0])
+                | {number, state, sha: .head.sha, owned: (.user.type == "Bot" and .user.login == $login)}'
           )"
+          number="$(jq -r 'select(.owned and .state == "open") | .number' <<< "$candidate")"
           if [ "${HAS_CHANGES}" != "true" ]; then
             echo "No Expo dependency changes; not opening a PR."
             if [ -n "${number}" ]; then
@@ -167,14 +199,27 @@ jobs:
             exit 0
           fi
 
-          git apply -- "${bundle}/expo-weekly.patch"
+          if [[ -z "$number" ]] && jq -e '.state == "open"' <<< "$candidate" >/dev/null; then
+            echo "::error::Another author owns the weekly pull request. Review it before publishing."
+            exit 1
+          fi
+          # A closed App PR can leave its branch behind. Reuse only that exact
+          # commit. An empty lease requires the remote branch to be absent.
+          expected="$(jq -r 'select(.owned) | .sha' <<< "$candidate")"
+          if [[ -z "$number" && -n "$expected" ]]; then
+            remote="$(git ls-remote --refs origin refs/heads/deps/expo-weekly)"
+            if [[ -z "$remote" ]]; then expected=""; fi
+          fi
+          user_id="$(gh api "users/${APP_SLUG}%5Bbot%5D" --jq .id)"
+          git apply --include=src/QueenZone.Mobile/package.json --include=src/QueenZone.Mobile/package-lock.json \
+            -- "${bundle}/expo-weekly.patch"
           git add src/QueenZone.Mobile/package.json src/QueenZone.Mobile/package-lock.json
           git config user.name "${login}"
           git config user.email "${user_id}+${login}@users.noreply.github.com"
           git checkout -B deps/expo-weekly
           git commit -m "chore(mobile): weekly Expo SDK alignment"
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: bearer ${GH_TOKEN}" \
-            push --force origin HEAD:refs/heads/deps/expo-weekly
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+            push --force-with-lease="refs/heads/deps/expo-weekly:${expected}" origin HEAD:refs/heads/deps/expo-weekly
 
           if [ -n "${number}" ]; then
             gh pr edit "${number}" \
