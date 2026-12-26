@@ -224,7 +224,7 @@ jobs:
           unset ConnectionStrings__QueenZoneLegacy || true
           unset ConnectionStrings__BlobStorage || true
           unset ConnectionStrings__SqlServerTest || true
-          ./scripts/run-mobile-android-smoke-self-hosted.sh \
+          bash scripts/run-with-private-avd.sh ./scripts/run-mobile-android-smoke-self-hosted.sh \
             src/QueenZone.Mobile/android/app/build/outputs/apk/release/app-release.apk \
             $PROVE_FAILURE_ARGS
 
@@ -298,7 +298,7 @@ jobs:
           unset ConnectionStrings__QueenZoneLegacy || true
           unset ConnectionStrings__BlobStorage || true
           unset ConnectionStrings__SqlServerTest || true
-          ./scripts/run-mobile-android-smoke-self-hosted.sh \
+          bash scripts/run-with-private-avd.sh ./scripts/run-mobile-android-smoke-self-hosted.sh \
             src/QueenZone.Mobile/android/app/build/outputs/apk/release/app-release.apk \
             $PROVE_FAILURE_ARGS
 
@@ -1280,7 +1280,7 @@ jobs:
           unset ConnectionStrings__QueenZoneLegacy || true
           unset ConnectionStrings__BlobStorage || true
           unset ConnectionStrings__SqlServerTest || true
-          ./scripts/run-mobile-android-release-self-hosted.sh \
+          bash scripts/run-with-private-avd.sh ./scripts/run-mobile-android-release-self-hosted.sh \
             src/QueenZone.Mobile/android/app/build/outputs/apk/release/app-release.apk
 
       - name: Upload Android release diagnostics
