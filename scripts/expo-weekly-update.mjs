@@ -22,7 +22,6 @@ export const MOBILE_DIR = 'src/QueenZone.Mobile';
 export const TOP_LEVEL_LOCK_KEY = 'node_modules/expo-modules-core';
 export const EXPO_LOCK_KEY = 'node_modules/expo';
 export const NESTED_EXPO_LOCK_KEY = 'node_modules/expo/node_modules/expo-modules-core';
-export const TOKEN_SECRET_NAME = 'EXPO_WEEKLY_PR_TOKEN';
 export const WEEKLY_BRANCH = 'deps/expo-weekly';
 export const PIN_ISSUE = '#2407';
 export const WORKFLOW_PATH = '.github/workflows/expo-weekly-update.yml';
@@ -348,6 +347,9 @@ export function runAlign(args, { execFile = execFileSync, env = process.env } = 
   const childEnv = { ...env, npm_config_ignore_scripts: 'true' };
   delete childEnv.EXPO_WEEKLY_PR_TOKEN;
   delete childEnv.GH_TOKEN;
+  delete childEnv.GITHUB_TOKEN;
+  delete childEnv.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
+  delete childEnv.ACTIONS_ID_TOKEN_REQUEST_URL;
   for (const [command, argv, cwd] of alignCommands(mobileDir(args.root))) {
     execFile(command, argv, { cwd, stdio: 'inherit', env: childEnv });
   }
