@@ -81,6 +81,8 @@ concurrency:
 env:
   SIXLABORS_LICENSE_KEY: ${{ secrets.SIXLABORS_LICENSE_KEY }}
   SMOKE_PORT: "5098"
+  # Only workflow retry steps may restart an eligible pre-flow failure.
+  QZ_DEVICE_RECOVERY: workflow
   # Android smoke (#1454) uses the self-hosted Mac + isolated AVD/port.
   # Hosted ubuntu-latest qemu still dies intermittently (transport_death /
   # emulator-gone, not OOM). Journeys stay on that hosted path. P0 release
@@ -265,6 +267,9 @@ jobs:
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ -f src/QueenZone.Mobile/maestro-results/android-app-crash-summary.md ]; then
               cat src/QueenZone.Mobile/maestro-results/android-app-crash-summary.md >> "$GITHUB_STEP_SUMMARY"
             fi
+          elif [ -f "src/QueenZone.Mobile/maestro-results/android-apk-install-failure" ]; then
+            echo "retry=false" >> "$GITHUB_OUTPUT"
+            echo "Android APK installation failed before Maestro. Check adb install output."
           elif [ -f "$HOST" ]; then
             echo "retry=false" >> "$GITHUB_OUTPUT"
             echo "infra: First Android smoke attempt failed to start the Testing contract host. Not retrying."
@@ -402,6 +407,8 @@ jobs:
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ -f "$CRASH_DIR/android-app-crash-summary.md" ]; then
               cat "$CRASH_DIR/android-app-crash-summary.md" >> "$GITHUB_STEP_SUMMARY"
             fi
+          elif [ -f "$CUR/android-apk-install-failure" ]; then
+            echo "::error::Android smoke APK installation failed before Maestro. Check adb install output."
           elif [ -f "$CUR/android-install-failure" ]; then
             echo "::error::Android smoke failed on an emulator system image install failure. The emulator never booted. Not a selector or assertion miss."
             echo "infra: Android smoke system image install failure"
@@ -607,6 +614,7 @@ jobs:
       - name: Create job iPhone Simulator
         id: boot-simulator
         working-directory: .
+        timeout-minutes: 20
         run: bash ./scripts/ios-ci-simulator.sh create
 
       - name: Run iOS device smoke
@@ -681,6 +689,7 @@ jobs:
         id: reboot-simulator
         if: steps.ios-smoke-classify.outputs.retry == 'true'
         working-directory: .
+        timeout-minutes: 22
         env:
           IOS_CI_SIM_NAME_SUFFIX: "-retry"
         run: |
@@ -720,6 +729,7 @@ jobs:
       - name: Delete job iPhone Simulator
         if: always()
         working-directory: .
+        timeout-minutes: 2
         run: bash ./scripts/ios-ci-simulator.sh cleanup
 
       - name: Delete job DerivedData
@@ -1034,6 +1044,9 @@ jobs:
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ -f src/QueenZone.Mobile/maestro-results/android-app-crash-summary.md ]; then
               cat src/QueenZone.Mobile/maestro-results/android-app-crash-summary.md >> "$GITHUB_STEP_SUMMARY"
             fi
+          elif [ -f "src/QueenZone.Mobile/maestro-results/android-apk-install-failure" ]; then
+            echo "retry=false" >> "$GITHUB_OUTPUT"
+            echo "Android APK installation failed before Maestro. Check adb install output."
           elif [ -f "$HOST" ]; then
             echo "retry=false" >> "$GITHUB_OUTPUT"
             echo "infra: First Android journeys attempt failed to start the Testing contract host. Not retrying."
@@ -1146,7 +1159,9 @@ jobs:
         working-directory: .
         run: |
           CRASH_DIR=src/QueenZone.Mobile/maestro-results
-          if [ -f src/QueenZone.Mobile/maestro-results/android-install-failure ]; then
+          if [ -f "$CRASH_DIR/android-apk-install-failure" ]; then
+            echo "::error::Android journeys APK installation failed before Maestro. Check adb install output."
+          elif [ -f src/QueenZone.Mobile/maestro-results/android-install-failure ]; then
             echo "::error::Android journeys failed on an emulator install failure (SDK emulator/system image install). No journey ran. Not a selector or assertion miss."
             cat src/QueenZone.Mobile/maestro-results/android-install-failure || true
           elif [ ! -f src/QueenZone.Mobile/maestro-results/android-emulator-booted ]; then
@@ -1496,6 +1511,7 @@ jobs:
       - name: Create job iPhone Simulator
         id: boot-simulator
         working-directory: .
+        timeout-minutes: 20
         run: bash ./scripts/ios-ci-simulator.sh create
 
       - name: Run iOS device journeys
@@ -1523,6 +1539,7 @@ jobs:
       - name: Delete job iPhone Simulator
         if: always()
         working-directory: .
+        timeout-minutes: 2
         run: bash ./scripts/ios-ci-simulator.sh cleanup
 
       - name: Delete job DerivedData

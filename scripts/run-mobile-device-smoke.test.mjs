@@ -497,3 +497,14 @@ echo continued`);
   assert.ok(start.indexOf('  warm_up_host') > start.indexOf('/health'));
   assert.ok(start.indexOf('  warm_up_host') < start.indexOf('Contract host ready'));
 });
+
+test('XCTest timeout text cannot authorize recovery after a flow, assertion, or crash', () => {
+  const fn = extractFunction('ios_driver_failed_before_flow');
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'qz-driver-evidence-'));
+  const file = path.join(dir, 'maestro-console.log');
+  for (const evidence of ['Launch app', 'Assertion is false', 'Element not found', 'APP_CRASH', 'Flow Failed']) {
+    writeFileSync(file, evidence + '\niOS driver not ready in time\n');
+    const result = bash(`results_dir="${dir}"; maestro_console_log="${file}"; ios_driver_timeout_re="iOS driver not ready in time"; ${fn}\nios_driver_failed_before_flow`);
+    assert.equal(result.status, 1, evidence);
+  }
+});

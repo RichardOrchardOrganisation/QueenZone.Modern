@@ -514,15 +514,22 @@ describe('device-smoke harness (#1281)', () => {
     const runtimeRecoverTimeout = script.lastIndexOf(
       'write_android_transport_marker "adb-recover-timeout"',
     );
-    const retryInstallIdx = script.lastIndexOf('adb install -r "$apk"');
+    // The adb command lives in the helper definition. Only the two calls
+    // establish when the initial install and transport recovery actually run.
+    const installs = [...script.matchAll(/^[ \t]+install_android_apk[ \t]*\r?$/gm)];
+    assert.equal(installs.length, 2, 'one initial install and one recovery install');
+    const initialInstallIdx = installs[0].index;
+    const retryInstallIdx = installs[1].index;
     const retryStillWrite = script.indexOf('write_android_transport_marker "retry-still-transport-death"');
     assert.ok(recoverIdx >= 0 && selfTestWrite > recoverIdx);
-    assert.ok(runtimeRecoverTimeout > selfTestWrite && runtimeRecoverTimeout < retryInstallIdx);
-    assert.ok(retryInstallIdx >= 0 && retryStillWrite > retryInstallIdx);
+    assert.ok(selfTestWrite < initialInstallIdx && initialInstallIdx < runtimeRecoverTimeout);
+    assert.ok(runtimeRecoverTimeout < retryInstallIdx && retryInstallIdx < retryStillWrite);
     assert.match(script, /Maestro failing cause: Android device transport death/);
     assert.match(script, /Maestro failing cause: selector or assertion miss/);
     assert.match(script, /adb reconnect offline/);
-    assert.match(script, /adb install -r "\$apk"/);
+    const installHelper = script.match(/^install_android_apk\(\) \{[\s\S]*?^\}/m)?.[0];
+    assert.ok(installHelper, 'shared APK installer is defined');
+    assert.match(installHelper, /android-install 120 adb install -r "\$apk"/);
     assert.match(script, /Selector and assertion failures are not retried/);
     assert.match(workflow, /Retry Android device smoke after infra failure/);
     assert.match(workflow, /Retry Android device journeys after transport death/);

@@ -47,6 +47,10 @@ jobs:
       - name: Check Maestro flow rules
         run: node scripts/check-maestro-flows.mjs
 
+      # Harness-only PRs skip mobile-js. This contract uses only Node built-ins.
+      - name: Check Maestro device harness and workflow contracts
+        run: node --test src/QueenZone.Mobile/src/config/maestroDeviceFlows.test.ts
+
       - name: Self-test live-site deploy-quiet gate
         run: bash ./scripts/Wait-DeployQuiet.sh --self-test
 

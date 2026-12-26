@@ -17,24 +17,10 @@
 #   ./scripts/run-mobile-device-smoke.sh --self-test-adb-timeout
 #   ./scripts/run-mobile-device-smoke.sh --self-test-app-crash
 #
-# Maestro selector and assertion failures are not retried. An APP_CRASH
-# (logcat/tombstone Fatal signal / crash_dump for org.queenzone.mobile) is
-# reported separately from a selector miss and is also not retried. A
-# failed or empty pidof probe is not a crash and must not drop transport
-# retry. One Android device transport failure
-# (DeviceServerDied / emulator gone) or pre-flow iOS driver-startup failure
-# may retry after device recovery. android-transport-death is written only
-# when the emulator is gone, ADB recover times out, or the in-process retry
-# itself dies as transport, so CI can boot a fresh emulator. A selector miss
-# or APP_CRASH on a live emulator must not retrigger that outer restart.
-# Android smoke CI recreates an isolated AVD on that one outer retry (#1454);
-# this script does not add a third attempt. A wedged `adb start-server` is
-# hard-capped (~45s) so the step fails instead of hanging until the 90m job
-# cancel (#1529). An iOS "iOS driver not ready in time" with no JUnit is
-# infra (ios-driver-failure), not a selector miss (#2550). In-process retry
-# kills leftover xcodebuild/Maestro XCTest processes and waits until simctl
-# reports Shutdown before booting; it never starts attempt 2 on a leftover
-# Booted Simulator. CI may then retry the job once on a fresh Simulator.
+# CI owns a single fresh-device retry for positively identified startup
+# faults. Once an app flow may have executed, Android transport death is
+# diagnostic only. Never repeat an assertion, native crash or possible write.
+# Local callers without the workflow coordinator retain driver recovery.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -430,13 +416,14 @@ android_app_crashed() {
 }
 
 # Maestro console text from LocalXCTestInstaller.IOSDriverTimeoutException
-# (run 45415391573). A missing/empty JUnit file means no app flow began.
+# (run 45415391573). A missing JUnit report alone does not identify a startup fault.
 ios_driver_timeout_re="iOS driver not ready in time"
 
 ios_driver_failed_before_flow() {
   [[ ! -s "$results_dir/junit.xml" ]] \
     && [[ -f "$maestro_console_log" ]] \
-    && grep -q "$ios_driver_timeout_re" "$maestro_console_log"
+    && grep -q "$ios_driver_timeout_re" "$maestro_console_log" \
+    && ! grep -Eiq 'Running on |Running flow|Launch app|Assertion is false|Element not found|Flow Failed|APP_CRASH' "$maestro_console_log"
 }
 
 ios_sim_state() {
@@ -848,6 +835,14 @@ start_android_watchdog() {
   echo "android_watchdog_pid=$android_watchdog_pid" >> "$results_dir/harness.log"
 }
 
+install_android_apk() {
+  if ! python3 scripts/mobile_device_phase.py android-install 120 adb install -r "$apk"; then
+    echo "class=apk_install_failure" > "$results_dir/android-apk-install-failure"
+    echo "Android APK installation failed before Maestro. See the adb install error." >&2
+    return 1
+  fi
+}
+
 collect_diagnostics() {
   local reason="${1:-unknown}"
   echo "collect_diagnostics reason=$reason" >> "$results_dir/harness.log"
@@ -1039,7 +1034,7 @@ start_host() {
     exit 1
   fi
 
-  if ! curl -sf "http://127.0.0.1:${port}/health" >/dev/null; then
+  if ! curl --max-time 10 -sf "http://127.0.0.1:${port}/health" >/dev/null; then
     write_contract_host_start_failure "health-check-failed"
     echo "Health check failed for http://127.0.0.1:${port}/health" >&2
     cat "$host_log" >&2 || true
@@ -1191,7 +1186,7 @@ if [[ "$skip_host" != true ]]; then
   start_host
 else
   echo "Skipping host start; expecting an already-running Testing contract host."
-  if ! curl -sf "http://127.0.0.1:${port}/health" >/dev/null; then
+  if ! curl --max-time 10 -sf "http://127.0.0.1:${port}/health" >/dev/null; then
     write_contract_host_start_failure "health-check-failed"
     echo "Health check failed for http://127.0.0.1:${port}/health" >&2
     exit 1
@@ -1227,8 +1222,12 @@ if [[ "$platform" = "android" ]]; then
     exit 1
   fi
   echo "Installing $apk"
-  adb wait-for-device
-  adb install -r "$apk"
+  if ! python3 scripts/mobile_device_phase.py android-wait 30 adb wait-for-device ||
+    ! python3 scripts/mobile_device_phase.py android-package-manager 15 adb shell pm path android; then
+    write_android_transport_marker "device-not-responsive-before-install"
+    exit 1
+  fi
+  install_android_apk
   start_android_logcat
   start_android_watchdog
   if [[ "$suite" = "journeys" ]]; then
@@ -1248,7 +1247,22 @@ else
     # prior install so journeys start clean before their fixture is copied.
     xcrun simctl uninstall "${IOS_SIM_UDID:-booted}" org.queenzone.mobile >/dev/null 2>&1 || true
   fi
-  xcrun simctl install "${IOS_SIM_UDID:-booted}" "$app"
+  python3 scripts/mobile_device_phase.py ios-install 120 xcrun simctl install "${IOS_SIM_UDID:-booted}" "$app"
+  python3 scripts/mobile_device_phase.py ios-app-container 20 xcrun simctl get_app_container "${IOS_SIM_UDID:-booted}" org.queenzone.mobile app
+fi
+
+if [[ "${QZ_DEVICE_RECOVERY:-local}" == workflow ]]; then
+  probe=""
+  if [[ "$platform" == ios ]]; then
+    probe="${RUNNER_TEMP:?}/qz-simulator-health"
+    python3 scripts/mobile_device_phase.py ios-probe-build 60 xcrun --sdk iphonesimulator swiftc \
+      -target "$(uname -m)-apple-ios16.0-simulator" scripts/SimulatorHealth.swift -o "$probe"
+  fi
+  if ! python3 scripts/mobile_device_phase.py "$platform-host" 15 bash scripts/check-device-health.sh "$platform" "$port" "$probe"; then
+    write_contract_host_start_failure "device-health-check-failed"
+    echo "The device failed to reach the Testing host before Maestro." >&2
+    exit 1
+  fi
 fi
 
 if [[ "$suite" = "journeys" ]]; then
@@ -1467,6 +1481,7 @@ fi
 if [[ "$platform" = "android" ]] \
   && [[ "${NAVIGATION_STRESS:-false}" != true ]] \
   && [[ "$maestro_status" -ne 0 ]] \
+  && [[ "${QZ_DEVICE_RECOVERY:-local}" != workflow ]] \
   && ! android_app_crashed \
   && android_transport_died; then
   echo "Maestro lost the Android device transport; recovering ADB and retrying once."
@@ -1500,7 +1515,7 @@ if [[ "$platform" = "android" ]] \
       done
       start_android_logcat
       start_android_watchdog
-      adb install -r "$apk"
+      install_android_apk
       set +e
       run_maestro_once
       maestro_status=$?
@@ -1530,12 +1545,13 @@ fi
 # Maestro/Xcode/Simulator combination started successfully hours earlier.
 # Run 45415391573 timed out on both invocations: simctl shutdown did not
 # reach Shutdown because leftover xcodebuild still held the Simulator, then
-# bootstatus said "already booted". A missing JUnit file proves no app flow
+# bootstatus said "already booted". A driver timeout without JUnit or flow output suggests no app flow
 # began. Recover (kill leftover driver, wait for Shutdown, then boot) and
 # retry only that infrastructure startup; assertion and in-flow failures stay
 # single-attempt. Never start attempt 2 on a leftover Booted Simulator.
 if [[ "$platform" = "ios" ]] \
   && [[ "$maestro_status" -ne 0 ]] \
+  && [[ "${QZ_DEVICE_RECOVERY:-local}" != workflow ]] \
   && ios_driver_failed_before_flow; then
   echo "Maestro iOS driver failed before any flow began; recovering the Simulator and retrying driver startup once."
   write_ios_driver_marker "driver-timeout-first"

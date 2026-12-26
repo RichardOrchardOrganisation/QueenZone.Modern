@@ -16,6 +16,7 @@ if [[ "${cmd}" != "create" && "${cmd}" != "cleanup" ]]; then
 fi
 
 xcrun_cmd="${IOS_CI_XCRUN:-xcrun}"
+phase=(python3 "${BASH_SOURCE[0]%/*}/mobile_device_phase.py")
 
 if [[ "${cmd}" == "cleanup" ]]; then
   udid="${IOS_SIM_UDID:-}"
@@ -116,6 +117,17 @@ PY
   done <<< "${stale}"
 }
 
+# Cold hosted Macs needed up to 596 s to create a working simulator
+# across ten passing jobs (#2683). Keep tighter limits on the local Mac.
+boot_seconds=60
+ready_seconds=300
+notification_seconds=30
+if [[ "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]; then
+  boot_seconds=180
+  ready_seconds=720
+  notification_seconds=120
+fi
+
 # #2565: delayed Apple Intelligence FollowUp banners from Settings can steal
 # Maestro masthead taps. simctl privacy does not cover notification permissions.
 suppress_preferences_notifications() {
@@ -132,9 +144,9 @@ suppress_preferences_notifications() {
   fi
 
   echo "Disabling com.apple.Preferences notification banners for ${udid} (best-effort)."
-  "${applesimutils_cmd}" --byId "${udid}" --bundle com.apple.Preferences --setPermissions "notifications=NO" || true
+  "${phase[@]}" ios-notifications "$notification_seconds" "${applesimutils_cmd}" --byId "${udid}" --bundle com.apple.Preferences --setPermissions "notifications=NO" || true
   # setPermissions restarts SpringBoard; wait again without failing creation.
-  "${xcrun_cmd}" simctl bootstatus "${udid}" -b || true
+  "${phase[@]}" ios-springboard 60 "${xcrun_cmd}" simctl bootstatus "${udid}" -b || true
 }
 
 sweep_stale_job_simulators
@@ -147,7 +159,7 @@ xcrun = os.environ.get("IOS_CI_XCRUN", "xcrun")
 
 
 def run(*args):
-    return subprocess.check_output([xcrun, *args], text=True)
+    return subprocess.check_output([xcrun, *args], text=True, timeout=30)
 
 
 def load_list(*args):
@@ -284,6 +296,6 @@ if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
   echo "Simulator $device_type on $runtime" >> "$GITHUB_STEP_SUMMARY"
 fi
 echo "Booting ${udid} (${name}; ${device_type} / ${runtime})"
-"${xcrun_cmd}" simctl boot "${udid}" || true
-"${xcrun_cmd}" simctl bootstatus "${udid}" -b
+"${phase[@]}" ios-boot "$boot_seconds" "${xcrun_cmd}" simctl boot "${udid}" || true
+"${phase[@]}" ios-bootstatus "${IOS_CI_BOOT_TIMEOUT_SECONDS:-$ready_seconds}" "${xcrun_cmd}" simctl bootstatus "${udid}" -b
 suppress_preferences_notifications || true
