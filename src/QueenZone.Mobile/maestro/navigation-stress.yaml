@@ -1,0 +1,43 @@
+appId: org.queenzone.mobile
+name: Android native tab and crossword regression
+---
+- runFlow: flows/01-launch.yaml
+- repeat:
+    times: 12
+    commands:
+      - tapOn:
+          id: tab-archive
+      - extendedWaitUntil:
+          visible:
+            id: archive-hub-screen
+          timeout: 15000
+      - tapOn:
+          id: tab-home
+      - extendedWaitUntil:
+          visible:
+            id: home-screen
+          timeout: 15000
+# Play, check and return to the list before reopening the same puzzle.
+- runFlow: flows/31-crossword.yaml
+- tapOn:
+    id: crossword-list-meet-the-band
+- extendedWaitUntil:
+    visible:
+      id: crossword-play-screen
+    timeout: 20000
+- repeat:
+    times: 5
+    commands:
+      - tapOn:
+          id: tab-home
+      - extendedWaitUntil:
+          visible:
+            id: home-screen
+          timeout: 15000
+      - openLink: queenzone://crosswords/meet-the-band
+      - extendedWaitUntil:
+          visible:
+            id: crossword-play-screen
+          timeout: 20000
+      - assertVisible:
+          id: crossword-cell-37

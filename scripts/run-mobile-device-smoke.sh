@@ -168,6 +168,15 @@ if [[ "$prove_failure" = true ]] && [[ "$suite" != "smoke" ]]; then
   exit 2
 fi
 
+# The stress workflow reuses the isolated Android smoke job and its APK.
+if [[ "${NAVIGATION_STRESS:-false}" = true ]]; then
+  if [[ "$platform" != android || "$suite" != smoke || "$prove_failure" = true ]]; then
+    echo "Navigation stress requires the Android smoke job without a forced failure." >&2
+    exit 2
+  fi
+  suite=stress
+fi
+
 if [[ "$platform" = "ios" ]] && [[ "$(uname -s)" != "Darwin" ]]; then
   echo "iOS Simulator smoke requires macOS. Document CI-only verification on Linux agents." >&2
   exit 2
@@ -1293,6 +1302,9 @@ elif [[ "$suite" = "journeys" ]]; then
   else
     echo "Running on-demand Maestro journeys (#1071)."
   fi
+elif [[ "$suite" = stress ]]; then
+  flow="src/QueenZone.Mobile/maestro/navigation-stress.yaml"
+  run_with_timeout 10 adb shell getprop ro.build.fingerprint > "$results_dir/device-fingerprint.txt"
 elif [[ "$suite" = "release" ]]; then
   flow="src/QueenZone.Mobile/maestro/release.yaml"
   echo "Running the P0 Maestro release suite (#1411)."
@@ -1430,6 +1442,14 @@ run_maestro_once
 maestro_status=$?
 set -e
 
+# A crash near the final assertion can leave a passing JUnit result.
+if [[ "$suite" = stress ]]; then
+  collect_android_crash_artifacts
+  process_state="$(android_app_process_state)"
+  transport_state="$(android_adb_state)"
+  node scripts/android-navigation-result.mjs "$results_dir" "$maestro_status" "$process_state" "$transport_state" || maestro_status=1
+fi
+
 # Hosted Android emulators can drop off ADB while Maestro is running. Maestro
 # has emitted both a generic Unknown-error JUnit failure and the full
 # DeviceServerDiedException across observed runs. Preserve that attempt,
@@ -1445,6 +1465,7 @@ if [[ "$platform" = "android" ]] \
   detect_android_app_crash
 fi
 if [[ "$platform" = "android" ]] \
+  && [[ "${NAVIGATION_STRESS:-false}" != true ]] \
   && [[ "$maestro_status" -ne 0 ]] \
   && ! android_app_crashed \
   && android_transport_died; then
