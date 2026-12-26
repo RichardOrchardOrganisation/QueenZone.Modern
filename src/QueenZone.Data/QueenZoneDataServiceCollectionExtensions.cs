@@ -258,8 +258,9 @@ public static class QueenZoneDataServiceCollectionExtensions
         services.AddSingleton<IFanPerformanceReportRepository>(sp =>
         {
             var members = sp.GetRequiredService<IMemberAccountRepository>();
-            return new InMemoryFanPerformanceReportRepository(id =>
-                members.FindByIdAsync(id).GetAwaiter().GetResult());
+            return new InMemoryFanPerformanceReportRepository(
+                id => members.FindByIdAsync(id).GetAwaiter().GetResult(),
+                sp.GetService<TimeProvider>());
         });
         services.AddSingleton<INewsSuggestionRepository>(sp =>
         {

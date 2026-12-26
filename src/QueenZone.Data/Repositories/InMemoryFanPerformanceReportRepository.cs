@@ -4,13 +4,15 @@ namespace QueenZone.Data;
 
 public sealed class InMemoryFanPerformanceReportRepository : IFanPerformanceReportRepository
 {
+    private readonly TimeProvider clock;
     private readonly object sync = new();
     private readonly List<FanPerformanceReportEntity> reports = [];
     private readonly Func<Guid, MemberAccount?>? resolveMember;
 
-    public InMemoryFanPerformanceReportRepository(Func<Guid, MemberAccount?>? resolveMember = null)
+    public InMemoryFanPerformanceReportRepository(Func<Guid, MemberAccount?>? resolveMember = null, TimeProvider? timeProvider = null)
     {
         this.resolveMember = resolveMember;
+        clock = timeProvider ?? TimeProvider.System;
     }
 
     public Task<FanPerformanceReportCreateResult> CreateAsync(
@@ -36,7 +38,7 @@ public sealed class InMemoryFanPerformanceReportRepository : IFanPerformanceRepo
                 StageId = report.StageId,
                 ReporterMemberId = report.ReporterMemberId,
                 Reason = report.Reason,
-                CreatedAt = DateTimeOffset.UtcNow,
+                CreatedAt = clock.GetUtcNow(),
                 Status = FanPerformanceReportStatus.Open,
                 TitleSnapshot = report.TitleSnapshot,
                 PerformedBySnapshot = report.PerformedBySnapshot,
@@ -77,6 +79,7 @@ public sealed class InMemoryFanPerformanceReportRepository : IFanPerformanceRepo
             var ordered = query
                 .OrderBy(row => FanPerformanceReportStatus.IsOpen(row.Status) ? 0 : 1)
                 .ThenByDescending(row => row.CreatedAt)
+                .ThenByDescending(row => row.Id)
                 .ToList();
             var items = ordered
                 .Skip((safePage - 1) * safePageSize)
@@ -105,7 +108,7 @@ public sealed class InMemoryFanPerformanceReportRepository : IFanPerformanceRepo
 
             entity.Status = next;
             entity.ReviewedBy = string.IsNullOrWhiteSpace(actorEmail) ? "unknown" : actorEmail.Trim();
-            entity.ReviewedAt = DateTimeOffset.UtcNow;
+            entity.ReviewedAt = clock.GetUtcNow();
             return Task.FromResult<FanPerformanceReport?>(Map(entity));
         }
     }

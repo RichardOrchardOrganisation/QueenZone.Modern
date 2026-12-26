@@ -3,9 +3,11 @@ using QueenZone.Data.Entities;
 
 namespace QueenZone.Data;
 
-public sealed class EfFanPerformanceReportRepository(QueenZoneDbContext dbContext)
+public sealed class EfFanPerformanceReportRepository(QueenZoneDbContext dbContext, TimeProvider? timeProvider = null)
     : IFanPerformanceReportRepository
 {
+    private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
+
     public async Task<FanPerformanceReportCreateResult> CreateAsync(
         NewFanPerformanceReport report,
         CancellationToken cancellationToken = default)
@@ -31,7 +33,7 @@ public sealed class EfFanPerformanceReportRepository(QueenZoneDbContext dbContex
             StageId = report.StageId,
             ReporterMemberId = report.ReporterMemberId,
             Reason = report.Reason,
-            CreatedAt = DateTimeOffset.UtcNow,
+            CreatedAt = clock.GetUtcNow(),
             Status = FanPerformanceReportStatus.Open,
             TitleSnapshot = report.TitleSnapshot,
             PerformedBySnapshot = report.PerformedBySnapshot,
@@ -97,6 +99,7 @@ public sealed class EfFanPerformanceReportRepository(QueenZoneDbContext dbContex
         var pageRows = rows
             .OrderBy(row => row.Status == FanPerformanceReportStatus.Open ? 0 : 1)
             .ThenByDescending(row => row.CreatedAt)
+            .ThenByDescending(row => row.Id)
             .Skip((safePage - 1) * safePageSize)
             .Take(safePageSize)
             .ToList();
@@ -124,7 +127,7 @@ public sealed class EfFanPerformanceReportRepository(QueenZoneDbContext dbContex
 
         entity.Status = next;
         entity.ReviewedBy = string.IsNullOrWhiteSpace(actorEmail) ? "unknown" : actorEmail.Trim();
-        entity.ReviewedAt = DateTimeOffset.UtcNow;
+        entity.ReviewedAt = clock.GetUtcNow();
         await dbContext.SaveChangesAsync(cancellationToken);
         return Map(entity);
     }
