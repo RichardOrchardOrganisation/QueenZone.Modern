@@ -230,6 +230,11 @@ fi
 export ANDROID_SERIAL="$serial"
 export MAESTRO_TARGET_DEVICE="$serial"
 suite="${DEVICE_SUITE:-smoke}"
+# A combined dispatch already has a separate journeys job. This wrapper
+# runs only the smoke half on both the initial and fresh-device attempts.
+if [[ "$suite" == "both" ]]; then
+  suite=smoke
+fi
 feature="${DEVICE_FEATURE:-}"
 smoke_args=(--platform android --suite "$suite" --skip-build --no-build --apk "$apk")
 if [[ "$suite" = "proof" ]]; then
