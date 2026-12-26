@@ -19,6 +19,11 @@ the expected weekday slots separately when the workflow itself goes missing.
   Missing or mismatched evidence contributes no first pass. A question mark
   means the entire group lacks attempt reports. Never convert it to zero
   failures. Require 100 jobs with complete evidence for a target decision.
+- A crash marker takes precedence over a selector miss. When no explicit
+  marker identifies the failure, the first recognized error in the current
+  invocation's console supplies the symptom. A late disconnect cannot erase
+  an earlier failed assertion. A timeout after flow output does not establish
+  an XCTest startup failure. Inspect retained evidence to determine the cause.
 - Recovery cost measures the interval from the first invocation start to
   the successful invocation start. An earlier setup failure with no timestamp
   has unknown cost. The job duration includes build time.

@@ -37,23 +37,36 @@ def classify(folder, record):
     console = folder / "maestro-console.log"
     if not console.is_file():
         return "unknown"
-    # Match explicit failure signatures only. A missing screen by itself does
-    # not identify a failed sign-in, request or navigation transition.
-    with console.open("r", errors="replace") as stream:
-        stream.seek(max(0, console.stat().st_size - 65536))
-        tail = stream.read()
-    if record.get("junit") == "missing" and "iOS driver not ready in time" in tail:
-        return "driver"
-    for category, signature in [
-        ("setup", "Unknown Property:|Error parsing flow|Commands Section Required"),
-        ("transport", "DeviceServerDied|Device server died|device offline|host:transport:"),
-        ("connection", "ECONNREFUSED|NSURLErrorTimedOut|ConnectException"),
-        ("auth", "Authentication failed|Invalid access token"),
-        ("navigation", "was not handled by any navigator|No route named"),
-        ("assertion", "Assertion is false|No visible element found|Element not found"),
-    ]:
-        if re.search(signature, tail, re.I):
-            return category
+    return first_console_failure(console, record)
+
+
+# A native crash or explicit setup marker takes precedence in classify().
+# Inside one console, match in execution order, including within a line.
+CONSOLE_EVENTS = re.compile(
+    r"(?P<flow>Waiting for flows to complete|Running on |Running flow|Launch app|\[(?:Passed|Failed)\])"
+    r"|(?P<driver>iOS driver not ready in time)"
+    r"|(?P<setup>Unknown Property:|Error parsing flow|Commands Section Required)"
+    r"|(?P<transport>DeviceServerDied|Device server died|device offline|host:transport:"
+    r"|Device emulator-\d+ was requested, but it is not connected\.)"
+    r"|(?P<connection>ECONNREFUSED|NSURLErrorTimedOut|ConnectException)"
+    r"|(?P<auth>Authentication failed|Invalid access token)"
+    r"|(?P<navigation>was not handled by any navigator|No route named)"
+    r"|(?P<assertion>Assertion is false|No visible element found|Element not found)",
+    re.IGNORECASE,
+)
+
+
+def first_console_failure(console, record):
+    startup = (record.get("platform") == "ios" and record.get("junit") == "missing"
+               and not (console.parent / "junit.xml").exists()
+               and not any((console.parent / "debug").rglob("commands.json")))
+    with console.open(encoding="utf-8", errors="replace") as stream:
+        for line in stream:
+            for event in CONSOLE_EVENTS.finditer(line):
+                if event.lastgroup == "flow":
+                    startup = False
+                elif event.lastgroup != "driver" or startup:
+                    return event.lastgroup
     return "unknown"
 
 
