@@ -90,6 +90,19 @@ export function useConversation(
   const [reloadToken, setReloadToken] = useState(0);
   const [archiveBlock, dispatch] = useReducer(archiveBlockReducer, initialArchiveBlockState);
 
+  // A read can finish just before unmount. Aborting the request alone
+  // cannot retract a scroll that was already queued for the next paint.
+  const lifetime = useRef<AbortSignal | null>(null);
+  const pendingScroll = useRef<number | null>(null);
+  const scheduleScroll = useCallback((signal: AbortSignal) => {
+    if (signal.aborted) return;
+    if (pendingScroll.current !== null) cancelAnimationFrame(pendingScroll.current);
+    pendingScroll.current = requestAnimationFrame(() => {
+      pendingScroll.current = null;
+      if (!signal.aborted) scrollToEnd();
+    });
+  }, [scrollToEnd]);
+
   const load = useCallback(
     async (signal: AbortSignal, mode: 'initial' | 'refresh') => {
       if (!accessToken || !conversationId) {
@@ -120,7 +133,7 @@ export function useConversation(
         setDetail(next.data);
         setSource(next.source);
         setCachedAt(next.cachedAt);
-        requestAnimationFrame(scrollToEnd);
+        scheduleScroll(signal);
       } catch (err: unknown) {
         if (signal.aborted || (err instanceof Error && err.name === 'AbortError')) {
           return;
@@ -138,13 +151,19 @@ export function useConversation(
         }
       }
     },
-    [accessToken, conversationId, memberId, scrollToEnd],
+    [accessToken, conversationId, memberId, scheduleScroll],
   );
 
   useEffect(() => {
     const controller = new AbortController();
+    lifetime.current = controller.signal;
     void load(controller.signal, 'initial');
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      lifetime.current = null;
+      if (pendingScroll.current !== null) cancelAnimationFrame(pendingScroll.current);
+      pendingScroll.current = null;
+    };
   }, [load, reloadToken]);
 
   const reload = useCallback(() => {
@@ -152,8 +171,7 @@ export function useConversation(
   }, []);
 
   const refresh = useCallback(() => {
-    const controller = new AbortController();
-    void load(controller.signal, 'refresh');
+    if (lifetime.current) void load(lifetime.current, 'refresh');
   }, [load]);
 
   const sendReply = useCallback(
@@ -162,13 +180,14 @@ export function useConversation(
         throw new Error('Sign in to continue.');
       }
 
+      const signal = lifetime.current;
       const queued = await enqueueMessageReply({
         memberId,
         conversationId,
         body,
       });
       void flushOfflineQueue();
-      requestAnimationFrame(scrollToEnd);
+      if (signal) scheduleScroll(signal);
 
       void (async () => {
         try {
@@ -180,6 +199,8 @@ export function useConversation(
             queued.operationId,
           );
           await removeOfflineItem(queued.operationId);
+          // Finish delivery even if the user has navigated away.
+          if (!signal || signal.aborted) return;
           setDetail(next);
           setSource('network');
           setCachedAt(new Date().toISOString());
@@ -188,7 +209,7 @@ export function useConversation(
         }
       })();
     },
-    [accessToken, conversationId, memberId, scrollToEnd],
+    [accessToken, conversationId, memberId, scheduleScroll],
   );
 
   const submitReport = useCallback(

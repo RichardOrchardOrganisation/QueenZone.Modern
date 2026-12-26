@@ -4,12 +4,12 @@ import {
   Alert,
   FlatList,
   KeyboardAvoidingView,
-  Platform,
   StyleSheet,
   Text,
   View,
   type ListRenderItem,
 } from 'react-native';
+import { useEnvBannerOffset } from '../../ui/EnvBanner';
 import { useHeaderHeight } from '@react-navigation/elements';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -56,7 +56,7 @@ export function ConversationScreen({ navigation, route }: Props) {
 function ConversationThread({ navigation, route }: Props) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
-  const headerHeight = useHeaderHeight();
+  const keyboardOffset = useHeaderHeight() + useEnvBannerOffset();
   const { accessToken, profile } = useSession();
   const listRef = useRef<FlatList<ThreadListItem<DisplayMessage>>>(null);
   const conversationId = parseConversationId(route.params.id);
@@ -230,8 +230,8 @@ function ConversationThread({ navigation, route }: Props) {
     <KeyboardAvoidingView
       testID={testIds.conversationScreen}
       style={[styles.flex, { backgroundColor: c.surfacePage }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? headerHeight : 0}
+      behavior="padding"
+      keyboardVerticalOffset={keyboardOffset}
     >
       <FlatList
         ref={listRef}

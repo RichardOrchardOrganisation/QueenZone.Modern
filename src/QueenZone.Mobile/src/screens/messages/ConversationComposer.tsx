@@ -25,7 +25,7 @@ type Props = {
 /**
  * Home-indicator inset stays when the keyboard is closed. On iOS, drop it
  * while the keyboard is open so it does not stack on KeyboardAvoidingView
- * padding. Android keeps the safe-area inset (adjustResize).
+ * padding. Android keeps its inset. The thread handles keyboard overlap.
  */
 export function conversationComposerPaddingBottom(
   insetBottom: number,

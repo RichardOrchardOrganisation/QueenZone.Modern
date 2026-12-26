@@ -1,10 +1,11 @@
+import { useEnvBannerOffset } from '../../ui/EnvBanner';
 import { useHeaderHeight } from '@react-navigation/elements';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FlatList,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -43,7 +44,7 @@ export function ComposeMessageScreen({ navigation }: Props) {
 }
 
 function ComposeForm({ navigation }: Pick<Props, 'navigation'>) {
-  const headerHeight = useHeaderHeight();
+  const keyboardOffset = useHeaderHeight() + useEnvBannerOffset();
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const { accessToken, profile } = useSession();
@@ -161,102 +162,119 @@ function ComposeForm({ navigation }: Pick<Props, 'navigation'>) {
     }
   }, [accessToken, draft, navigation, profile?.memberId, recipient]);
 
+  const fields = (
+    <>
+      <Text style={[type.meta, { color: c.textMuted }]}>To</Text>
+      {recipient ? (
+        <View style={[styles.recipientChip, { borderColor: c.border, backgroundColor: c.surfaceCard }]}>
+          <Text style={[type.body, { color: c.textPrimary, flex: 1 }]}>{recipient.displayName}</Text>
+          <Pressable
+            onPress={clearRecipient}
+            accessibilityRole="button"
+            accessibilityLabel="Change recipient"
+            disabled={submitting}
+          >
+            <Text style={[type.meta, { color: c.accentPrimary }]}>Change</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <>
+          <TextInput
+            testID={testIds.composeMessageRecipient}
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search by display name"
+            placeholderTextColor={c.textMuted}
+            accessibilityLabel="Recipient search"
+            autoCapitalize="words"
+            autoCorrect={false}
+            editable={!submitting}
+            style={[
+              styles.field,
+              styles.singleLine,
+              {
+                color: c.textPrimary,
+                borderColor: c.border,
+                backgroundColor: c.surfaceCard,
+              },
+            ]}
+          />
+          {searching ? <Text style={[type.caption, { color: c.textMuted }]}>Searching…</Text> : null}
+          {searchError ? <Text style={[type.caption, { color: c.textSecondary }]}>{searchError}</Text> : null}
+          {!searching && query.trim() && matches.length === 0 && !searchError ? (
+            <Text style={[type.caption, { color: c.textMuted }]}>No members matched that name.</Text>
+          ) : null}
+          <FlatList
+            data={matches}
+            keyExtractor={(item) => item.memberId}
+            keyboardShouldPersistTaps="handled"
+            style={styles.matches}
+            renderItem={({ item }) => (
+              <Pressable
+                testID={`${testIds.composeMessageRecipientPrefix}${item.memberId}`}
+                onPress={() => {
+                  setRecipient(item);
+                  setQuery(item.displayName);
+                  setMatches([]);
+                  setSubmitError(null);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`Message ${item.displayName}`}
+                style={[styles.matchRow, { borderBottomColor: c.hairline }]}
+              >
+                <Text style={[type.body, { color: c.textPrimary }]}>{item.displayName}</Text>
+              </Pressable>
+            )}
+          />
+        </>
+      )}
+
+      <Text style={[type.meta, { color: c.textMuted, marginTop: space.xs }]}>Message</Text>
+      <TextInput
+        testID={testIds.composeMessageBody}
+        value={draft}
+        onChangeText={setDraft}
+        placeholder="Write a message"
+        placeholderTextColor={c.textMuted}
+        accessibilityLabel="Message body"
+        multiline
+        textAlignVertical="top"
+        autoCapitalize="sentences"
+        maxLength={conversationBodyMaxLength}
+        editable={!submitting}
+        style={[
+          styles.field,
+          styles.bodyField,
+          {
+            color: c.textPrimary,
+            borderColor: c.border,
+            backgroundColor: c.surfaceCard,
+          },
+        ]}
+      />
+      {submitError ? <Text style={[type.caption, { color: c.textSecondary }]}>{submitError}</Text> : null}
+    </>
+  );
+
   return (
     <KeyboardAvoidingView
       style={[styles.flex, { backgroundColor: c.surfacePage }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? headerHeight : 0}
+      behavior="padding"
+      keyboardVerticalOffset={keyboardOffset}
     >
       <View style={[styles.body, { paddingBottom: Math.max(insets.bottom, space.md) }]}>
-        <Text style={[type.meta, { color: c.textMuted }]}>To</Text>
+        {/* Keep Send outside the scrolling editor. Leave search in its own FlatList. */}
         {recipient ? (
-          <View style={[styles.recipientChip, { borderColor: c.border, backgroundColor: c.surfaceCard }]}>
-            <Text style={[type.body, { color: c.textPrimary, flex: 1 }]}>{recipient.displayName}</Text>
-            <Pressable
-              onPress={clearRecipient}
-              accessibilityRole="button"
-              accessibilityLabel="Change recipient"
-              disabled={submitting}
-            >
-              <Text style={[type.meta, { color: c.accentPrimary }]}>Change</Text>
-            </Pressable>
-          </View>
+          <ScrollView
+            style={styles.flex}
+            contentContainerStyle={styles.editor}
+            keyboardShouldPersistTaps="handled"
+          >
+            {fields}
+          </ScrollView>
         ) : (
-          <>
-            <TextInput
-              testID={testIds.composeMessageRecipient}
-              value={query}
-              onChangeText={setQuery}
-              placeholder="Search by display name"
-              placeholderTextColor={c.textMuted}
-              accessibilityLabel="Recipient search"
-              autoCapitalize="words"
-              autoCorrect={false}
-              editable={!submitting}
-              style={[
-                styles.field,
-                styles.singleLine,
-                {
-                  color: c.textPrimary,
-                  borderColor: c.border,
-                  backgroundColor: c.surfaceCard,
-                },
-              ]}
-            />
-            {searching ? <Text style={[type.caption, { color: c.textMuted }]}>Searching…</Text> : null}
-            {searchError ? <Text style={[type.caption, { color: c.textSecondary }]}>{searchError}</Text> : null}
-            {!searching && query.trim() && matches.length === 0 && !searchError ? (
-              <Text style={[type.caption, { color: c.textMuted }]}>No members matched that name.</Text>
-            ) : null}
-            <FlatList
-              data={matches}
-              keyExtractor={(item) => item.memberId}
-              keyboardShouldPersistTaps="handled"
-              style={styles.matches}
-              renderItem={({ item }) => (
-                <Pressable
-                  testID={`${testIds.composeMessageRecipientPrefix}${item.memberId}`}
-                  onPress={() => {
-                    setRecipient(item);
-                    setQuery(item.displayName);
-                    setMatches([]);
-                    setSubmitError(null);
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Message ${item.displayName}`}
-                  style={[styles.matchRow, { borderBottomColor: c.hairline }]}
-                >
-                  <Text style={[type.body, { color: c.textPrimary }]}>{item.displayName}</Text>
-                </Pressable>
-              )}
-            />
-          </>
+          <View style={[styles.flex, styles.editor]}>{fields}</View>
         )}
-
-        <Text style={[type.meta, { color: c.textMuted, marginTop: space.md }]}>Message</Text>
-        <TextInput
-          testID={testIds.composeMessageBody}
-          value={draft}
-          onChangeText={setDraft}
-          placeholder="Write a message"
-          placeholderTextColor={c.textMuted}
-          accessibilityLabel="Message body"
-          multiline
-          textAlignVertical="top"
-          autoCapitalize="sentences"
-          maxLength={conversationBodyMaxLength}
-          editable={!submitting}
-          style={[
-            styles.field,
-            styles.bodyField,
-            {
-              color: c.textPrimary,
-              borderColor: c.border,
-              backgroundColor: c.surfaceCard,
-            },
-          ]}
-        />
-        {submitError ? <Text style={[type.caption, { color: c.textSecondary }]}>{submitError}</Text> : null}
         <Button
           label="Send message"
           testID={testIds.composeMessageSubmit}
@@ -276,8 +294,12 @@ const styles = StyleSheet.create({
   body: {
     flex: 1,
     paddingHorizontal: space.xl,
-    paddingTop: space.lg,
-    gap: space.sm,
+    gap: space.xs,
+  },
+  editor: {
+    flexGrow: 1,
+    paddingTop: space.sm,
+    gap: space.xs,
   },
   field: {
     borderWidth: 1,
@@ -291,7 +313,12 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   bodyField: {
-    minHeight: 140,
+    // A fixed minimum can push Send behind the keyboard on a compact screen.
+    maxHeight: 140,
+    flexBasis: 0,
+    flexGrow: 1,
+    flexShrink: 1,
+    minHeight: 48,
     paddingTop: 12,
     paddingBottom: 12,
   },
@@ -305,6 +332,7 @@ const styles = StyleSheet.create({
     gap: space.md,
   },
   matches: {
+    minHeight: 48,
     maxHeight: 180,
   },
   matchRow: {
