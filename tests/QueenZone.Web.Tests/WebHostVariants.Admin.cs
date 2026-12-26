@@ -52,6 +52,8 @@ public static partial class WebHostVariants
         AddIsolatedAdminNews(services, context);
         context.NewsAi ??= new ConfigurableNewsAiClient();
         context.NewsAgentRunRequests ??= new SharedNewsAgentRunRequestStore();
+        services.RemoveAll<INewsDiscoveryHttpClient>();
+        services.AddSingleton<INewsDiscoveryHttpClient, AdminDiscoveryArticleFixture>();
         services.RemoveAll<INewsAiClient>();
         services.AddSingleton<INewsAiClient>(context.NewsAi);
         services.RemoveAll<SharedNewsAgentRunRequestStore>();

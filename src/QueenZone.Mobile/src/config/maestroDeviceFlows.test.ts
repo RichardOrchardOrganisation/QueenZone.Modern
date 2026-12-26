@@ -68,6 +68,18 @@ describe('Maestro device flows (#1281)', () => {
     }
   });
 
+  it('uses explicit message actions and verifies the reply outside the draft', () => {
+    const flow = readMaestro('flows/13-messages-lifecycle.yaml').replace(/^#.*\n/gm, '');
+    assert.doesNotMatch(flow, /hideKeyboard|optional:|retry:/);
+    for (const action of ['compose-message-submit', 'conversation-reply-submit']) {
+      assert.equal(flow.match(new RegExp('id: ' + action, 'g'))?.length, 1);
+    }
+    assert.match(flow, /inputText: Release message lifecycle\n- tapOn:\n    id: compose-message-submit/);
+    assert.match(flow, /inputText: Release reply lifecycle\n- tapOn:\n    id: conversation-reply-submit/);
+    assert.match(flow, /visible:\n      text: Release reply lifecycle\n      above:\n        id: conversation-composer/);
+    assert.match(flow, /conversation-archive[\s\S]*inbox-archived[\s\S]*Unarchive[\s\S]*You have no archived conversations/);
+  });
+
   it('covers message, forum, and submission outcomes through stable selectors', () => {
     const messages = readMaestro('flows/13-messages-lifecycle.yaml');
     assert.match(messages, /id: compose-message-recipient/);

@@ -1,3 +1,4 @@
+import * as banner from '../../ui/EnvBanner';
 import { componentProps, getHostByType } from '../../test/renderer';
 import { Alert, FlatList, Keyboard, KeyboardAvoidingView, Platform } from 'react-native';
 import { act, fireEvent, screen, userEvent, waitFor } from '@testing-library/react-native';
@@ -710,20 +711,22 @@ describe('ConversationScreen', () => {
     addListener.mockRestore();
   });
 
-  it('leaves KeyboardAvoidingView behavior undefined on Android', async () => {
+  it('compensates for keyboard overlap on edge-to-edge Android with the native header', async () => {
     const originalOs = Platform.OS;
     Object.defineProperty(Platform, 'OS', { configurable: true, value: 'android' });
 
+    const offset = jest.spyOn(banner, 'useEnvBannerOffset').mockReturnValue(63);
     try {
       fetchConversationMock.mockResolvedValue(conversationDetail([]));
       await renderConversation();
       await waitFor(() => expect(screen.getByLabelText('Reply')).toBeOnTheScreen());
 
       const avoiding = componentProps(KeyboardAvoidingView);
-      expect(avoiding.props.behavior).toBeUndefined();
-      expect(avoiding.props.keyboardVerticalOffset).toBe(0);
+      expect(avoiding.props.behavior).toBe('padding');
+      expect(avoiding.props.keyboardVerticalOffset).toBe(testHeaderHeight + 63);
       expect(screen.getByTestId(testIds.conversationComposer)).toHaveStyle({ paddingBottom: 34 });
     } finally {
+      offset.mockRestore();
       Object.defineProperty(Platform, 'OS', { configurable: true, value: originalOs });
     }
   });

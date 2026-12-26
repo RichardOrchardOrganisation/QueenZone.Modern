@@ -60,6 +60,43 @@ jobs:
       pull-requests: write
       actions: write
     steps:
+      # The pinned 0.6.2 publisher lists jobs for every producer. A run pending
+      # the concurrency slot is visible by SHA but its jobs endpoint returns 404.
+      # Its completion event will refresh the links. Do not delay waiver removal.
+      - name: Check whether producer job lists are available
+        id: producers
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const number = Number(context.payload.inputs?.pr || 0);
+            const getPull = async () => (await github.rest.pulls.get({ ...context.repo, pull_number: number })).data;
+            const sha = number ? (await getPull()).head.sha : context.payload.workflow_run.head_sha;
+            const runs = (await github.paginate(github.rest.actions.listWorkflowRunsForRepo, {
+              ...context.repo, head_sha: sha, per_page: 100
+            })).filter(run => run.head_sha === sha && ['pull_request', 'workflow_dispatch'].includes(run.event));
+            const ci = '.github/workflows/ci.yml';
+            const device = '.github/workflows/mobile-device-smoke.yml';
+            const waiting = run => ['pending', 'queued', 'requested', 'waiting'].includes(run.status);
+            if (!runs.some(run => (run.path === device || run.path === ci) && waiting(run))) return true;
+            core.info('Waiting for the pending producer completion event before publishing links.');
+            // Only a numeric metadata dispatch may request a gate-only refresh.
+            // A CI completion must never rerun itself.
+            if (!number) return false;
+            const latest = runs.filter(run => run.path === ci && run.event === 'pull_request')
+              .sort((a, b) => b.id - a.id)[0];
+            if (!latest || waiting(latest)) return false;
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+              ...context.repo, run_id: latest.id, filter: 'latest', per_page: 100
+            });
+            const gate = jobs.find(job => job.name === 'e2e-test' && job.status === 'completed');
+            if (gate) {
+              const pull = await getPull();
+              if (pull.state === 'open' && pull.head.sha === sha) {
+                await github.rest.actions.reRunJobForWorkflowRun({ ...context.repo, job_id: gate.id });
+              }
+            }
+            return false;
       # Pinned shared code reads only default-branch JSON. No application checkout.
       - name: Link uploaded evidence and refresh required gate
+        if: steps.producers.outputs.result == 'true'
         uses: RichardOrchardOrganisation/development-standards/actions/publish-ui-proof@e9475401ae24682692bfdc15b7464a3cb32a195a # 0.6.2 pragma: allowlist secret

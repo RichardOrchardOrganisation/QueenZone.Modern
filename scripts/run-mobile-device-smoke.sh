@@ -58,6 +58,7 @@ fixture="${QUEENZONE_MOBILE_CONTRACT_FIXTURE:-$root/src/QueenZone.Mobile/contrac
 host_log="${SMOKE_HOST_LOG:-$results_dir/contract-host.log}"
 android_logcat_pid=""
 android_watchdog_pid=""
+android_log_since=""
 
 usage() {
   sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
@@ -324,6 +325,11 @@ collect_android_tombstone() {
       *) continue ;;
     esac
     remote="/data/tombstones/${entry}"
+    if [[ -n "${android_log_since:-}" ]]; then
+      local modified
+      modified="$(run_with_timeout "$ANDROID_ADB_PROBE_TIMEOUT_SECONDS" adb shell stat -c %Y "$remote" 2>/dev/null | tr -d '\r' || true)"
+      [[ "$modified" =~ ^[0-9]+$ && "$modified" -ge "${android_log_since%.*}" ]] || continue
+    fi
     content="$(run_with_timeout "$ANDROID_ADB_PROBE_TIMEOUT_SECONDS" adb exec-out cat "$remote" 2>/dev/null || true)"
     if printf '%s' "$content" | grep -Eq 'org\.queenzone\.mobile|ueenzone\.mobile'; then
       printf '%s\n' "$content" > "$results_dir/tombstone"
@@ -342,7 +348,7 @@ collect_android_crash_artifacts() {
     return 0
   fi
   if [[ ! -s "$results_dir/logcat-crash.txt" ]]; then
-    run_with_timeout 30 adb logcat -b crash -d > "$results_dir/logcat-crash.txt" 2>/dev/null || true
+    run_with_timeout 30 adb logcat -b crash -d ${android_log_since:+-T "$android_log_since"} > "$results_dir/logcat-crash.txt" 2>/dev/null || true
   fi
   if [[ ! -s "$results_dir/tombstone" ]]; then
     collect_android_tombstone
@@ -783,11 +789,16 @@ start_android_logcat() {
     wait "$android_logcat_pid" 2>/dev/null || true
     android_logcat_pid=""
   fi
-  if [[ -s "$results_dir/logcat.txt" ]]; then
-    adb logcat -v threadtime >> "$results_dir/logcat.txt" 2>>"$results_dir/logcat.err" &
-  else
-    adb logcat -v threadtime > "$results_dir/logcat.txt" 2>"$results_dir/logcat.err" &
+  # Bound the stream to this run using the device clock. Reconnecting to
+  # logcat otherwise replays old buffer entries. Never clear shared buffers.
+  android_log_since="$(run_with_timeout "$ANDROID_ADB_PROBE_TIMEOUT_SECONDS" adb shell date +%s 2>/dev/null | tr -d '\r' || true)"
+  if [[ ! "$android_log_since" =~ ^[0-9]+$ ]]; then
+    echo "Cannot establish the Android device log start time." >&2
+    write_android_transport_marker "device-clock-unavailable"
+    return 1
   fi
+  android_log_since="$android_log_since.000"
+  adb logcat -T "$android_log_since" -v threadtime > "$results_dir/logcat.txt" 2>"$results_dir/logcat.err" &
   android_logcat_pid=$!
   echo "android_logcat_pid=$android_logcat_pid" >> "$results_dir/harness.log"
 }
@@ -823,7 +834,7 @@ collect_diagnostics() {
     # Streaming logcat is started while the device is alive. A post-death
     # `adb logcat -d` overwrite would replace that file with empty output.
     if [[ ! -s "$results_dir/logcat.txt" ]] && command -v adb >/dev/null; then
-      run_with_timeout 30 adb logcat -d > "$results_dir/logcat.txt" 2>/dev/null || true
+      run_with_timeout 30 adb logcat -d ${android_log_since:+-T "$android_log_since"} > "$results_dir/logcat.txt" 2>/dev/null || true
     fi
     collect_android_crash_artifacts
   fi
@@ -1245,10 +1256,15 @@ if [[ "$suite" = "journeys" ]]; then
   push_attach_fixture
 fi
 
-# Installer writes $HOME/.maestro/bin. GITHUB_PATH should expose it to later
-# steps; iOS smoke 33733955768 still failed with "Maestro is not on PATH"
-# after the install step. Always prepend before probing (#1281).
-if [[ -d "${HOME}/.maestro/bin" ]]; then
+# CI must run the checksum-verified job installation. A developer's
+# existing installation is a fallback for local runs only.
+if [[ -n "${QZ_MAESTRO_BIN:-}" ]]; then
+  if [[ ! -x "$QZ_MAESTRO_BIN/maestro" ]]; then
+    echo "Pinned Maestro installation is missing." >&2
+    exit 1
+  fi
+  export PATH="$QZ_MAESTRO_BIN:$PATH"
+elif ! command -v maestro >/dev/null && [[ -d "${HOME}/.maestro/bin" ]]; then
   PATH="${HOME}/.maestro/bin:${PATH}"
   export PATH
 fi
@@ -1458,6 +1474,13 @@ if [[ "$platform" = "android" ]] \
       sleep 2
     done
     if [[ "$android_ready" = true ]]; then
+      stop_android_side_processes
+      mkdir -p "$results_dir/crash-attempt-$maestro_invocation"
+      for file in logcat.txt logcat.err logcat-crash.txt tombstone; do
+        if [[ -f "$results_dir/$file" ]]; then
+          mv "$results_dir/$file" "$results_dir/crash-attempt-$maestro_invocation/"
+        fi
+      done
       start_android_logcat
       start_android_watchdog
       adb install -r "$apk"
@@ -1592,6 +1615,9 @@ if [[ "$maestro_status" -ne 0 ]]; then
     if [[ ! -f "$results_dir/ios-driver-failure" ]]; then
       write_ios_driver_marker "driver-timeout-unrecovered"
     fi
+  elif [[ ! -s "$results_dir/junit.xml" ]] && grep -Eiq 'Unknown Property:|Error parsing flow|Commands Section Required' "$maestro_console_log"; then
+    android_failure_class="flow_configuration"
+    echo "Maestro failing cause: invalid flow configuration before execution" >&2
   else
     echo "Maestro failing cause: selector or assertion miss" >&2
   fi

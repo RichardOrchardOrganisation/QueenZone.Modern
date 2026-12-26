@@ -124,7 +124,8 @@ public static class MobileApiContractHost
 
         // Widget preference proof must not depend on the calendar matching historical sample rows.
         var history = scope.ServiceProvider.GetRequiredService<SharedQueenHistoryStore>();
-        var today = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime.Date;
+        var now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow();
+        var today = now.UtcDateTime.Date;
         if (!history.GetAll().Any(item => item.Title == TimelineSeedTitle && item.EventDate.Date == today))
         {
             history.Create(new AdminQueenHistoryDraft(
@@ -137,6 +138,7 @@ public static class MobileApiContractHost
             MemberId,
             MemberEmail,
             MemberDisplayName,
+            now,
             isSuspended: false,
             cancellationToken);
         await EnsureMemberAsync(
@@ -144,6 +146,7 @@ public static class MobileApiContractHost
             OtherMemberId,
             OtherMemberEmail,
             OtherMemberDisplayName,
+            now,
             isSuspended: false,
             cancellationToken);
         await EnsureMemberAsync(
@@ -151,9 +154,14 @@ public static class MobileApiContractHost
             SuspendedMemberId,
             SuspendedMemberEmail,
             SuspendedMemberDisplayName,
+            now,
             isSuspended: true,
             cancellationToken);
 
+        // Fixture history must predate the longest rolling forum window (one hour).
+        // Otherwise the poll and attachment starters consume both new-member posts
+        // before a fast device can submit its first reply.
+        var forumHistory = now.AddHours(-2);
         var created = await forumWrite.CreateThreadAsync(
             new NewForumThread(
                 CategoryId: 1,
@@ -161,7 +169,7 @@ public static class MobileApiContractHost
                 AuthorDisplayName: MemberDisplayName,
                 Subject: "Contract poll topic",
                 Body: "<p>Seeded for consumer-contract 409 coverage.</p>",
-                CreatedAt: DateTimeOffset.UtcNow,
+                CreatedAt: forumHistory,
                 Poll: new NewForumPoll(
                     "Best Queen album?",
                     false,
@@ -174,7 +182,6 @@ public static class MobileApiContractHost
         var poll = await polls.GetPollWithResultsAsync(created.TopicId, MemberId, cancellationToken: cancellationToken)
             ?? throw new InvalidOperationException("Contract host poll seed did not materialize.");
 
-        var seededAt = DateTimeOffset.UtcNow;
         var attach = await forumWrite.CreateThreadAsync(
             new NewForumThread(
                 CategoryId: 1,
@@ -182,20 +189,20 @@ public static class MobileApiContractHost
                 AuthorDisplayName: MemberDisplayName,
                 Subject: AttachTopicSubject,
                 Body: "<p>Unlocked topic for the Maestro attach journey.</p>",
-                CreatedAt: seededAt),
+                CreatedAt: forumHistory.AddMinutes(1)),
             cancellationToken);
 
         var discussionTopicId = await EnsurePublishedNewsDiscussionAsync(
             adminNews,
             forumWrite,
-            seededAt,
+            forumHistory.AddMinutes(2),
             cancellationToken);
 
         var unread = await privateMessages.SendNewOrExistingAsync(
             OtherMemberId,
             MemberId,
             UnreadSeedBody,
-            seededAt,
+            now,
             cancellationToken);
         if (!unread.Succeeded)
         {
@@ -333,6 +340,7 @@ public static class MobileApiContractHost
         Guid id,
         string email,
         string displayName,
+        DateTimeOffset now,
         bool isSuspended,
         CancellationToken cancellationToken)
     {
@@ -348,9 +356,9 @@ public static class MobileApiContractHost
                 Id = id,
                 Email = email,
                 DisplayName = displayName,
-                CreatedAt = DateTime.UtcNow,
+                CreatedAt = now.AddHours(-3).UtcDateTime,
                 IsSuspended = isSuspended,
-                SuspendedAt = isSuspended ? DateTime.UtcNow : null,
+                SuspendedAt = isSuspended ? now.UtcDateTime : null,
                 SuspendedReason = isSuspended ? "Contract host suspended member" : null,
             },
             cancellationToken);

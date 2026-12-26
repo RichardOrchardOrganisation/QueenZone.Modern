@@ -5,6 +5,30 @@ using QueenZone.Web;
 
 namespace QueenZone.Web.Tests;
 
+// Draft generation refreshes the source before asking for structured content.
+// Keep the real parser, evidence store and draft pipeline. No network fallback.
+internal sealed class AdminDiscoveryArticleFixture : INewsDiscoveryHttpClient
+{
+    public const string ArticleText = "Queen have announced new tour dates for 2026 across Europe and the UK.";
+
+    public async Task<string> GetStringAsync(string url, CancellationToken cancellationToken = default)
+        => (await GetAsync(url, cancellationToken)).Body;
+
+    public Task<NewsDiscoveryHttpResponse> GetAsync(string url, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (url is not ("https://www.queenonline.com/news/tour-2026" or
+            "https://www.queenonline.com/news/review-candidate" or
+            "https://www.queenonline.com/news/reject-candidate"))
+        {
+            throw new InvalidOperationException("No article fixture for this admin discovery source.");
+        }
+
+        var html = $"<html><head><title>Queen announce tour</title></head><body><article><p>{ArticleText}</p></article></body></html>";
+        return Task.FromResult(new NewsDiscoveryHttpResponse(url, "text/html", html));
+    }
+}
+
 internal sealed class ConfigurableNewsAiClient : INewsAiClient
 {
     internal const string SampleDraftJson = """
@@ -27,23 +51,28 @@ internal sealed class ConfigurableNewsAiClient : INewsAiClient
     public bool IsEnabled { get; set; } = true;
 
     public string Content { get; set; } = SampleDraftJson;
+    public int CompletionCount { get; private set; }
 
     public void Reset()
     {
         IsEnabled = true;
         Content = SampleDraftJson;
+        CompletionCount = 0;
     }
 
     public Task<NewsAiChatCompletion> CompleteChatAsync(
         NewsAiChatRequest request,
-        CancellationToken cancellationToken = default) =>
-        Task.FromResult(new NewsAiChatCompletion(
+        CancellationToken cancellationToken = default)
+    {
+        CompletionCount++;
+        return Task.FromResult(new NewsAiChatCompletion(
             Content,
             "openai/gpt-4.1-mini",
             1,
             1,
             0.0001m,
             false));
+    }
 }
 
 internal sealed class StubGoogleAnalyticsTrafficService(GoogleAnalyticsTrafficSnapshot snapshot)

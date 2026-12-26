@@ -28,7 +28,7 @@ Use this process for a failed check, a timeout or an unexpected cancellation. Re
 4. **Track what remains.** Search for the same failing step, selector or stack in existing issues. Link or reopen the matching issue on recurrence. For a distinct unresolved or recurring failure, file an issue with evidence, owner or responsible team, next investigation and review date. If filing is unavailable, include those details in the handoff. Keep unrelated causes separate. A green rerun alone leaves the diagnosis open. Apply the [correction hierarchy](../../AGENTS.md#correction-hierarchy) to repeat defects.
 5. **Report before handoff.** Add the first result, evidence, classification, fix or issue link, and verification including any recovery to the PR and next agent's handoff. Update the record if CI fails later. Separate expected negative controls from unexpected failures.
 
-For example, a missing `EXPO_WEEKLY_PR_TOKEN` blocks the [weekly PR publisher](expo-weekly-update.md) before the dependency check. Report the blocked check, secret name and repository administrator action. Check existing credential mappings and least privileges before proposing another token. Never print secrets, request values in chat, expand unrelated credentials or bypass the check. Verify the affected workflow after provisioning.
+For example, a missing `EXPO_WEEKLY_APP_CLIENT_ID` repository variable or a rejected App federation policy blocks the [weekly PR publisher](expo-weekly-update.md) before the dependency check. Report the blocked check, the public configuration name and the repository administrator or organization owner action. Check existing credential mappings and least privileges before proposing another token. Never print secrets, request values in chat, expand unrelated credentials or bypass the check. Verify the affected workflow after provisioning.
 
 ## Test Layers
 
@@ -721,6 +721,8 @@ The backend is the same Testing contract host as #869: `ASPNETCORE_ENVIRONMENT=T
 7. **Classify before you fix.** Read the failing flow and selector the harness prints to the job summary, plus the screenshot and hierarchy, before changing a flow. A selector miss alone is not proof the test is flaky. Do not raise timeouts or add retries without a named cause.
 
 `node scripts/check-maestro-flows.mjs` enforces rules 1–4 (Scripts tests workflow). Suite flows that predate rule 1 are listed in `config/maestro-flow-baseline.json`; the check fails if a listed flow is fixed and not removed, so the list only shrinks. Never add entries by hand. The [reliability pilot](mobile-reliability-pilot.md) measures whether fixing a baselined flow under these rules actually stops its failures; record its findings under #2471 and tighten the rules here rather than in the pilot document.
+
+**Android package isolation (#2718)**. Self-hosted smoke, its infrastructure retry and release acceptance each use a private `ANDROID_AVD_HOME` in runner temporary storage. The wrapper stops the emulator before removing the attempt directory. The SDK and system image remain cached. An earlier dispatch may start after a newer scheduled build. A shared package store can then reject the older version code before Maestro starts. Disabling snapshot saves or clearing app data does not remove the installed APK. Keep the normal package version checks and the separate reserved emulator ports.
 
 **P0 release acceptance (#1411):** `maestro/release.yaml` is manually selected
 with `suite=release` and runs on both platforms through `mobile-android-release`

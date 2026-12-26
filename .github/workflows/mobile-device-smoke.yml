@@ -146,10 +146,16 @@ jobs:
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
           echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
 
+      - name: Verify self-hosted Android device SDK
+        working-directory: .
+        run: bash scripts/check-android-device-sdk.sh
+
       - name: Install mobile JS
+        id: dependencies
         run: npm ci
 
       - name: Build Testing web host
+        id: build-host
         working-directory: .
         run: |
           unset ConnectionStrings__QueenZoneLegacy || true
@@ -162,6 +168,7 @@ jobs:
         run: ./scripts/preinstall-android-ndk.sh
 
       - name: Assemble Android Release smoke APK
+        id: build-app
         env:
           EXPO_PUBLIC_APP_ENV: development
           EXPO_PUBLIC_API_BASE_URL: http://10.0.2.2:5098
@@ -176,16 +183,14 @@ jobs:
           ./gradlew --stop
 
       - name: Install Maestro
+        id: install-maestro
         working-directory: .
+        timeout-minutes: 8
+        run: bash scripts/install-device-maestro.sh
+
+      - name: Check Maestro on job PATH
         run: |
-          curl -Ls "https://get.maestro.mobile.dev" | bash
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
-          export PATH="$HOME/.maestro/bin:$PATH"
-          if ! command -v maestro >/dev/null; then
-            echo "::error::Maestro install finished but maestro is not on PATH ($HOME/.maestro/bin)."
-            ls -la "$HOME/.maestro/bin" || true
-            exit 1
-          fi
+          test "$(command -v maestro)" = "$QZ_MAESTRO_BIN/maestro"
           maestro --version
 
       # Compute prove_failure in this prior run step (schedule has no inputs,
@@ -220,7 +225,7 @@ jobs:
           unset ConnectionStrings__QueenZoneLegacy || true
           unset ConnectionStrings__BlobStorage || true
           unset ConnectionStrings__SqlServerTest || true
-          ./scripts/run-mobile-android-smoke-self-hosted.sh \
+          bash scripts/run-with-private-avd.sh ./scripts/run-mobile-android-smoke-self-hosted.sh \
             src/QueenZone.Mobile/android/app/build/outputs/apk/release/app-release.apk \
             $PROVE_FAILURE_ARGS
 
@@ -294,7 +299,7 @@ jobs:
           unset ConnectionStrings__QueenZoneLegacy || true
           unset ConnectionStrings__BlobStorage || true
           unset ConnectionStrings__SqlServerTest || true
-          ./scripts/run-mobile-android-smoke-self-hosted.sh \
+          bash scripts/run-with-private-avd.sh ./scripts/run-mobile-android-smoke-self-hosted.sh \
             src/QueenZone.Mobile/android/app/build/outputs/apk/release/app-release.apk \
             $PROVE_FAILURE_ARGS
 
@@ -422,6 +427,20 @@ jobs:
             (cd src/QueenZone.Mobile/android && run_with_timeout 30 ./gradlew --stop) || true
           fi
 
+      - name: Record device job outcome
+        if: always()
+        uses: ./.github/actions/mobile-device-report
+        with:
+          status: ${{ job.status }}
+          failed-step: >-
+            ${{ steps.dependencies.outcome == 'failure' && 'dependencies' ||
+                steps.build-host.outcome == 'failure' && 'build-host' ||
+                steps.build-app.outcome == 'failure' && 'build-app' ||
+                steps.install-maestro.outcome == 'failure' && 'install-maestro' ||
+                steps.android-smoke-retry.outcome == 'failure' && 'android-smoke-retry' ||
+                steps.android-smoke.outcome == 'failure' && 'android-smoke' ||
+                'setup-or-cleanup' }}
+
   # Same idle-Mac probe as ci.yml. Sibling Android-on-Mac jobs claim the Mini
   # so iOS goes to hosted macos-26 instead of queueing behind the emulator.
   choose-ios-runner:
@@ -463,11 +482,11 @@ jobs:
           echo "/opt/homebrew/sbin" >> "$GITHUB_PATH"
           echo "/usr/local/bin" >> "$GITHUB_PATH"
 
-      - name: Select latest available Xcode
+      - name: Select pinned device Xcode
         working-directory: .
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
-        run: bash ./scripts/select-ios-ci-xcode.sh
+        run: bash ./scripts/select-ios-ci-xcode.sh --device
 
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -499,6 +518,7 @@ jobs:
           package-manager-cache: false
 
       - name: Install mobile JS
+        id: dependencies
         run: npm ci
 
       - name: Verify self-hosted CocoaPods
@@ -522,6 +542,7 @@ jobs:
             cocoapods-smoke-${{ runner.os }}-
 
       - name: Build Testing web host
+        id: build-host
         working-directory: .
         run: |
           unset ConnectionStrings__QueenZoneLegacy || true
@@ -530,6 +551,7 @@ jobs:
           dotnet build tests/QueenZone.TestHost/QueenZone.TestHost.csproj --configuration Release
 
       - name: Build iOS Simulator Release smoke app
+        id: build-app
         env:
           EXPO_PUBLIC_APP_ENV: development
           EXPO_PUBLIC_API_BASE_URL: http://127.0.0.1:5098
@@ -555,19 +577,18 @@ jobs:
             build
 
       - name: Install Maestro
+        id: install-maestro
         working-directory: .
+        timeout-minutes: 8
+        run: bash scripts/install-device-maestro.sh
+
+      - name: Check Maestro on job PATH
         run: |
-          curl -Ls "https://get.maestro.mobile.dev" | bash
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
-          export PATH="$HOME/.maestro/bin:$PATH"
-          if ! command -v maestro >/dev/null; then
-            echo "::error::Maestro install finished but maestro is not on PATH ($HOME/.maestro/bin)."
-            ls -la "$HOME/.maestro/bin" || true
-            exit 1
-          fi
+          test "$(command -v maestro)" = "$QZ_MAESTRO_BIN/maestro"
           maestro --version
 
       - name: Create job iPhone Simulator
+        id: boot-simulator
         working-directory: .
         run: bash ./scripts/ios-ci-simulator.sh create
 
@@ -640,6 +661,7 @@ jobs:
       # the current shell does not. Recreate here so the retry harness and
       # always() cleanup target the fresh Simulator, not the one just deleted.
       - name: Recreate job iPhone Simulator for infra retry
+        id: reboot-simulator
         if: steps.ios-smoke-classify.outputs.retry == 'true'
         working-directory: .
         env:
@@ -766,6 +788,22 @@ jobs:
           fi
           exit 1
 
+      - name: Record device job outcome
+        if: always()
+        uses: ./.github/actions/mobile-device-report
+        with:
+          status: ${{ job.status }}
+          failed-step: >-
+            ${{ steps.dependencies.outcome == 'failure' && 'dependencies' ||
+                steps.build-host.outcome == 'failure' && 'build-host' ||
+                steps.build-app.outcome == 'failure' && 'build-app' ||
+                steps.install-maestro.outcome == 'failure' && 'install-maestro' ||
+                steps.boot-simulator.outcome == 'failure' && 'boot-simulator' ||
+                steps.reboot-simulator.outcome == 'failure' && 'reboot-simulator' ||
+                steps.ios-smoke-retry.outcome == 'failure' && 'ios-smoke-retry' ||
+                steps.ios-smoke.outcome == 'failure' && 'ios-smoke' ||
+                'setup-or-cleanup' }}
+
   mobile-android-journeys:
     name: Mobile Android extended device suite
     if: >-
@@ -819,9 +857,11 @@ jobs:
         working-directory: .
 
       - name: Install mobile JS
+        id: dependencies
         run: npm ci
 
       - name: Build Testing web host
+        id: build-host
         working-directory: .
         run: |
           unset ConnectionStrings__QueenZoneLegacy || true
@@ -851,6 +891,7 @@ jobs:
         run: node scripts/mobile-reliability-pilot.mjs prepare "$MOBILE_RELIABILITY_TRIAL"
 
       - name: Assemble Android Release smoke APK
+        id: build-app
         env:
           EXPO_PUBLIC_APP_ENV: development
           EXPO_PUBLIC_API_BASE_URL: http://10.0.2.2:5098
@@ -865,16 +906,14 @@ jobs:
           ./gradlew --stop
 
       - name: Install Maestro
+        id: install-maestro
         working-directory: .
+        timeout-minutes: 8
+        run: bash scripts/install-device-maestro.sh
+
+      - name: Check Maestro on job PATH
         run: |
-          curl -Ls "https://get.maestro.mobile.dev" | bash
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
-          export PATH="$HOME/.maestro/bin:$PATH"
-          if ! command -v maestro >/dev/null; then
-            echo "::error::Maestro install finished but maestro is not on PATH ($HOME/.maestro/bin)."
-            ls -la "$HOME/.maestro/bin" || true
-            exit 1
-          fi
+          test "$(command -v maestro)" = "$QZ_MAESTRO_BIN/maestro"
           maestro --version
 
       - name: Prepare Android journeys harness
@@ -895,6 +934,8 @@ jobs:
             echo "DEVICE_SUITE_ARGS=--suite journeys" >> "$GITHUB_ENV"
           fi
           SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          echo "$SDK_ROOT/emulator" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
           echo "ANDROID_SYSIMG_DIR=$SDK_ROOT/system-images/android-${ANDROID_EMULATOR_API_LEVEL}/${ANDROID_EMULATOR_TARGET}/${ANDROID_EMULATOR_ARCH}" >> "$GITHUB_ENV"
 
       # #2351: a truncated system-image zip ("Error on ZipFile unknown archive")
@@ -906,13 +947,18 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.ANDROID_SYSIMG_DIR }}
-          key: android-sysimg-${{ runner.os }}-api${{ env.ANDROID_EMULATOR_API_LEVEL }}-${{ env.ANDROID_EMULATOR_TARGET }}-${{ env.ANDROID_EMULATOR_ARCH }}-v1
+          key: android-sysimg-${{ runner.os }}-api${{ env.ANDROID_EMULATOR_API_LEVEL }}-${{ env.ANDROID_EMULATOR_TARGET }}-${{ env.ANDROID_EMULATOR_ARCH }}-${{ hashFiles('scripts/mobile-device-pins.sh') }}
 
       - name: Install Android emulator and system image
         id: android-emulator-install
         continue-on-error: true
         working-directory: .
-        run: ./scripts/preinstall-android-emulator.sh --results-dir src/QueenZone.Mobile/maestro-results
+        run: |
+          ./scripts/preinstall-android-emulator.sh --results-dir src/QueenZone.Mobile/maestro-results
+          bash scripts/check-android-device-sdk.sh || {
+            echo "Device SDK revision mismatch" > src/QueenZone.Mobile/maestro-results/android-install-failure
+            exit 1
+          }
 
       - name: Save Android emulator system image cache
         if: >-
@@ -921,7 +967,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.ANDROID_SYSIMG_DIR }}
-          key: android-sysimg-${{ runner.os }}-api${{ env.ANDROID_EMULATOR_API_LEVEL }}-${{ env.ANDROID_EMULATOR_TARGET }}-${{ env.ANDROID_EMULATOR_ARCH }}-v1
+          key: android-sysimg-${{ runner.os }}-api${{ env.ANDROID_EMULATOR_API_LEVEL }}-${{ env.ANDROID_EMULATOR_TARGET }}-${{ env.ANDROID_EMULATOR_ARCH }}-${{ hashFiles('scripts/mobile-device-pins.sh') }}
 
       # Hosted GHA Linux only: API 34 + stable emulator channel (#1458).
       # The first script line only runs after the emulator booted, so a missing
@@ -943,6 +989,7 @@ jobs:
           emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: |
+            bash scripts/check-android-device-sdk.sh
             mkdir -p src/QueenZone.Mobile/maestro-results && date -u +%Y-%m-%dT%H:%M:%SZ > src/QueenZone.Mobile/maestro-results/android-emulator-booted
             ./scripts/run-mobile-device-smoke.sh --platform android $DEVICE_SUITE_ARGS --skip-build --no-build --apk src/QueenZone.Mobile/android/app/build/outputs/apk/release/app-release.apk
 
@@ -1003,6 +1050,7 @@ jobs:
           emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: |
+            bash scripts/check-android-device-sdk.sh
             mkdir -p src/QueenZone.Mobile/maestro-results && date -u +%Y-%m-%dT%H:%M:%SZ > src/QueenZone.Mobile/maestro-results/android-emulator-booted
             ./scripts/run-mobile-device-smoke.sh --platform android $DEVICE_SUITE_ARGS --skip-build --no-build --apk src/QueenZone.Mobile/android/app/build/outputs/apk/release/app-release.apk
 
@@ -1112,6 +1160,22 @@ jobs:
           fi
           exit 1
 
+      - name: Record device job outcome
+        if: always()
+        uses: ./.github/actions/mobile-device-report
+        with:
+          status: ${{ job.status }}
+          failed-step: >-
+            ${{ steps.dependencies.outcome == 'failure' && 'dependencies' ||
+                steps.build-host.outcome == 'failure' && 'build-host' ||
+                steps.build-app.outcome == 'failure' && 'build-app' ||
+                steps.install-maestro.outcome == 'failure' && 'install-maestro' ||
+                steps.android-sysimg-cache.outcome == 'failure' && 'android-sysimg-cache' ||
+                steps.android-emulator-install.outcome == 'failure' && 'android-emulator-install' ||
+                steps.android-journeys-retry.outcome == 'failure' && 'android-journeys-retry' ||
+                steps.android-journeys.outcome == 'failure' && 'android-journeys' ||
+                'setup-or-cleanup' }}
+
   mobile-android-release:
     name: Mobile Android P0 release suite
     if: >-
@@ -1166,7 +1230,12 @@ jobs:
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
           echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
 
+      - name: Verify self-hosted Android device SDK
+        working-directory: .
+        run: bash scripts/check-android-device-sdk.sh
+
       - name: Install mobile JS
+        id: dependencies
         run: npm ci
 
       - name: Prepare Android release diagnostics
@@ -1176,6 +1245,7 @@ jobs:
           echo "job=mobile-android-release" > src/QueenZone.Mobile/maestro-results/harness.log
 
       - name: Build Testing web host
+        id: build-host
         working-directory: .
         run: |
           unset ConnectionStrings__QueenZoneLegacy || true
@@ -1188,6 +1258,7 @@ jobs:
         run: ./scripts/preinstall-android-ndk.sh
 
       - name: Assemble Android Release smoke APK
+        id: build-app
         env:
           EXPO_PUBLIC_APP_ENV: development
           EXPO_PUBLIC_API_BASE_URL: http://10.0.2.2:5098
@@ -1202,20 +1273,24 @@ jobs:
           ./gradlew --stop
 
       - name: Install Maestro
+        id: install-maestro
         working-directory: .
+        timeout-minutes: 8
+        run: bash scripts/install-device-maestro.sh
+
+      - name: Check Maestro on job PATH
         run: |
-          curl -Ls "https://get.maestro.mobile.dev" | bash
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
-          export PATH="$HOME/.maestro/bin:$PATH"
+          test "$(command -v maestro)" = "$QZ_MAESTRO_BIN/maestro"
           maestro --version
 
       - name: Run Android P0 release suite
+        id: android-release
         working-directory: .
         run: |
           unset ConnectionStrings__QueenZoneLegacy || true
           unset ConnectionStrings__BlobStorage || true
           unset ConnectionStrings__SqlServerTest || true
-          ./scripts/run-mobile-android-release-self-hosted.sh \
+          bash scripts/run-with-private-avd.sh ./scripts/run-mobile-android-release-self-hosted.sh \
             src/QueenZone.Mobile/android/app/build/outputs/apk/release/app-release.apk
 
       - name: Upload Android release diagnostics
@@ -1244,6 +1319,19 @@ jobs:
           if [ -x src/QueenZone.Mobile/android/gradlew ]; then
             (cd src/QueenZone.Mobile/android && run_with_timeout 30 ./gradlew --stop) || true
           fi
+
+      - name: Record device job outcome
+        if: always()
+        uses: ./.github/actions/mobile-device-report
+        with:
+          status: ${{ job.status }}
+          failed-step: >-
+            ${{ steps.dependencies.outcome == 'failure' && 'dependencies' ||
+                steps.build-host.outcome == 'failure' && 'build-host' ||
+                steps.build-app.outcome == 'failure' && 'build-app' ||
+                steps.install-maestro.outcome == 'failure' && 'install-maestro' ||
+                steps.android-release.outcome == 'failure' && 'android-release' ||
+                'setup-or-cleanup' }}
 
   mobile-ios-journeys:
     name: Mobile iOS extended device suite
@@ -1276,11 +1364,11 @@ jobs:
           echo "/opt/homebrew/sbin" >> "$GITHUB_PATH"
           echo "/usr/local/bin" >> "$GITHUB_PATH"
 
-      - name: Select latest available Xcode
+      - name: Select pinned device Xcode
         working-directory: .
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
-        run: bash ./scripts/select-ios-ci-xcode.sh
+        run: bash ./scripts/select-ios-ci-xcode.sh --device
 
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -1312,6 +1400,7 @@ jobs:
           package-manager-cache: false
 
       - name: Install mobile JS
+        id: dependencies
         run: npm ci
 
       - name: Verify self-hosted CocoaPods
@@ -1335,6 +1424,7 @@ jobs:
             cocoapods-smoke-${{ runner.os }}-
 
       - name: Build Testing web host
+        id: build-host
         working-directory: .
         run: |
           unset ConnectionStrings__QueenZoneLegacy || true
@@ -1350,6 +1440,7 @@ jobs:
         run: node scripts/mobile-reliability-pilot.mjs prepare "$MOBILE_RELIABILITY_TRIAL"
 
       - name: Build iOS Simulator Release smoke app
+        id: build-app
         env:
           EXPO_PUBLIC_APP_ENV: development
           EXPO_PUBLIC_API_BASE_URL: http://127.0.0.1:5098
@@ -1375,23 +1466,23 @@ jobs:
             build
 
       - name: Install Maestro
+        id: install-maestro
         working-directory: .
+        timeout-minutes: 8
+        run: bash scripts/install-device-maestro.sh
+
+      - name: Check Maestro on job PATH
         run: |
-          curl -Ls "https://get.maestro.mobile.dev" | bash
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
-          export PATH="$HOME/.maestro/bin:$PATH"
-          if ! command -v maestro >/dev/null; then
-            echo "::error::Maestro install finished but maestro is not on PATH ($HOME/.maestro/bin)."
-            ls -la "$HOME/.maestro/bin" || true
-            exit 1
-          fi
+          test "$(command -v maestro)" = "$QZ_MAESTRO_BIN/maestro"
           maestro --version
 
       - name: Create job iPhone Simulator
+        id: boot-simulator
         working-directory: .
         run: bash ./scripts/ios-ci-simulator.sh create
 
       - name: Run iOS device journeys
+        id: ios-journeys
         working-directory: .
         env:
           SUITE_INPUT: ${{ github.event.inputs.suite }}
@@ -1447,3 +1538,17 @@ jobs:
             src/QueenZone.Mobile/maestro-results/
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Record device job outcome
+        if: always()
+        uses: ./.github/actions/mobile-device-report
+        with:
+          status: ${{ job.status }}
+          failed-step: >-
+            ${{ steps.dependencies.outcome == 'failure' && 'dependencies' ||
+                steps.build-host.outcome == 'failure' && 'build-host' ||
+                steps.build-app.outcome == 'failure' && 'build-app' ||
+                steps.install-maestro.outcome == 'failure' && 'install-maestro' ||
+                steps.boot-simulator.outcome == 'failure' && 'boot-simulator' ||
+                steps.ios-journeys.outcome == 'failure' && 'ios-journeys' ||
+                'setup-or-cleanup' }}

@@ -8,7 +8,8 @@ import {
   reportConversationMessage,
   unblockConversationParticipant,
 } from '../../api/messages';
-import { conversationDetailFixture } from '../../test/fixtures';
+import { enqueueMessageReply, removeOfflineItem, type OfflineQueueItem } from '../../offlineQueue';
+import { conversationDetailFixture, deferred } from '../../test/fixtures';
 import { useConversation } from './useConversation';
 
 jest.mock('../../api/messages', () => ({
@@ -115,5 +116,91 @@ describe('useConversation unblock', () => {
     expect(result.current.unblockError).toBe('Could not unblock.');
     expect(result.current.detail?.hasBlockedOtherParticipant).toBe(true);
     expect(fetchConversationResultMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('conversation scroll ownership', () => {
+  const frames = new Map<number, FrameRequestCallback>();
+  const queued: OfflineQueueItem = {
+    schemaVersion: 1, operationId: 'op-1', memberId: 'member-1', kind: 'message.reply',
+    target: { conversationId }, payload: { body: 'hello' }, createdAt: cachedAt, updatedAt: cachedAt,
+    attemptCount: 0, nextRetryAt: cachedAt, state: 'queued', lastError: null,
+  };
+  const mount = () => renderHook(
+    (id: string) => useConversation(id, 'tok', 'member-1', { scrollToEnd, onArchived }),
+    { initialProps: conversationId },
+  );
+  function paint() {
+    const callbacks = [...frames.values()];
+    frames.clear();
+    callbacks.forEach(callback => callback(16));
+  }
+
+  beforeEach(() => {
+    frames.clear();
+    let sequence = 0;
+    jest.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(callback => {
+      frames.set(++sequence, callback);
+      return sequence;
+    });
+    jest.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(id => { if (id != null) frames.delete(id); });
+    scrollToEnd.mockReset();
+    fetchConversationResultMock.mockReset().mockResolvedValue({ data: openDetail(), source: 'network', cachedAt });
+    jest.mocked(enqueueMessageReply).mockReset().mockResolvedValue(queued);
+    jest.mocked(replyToConversation).mockReset().mockResolvedValue(openDetail());
+    jest.mocked(removeOfflineItem).mockReset();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('cancels the old frame when changing conversations and the final frame on unmount', async () => {
+    const hook = await mount();
+    expect(frames.size).toBe(1);
+    await hook.rerender('new-thread');
+    expect([...frames.keys()]).toEqual([2]);
+    await hook.unmount();
+    expect(frames.size).toBe(0);
+    paint();
+    expect(scrollToEnd).not.toHaveBeenCalled();
+  });
+
+  it('still scrolls for a live read and a queued reply', async () => {
+    const hook = await mount();
+    paint();
+    expect(scrollToEnd).toHaveBeenCalledTimes(1);
+    await act(async () => { await hook.result.current.sendReply('hello'); });
+    paint();
+    expect(scrollToEnd).toHaveBeenCalledTimes(2);
+    expect(removeOfflineItem).toHaveBeenCalledWith('op-1');
+    await hook.unmount();
+  });
+
+  it('aborts a pending refresh when unmounted and ignores its late result', async () => {
+    const hook = await mount();
+    paint();
+    const read = deferred<Awaited<ReturnType<typeof fetchConversationResult>>>();
+    fetchConversationResultMock.mockReturnValueOnce(read.promise);
+    await act(async () => { hook.result.current.refresh(); });
+    const signal = fetchConversationResultMock.mock.calls[1]?.[2]?.signal;
+    await hook.unmount();
+    await act(async () => { read.resolve({ data: openDetail(), source: 'network', cachedAt }); });
+    expect(signal?.aborted).toBe(true);
+    expect(frames.size).toBe(0);
+  });
+
+  it('delivers a late queued reply without scrolling the next conversation', async () => {
+    const enqueue = deferred<OfflineQueueItem>();
+    jest.mocked(enqueueMessageReply).mockReturnValueOnce(enqueue.promise);
+    const hook = await mount();
+    paint();
+    const sent = hook.result.current.sendReply('hello');
+    await hook.rerender('new-thread');
+    paint();
+    await act(async () => { enqueue.resolve(queued); await sent; });
+    expect(removeOfflineItem).toHaveBeenCalledWith('op-1');
+    expect(frames.size).toBe(0);
+    await hook.unmount();
   });
 });

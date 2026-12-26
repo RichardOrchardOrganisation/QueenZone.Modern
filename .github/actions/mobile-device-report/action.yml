@@ -1,0 +1,28 @@
+name: Record mobile device result
+description: Keep a small report of first and recovered attempts for every device job.
+inputs:
+  status:
+    description: Job status before reporting
+    required: true
+  failed-step:
+    description: First relevant failure or the current execution phase
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Summarize device attempts
+      shell: bash
+      env:
+        QZ_STATUS: ${{ inputs.status }}
+        QZ_FAILED_STEP: ${{ inputs.failed-step }}
+        QZ_SUITE: ${{ github.event.inputs.suite }}
+        QZ_FORCED: ${{ github.event.inputs.prove_failure }}
+        QZ_TRIAL: ${{ github.event.inputs.reliability_trial || 'off' }}
+      run: python3 -B scripts/mobile_job_report.py
+    - name: Retain sanitized outcome
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: device-result-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
+        path: ${{ runner.temp }}/mobile-device-report.json
+        if-no-files-found: error
+        retention-days: 45

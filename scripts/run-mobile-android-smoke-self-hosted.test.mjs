@@ -87,7 +87,7 @@ if [ "\${FAKE_ADB_HANG:-}" = "$1" ]; then
 fi
 case "\$1" in
   start-server) exit 0 ;;
-  devices) exit 0 ;;
+  devices) echo "$FAKE_OTHER_EMULATOR device"; exit 0 ;;
   emu)
     rm -f "${state}/emulator-alive"
     exit 0
@@ -169,6 +169,26 @@ exit 1
     results: path.join(root, 'src/QueenZone.Mobile/maestro-results'),
     cleanup: () => rmSync(tmp, { recursive: true, force: true }),
   };
+}
+
+for (const [choice, retry] of [['both', false], ['both', true], ['proof', false]]) {
+  test(`Android smoke routes ${choice} to one suite (retry=${retry})`, t => {
+    const s = setup();
+    t.after(s.cleanup);
+    s.env.DEVICE_SUITE = choice;
+    s.env.DEVICE_FEATURE = 'mobile.photos.viewer';
+    if (retry) {
+      s.env.ANDROID_SMOKE_AVD = 'QueenZone_CI_Smoke_API_36_retry';
+      s.env.ANDROID_SMOKE_FORCE_AVD = '1';
+    }
+    const r = s.run();
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const calls = r.stdout.split('\n').filter(line => line.startsWith('maestro-stub:'));
+    assert.equal(calls.length, 1);
+    const args = calls[0].split(' ');
+    assert.deepEqual(args.filter((_, i) => args[i - 1] === '--suite'), [choice === 'both' ? 'smoke' : 'proof']);
+    assert.deepEqual(args.filter((_, i) => args[i - 1] === '--feature'), choice === 'proof' ? ['mobile.photos.viewer'] : []);
+  });
 }
 
 test('installs the API 36 arm64 system image, verifies system.img, then creates the AVD', () => {
@@ -262,3 +282,40 @@ for (const command of ['start-server', 'devices', 'emu', 'get-state', 'shell']) 
     }
   });
 }
+
+test('each CI attempt isolates Android package state and preserves the wrapper exit code', t => {
+  const tmp = mkdtempSync(path.join(os.tmpdir(), 'qz-avd-test-'));
+  t.after(() => rmSync(tmp, { recursive: true, force: true }));
+  const shared = path.join(tmp, 'shared');
+  mkdirSync(shared);
+  writeFileSync(path.join(shared, 'installed'), '627');
+  const homes = new Set();
+  for (const code of [627, 626, 626]) {
+    const result = spawnSync('bash', [path.join(scriptsDir, 'run-with-private-avd.sh'), 'bash', '-c',
+      'echo "$ANDROID_AVD_HOME"; test ! -f "$ANDROID_AVD_HOME/installed" || exit 9; echo "$1" > "$ANDROID_AVD_HOME/installed"; exit "$2"',
+      'install', String(code), homes.size === 2 ? '7' : '0'], {
+      env: { ...process.env, ANDROID_AVD_HOME: shared, RUNNER_TEMP: tmp }, encoding: 'utf8',
+    });
+    assert.equal(result.status, homes.size === 2 ? 7 : 0, result.stderr);
+    const home = result.stdout.trim();
+    assert.equal(path.dirname(home), tmp);
+    assert.equal(existsSync(home), false);
+    homes.add(home);
+  }
+  assert.equal(homes.size, 3);
+  assert.equal(readFileSync(path.join(shared, 'installed'), 'utf8'), '627');
+  const workflow = readFileSync(path.join(repoRoot, '.github/workflows/mobile-device-smoke.yml'), 'utf8');
+  const launches = workflow.split('\n').filter(line => line.includes('./scripts/run-mobile-android-') && line.includes('self-hosted.sh'));
+  assert.equal(launches.length, 3);
+  for (const launch of launches) assert.match(launch, /bash scripts\/run-with-private-avd\.sh /);
+});
+
+test('the self-hosted wrapper refuses a second running emulator without touching it', t => {
+  const s = setup();
+  t.after(s.cleanup);
+  s.env.FAKE_OTHER_EMULATOR = 'emulator-5554';
+  const r = s.run();
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /Another Android emulator is active/);
+  assert.doesNotMatch(s.calls(), /emu kill|avdmanager create|install -r/);
+});

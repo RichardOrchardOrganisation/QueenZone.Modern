@@ -144,3 +144,20 @@ test('falls back to Xcode.app when no versioned app exists', () => {
     s.cleanup();
   }
 });
+
+test('device jobs check the exact Xcode build without switching global defaults', t => {
+  const s = setup();
+  t.after(s.cleanup);
+  const env = { ...process.env, RUNNER_ENVIRONMENT: 'self-hosted', IOS_CI_XCODE_APPS_DIR: s.apps,
+    IOS_CI_XCODEBUILD: path.join(s.bin, 'xcodebuild'), IOS_CI_SUDO: path.join(s.bin, 'sudo'),
+    FAKE_STATE: s.tmp, GITHUB_ENV: path.join(s.tmp, 'env'), GITHUB_STEP_SUMMARY: path.join(s.tmp, 'summary') };
+  const select = () => spawnSync('bash', [script, '--device'], { encoding: 'utf8', env });
+  assert.match(select().stderr, /Expected Xcode 27.2/);
+  assert.equal(existsSync(env.GITHUB_ENV), false);
+  writeFileSync(env.IOS_CI_XCODEBUILD, '#!/bin/sh\necho Xcode 27.2\necho Build version 27B52\n');
+  assert.equal(select().status, 0);
+  assert.match(readFileSync(env.GITHUB_ENV, 'utf8'), /IOS_CI_REQUIRED_RUNTIME=26.5/);
+  env.RUNNER_ENVIRONMENT = 'github-hosted';
+  assert.match(select().stderr, /Xcode_26.6.0.app is absent/);
+  assert.equal(existsSync(path.join(s.tmp, 'sudo-args')), false);
+});

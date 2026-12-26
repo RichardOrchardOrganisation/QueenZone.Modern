@@ -54,3 +54,32 @@ test('gate-only rerun keeps evidence when GitHub carries the producer into the n
   ] };
   assert.deepEqual(await discoverEvidence(fixture(rerun)), []);
 });
+
+// Pending runs are visible on the SHA before the jobs endpoint exists.
+test('pending producers cannot grant proof or hide a completed producer on the same SHA', async () => {
+  const f = fixture();
+  const paginate = f.github.paginate;
+  const pending = { id: 11, path: '.github/workflows/mobile-device-smoke.yml', event: 'workflow_dispatch',
+    head_sha: sha, status: 'pending', run_attempt: 1 };
+  f.github.paginate = async (method, params) => {
+    if (params.run_id === pending.id) throw Object.assign(new Error('no jobs yet'), { status: 404 });
+    if (method === 'runs') return [pending, ...await paginate(method)];
+    return paginate(method);
+  };
+  assert.equal((await discoverEvidence(f)).length, 1);
+  f.github.paginate = async method => method === 'runs' ? [pending] : assert.fail('queried a pending run');
+  assert.deepEqual(await discoverEvidence(f), []);
+});
+
+test('active producers remain eligible and real job API errors propagate', async () => {
+  const f = fixture({ run: { status: 'in_progress' } });
+  assert.equal((await discoverEvidence(f)).length, 1);
+  const paginate = f.github.paginate;
+  for (const status of [403, 404, 500]) {
+    f.github.paginate = async method => {
+      if (method === 'jobs') throw Object.assign(new Error('API error'), { status });
+      return paginate(method);
+    };
+    await assert.rejects(discoverEvidence(f), { status });
+  }
+});

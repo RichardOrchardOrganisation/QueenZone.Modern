@@ -33,16 +33,11 @@ name: Private message lifecycle
 - tapOn:
     id: compose-message-body
 - inputText: Release message lifecycle
-- hideKeyboard
-# Maestro's iOS keyboard dismissal can land on the newly revealed action.
-# Tap only when the compose action is still present, then assert navigation.
-- runFlow:
-    when:
-      visible:
-        id: compose-message-submit
-    commands:
-      - tapOn:
-          id: compose-message-submit
+# Keep the keyboard open to catch an obscured send action. On iOS the
+# dismissal gesture can submit the draft itself or fail on multiline input.
+- tapOn:
+    id: compose-message-submit
+    enabled: true
 - extendedWaitUntil:
     visible:
       id: conversation-screen
@@ -51,16 +46,15 @@ name: Private message lifecycle
 - tapOn:
     id: conversation-reply
 - inputText: Release reply lifecycle
-- hideKeyboard
-- runFlow:
-    when:
-      visible:
-        id: conversation-reply-submit
-    commands:
-      - tapOn:
-          id: conversation-reply-submit
+- tapOn:
+    id: conversation-reply-submit
+    enabled: true
+# Text still in the editor must not satisfy the sent-message assertion.
 - extendedWaitUntil:
-    visible: Release reply lifecycle
+    visible:
+      text: Release reply lifecycle
+      above:
+        id: conversation-composer
     timeout: 20000
 - tapOn:
     id: conversation-archive
