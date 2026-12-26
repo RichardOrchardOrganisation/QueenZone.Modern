@@ -804,6 +804,8 @@ jobs:
             echo "::error::iOS smoke failed because the Testing contract host did not start. Not a selector or assertion miss."
             echo "infra: iOS smoke contract-host start failure"
             cat "$CUR/contract-host-start-failure" 2>/dev/null || true
+          elif [ -f "$CUR/ios-install-failure" ]; then
+            echo "::error::iOS installation or app container verification failed before Maestro. Check ios-install and ios-app-container phase timings."
           elif [ -f "$CUR/ios-driver-failure" ]; then
             echo "::error::iOS smoke failed because the Maestro XCTest driver did not start in time. Not a selector or assertion miss."
             echo "infra: iOS smoke driver startup failure"

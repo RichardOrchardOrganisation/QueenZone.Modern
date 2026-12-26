@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -113,4 +113,75 @@ test('an APK rejection never reaches Maestro or enters the system image retry pa
   const workflow = readFileSync('.github/workflows/mobile-device-smoke.yml', 'utf8');
   assert.equal([...workflow.matchAll(/android-apk-install-failure" \]; then\n +echo "retry=false"/g)].length, 2);
   assert.equal([...workflow.matchAll(/::error::Android .*APK installation failed/g)].length, 2);
+});
+
+test('hosted app lookup can spend only unused install time, local and late checks stay bounded', () => {
+  const result = spawnSync('python3', ['-B', '-c', `
+import sys
+sys.path.insert(0, 'scripts')
+from install_ios_smoke import install
+from unittest.mock import Mock
+from math import isclose
+
+def trial(hosted, install_time, lookup_time, install_exit=0):
+    calls = []
+    def phase(name, limit, command):
+        calls.append((name, limit, command))
+        if name == "ios-install":
+            return install_exit
+        return 0 if lookup_time < limit else 124
+    clock = Mock(side_effect=[10, 10 + install_time])
+    outcome = install('chosen-udid', 'private app', hosted, phase, clock)
+    assert calls[0] == ('ios-install', 120, ['xcrun','simctl','install','chosen-udid','private app'])
+    if install_exit:
+        assert len(calls) == 1 and outcome == ('ios-install', install_exit)
+    else:
+        assert len(calls) == 2
+        name, limit, command = calls[1]
+        assert name == 'ios-app-container'
+        assert command == ['xcrun','simctl','get_app_container','chosen-udid','org.queenzone.mobile','app']
+        assert isclose(limit, 140 - install_time if hosted else 20)
+    return outcome
+
+assert trial(True, 27.417, 26) == ('ios-app-container', 0)
+assert trial(False, 27.417, 26) == ('ios-app-container', 124)
+assert trial(True, 119, 22) == ('ios-app-container', 124)
+trial(True, 3, 0, 11)
+`], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test('the iOS install helper stops at the first failed phase and reports no private command values', t => {
+  const root = mkdtempSync(join(tmpdir(), 'qz-ios-install-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const python = spawnSync('python3', ['-c', 'import sys; print(sys.executable)'], { encoding: 'utf8' });
+  assert.equal(python.status, 0, python.stderr);
+  const stub = join(root, 'xcrun');
+  writeFileSync(stub, `#!/bin/bash
+[[ "$1" == simctl && "$3" == selected ]] || exit 99
+echo "$2" >> "$CALLS"
+if [[ "$2" == install ]]; then exit "$INSTALL"; fi
+exit "$LOOKUP"
+`, { mode: 0o700 });
+  for (const [install, lookup] of [[9, 0], [0, 7], [0, 0]]) {
+    const folder = mkdtempSync(join(root, 'attempt-'));
+    const calls = join(folder, 'calls');
+    const run = spawnSync(python.stdout.trim(), ['-B', 'scripts/install_ios_smoke.py', 'selected', 'private app', folder], {
+      encoding: 'utf8', env: { PATH: root, CALLS: calls, INSTALL: String(install), LOOKUP: String(lookup),
+        RUNNER_ENVIRONMENT: 'github-hosted' },
+    });
+    assert.equal(run.status, install || lookup, run.stderr);
+    assert.doesNotMatch(run.stdout + run.stderr, /private app/);
+    assert.equal(readFileSync(calls, 'utf8'), install ? 'install\n' : 'install\nget_app_container\n');
+    const marker = join(folder, 'ios-install-failure');
+    if (run.status) {
+      assert.deepEqual(JSON.parse(readFileSync(marker)), {
+        phase: install ? 'ios-install' : 'ios-app-container', exitCode: run.status,
+      });
+    } else assert.equal(existsSync(marker), false);
+  }
+  const harness = readFileSync('scripts/run-mobile-device-smoke.sh', 'utf8');
+  const call = harness.indexOf('python3 -B scripts/install_ios_smoke.py');
+  const reset = harness.indexOf('"$results_dir/ios-install-failure"');
+  assert.ok(reset >= 0 && reset < call && call < harness.indexOf('maestro "${maestro_args[@]}"'));
 });

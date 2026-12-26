@@ -46,6 +46,22 @@ test('a recovered job retains both devices and all shell attempts without raw lo
     [[1, 1, 'driver'], [1, 2, 'driver'], [2, 1, 'passed']]);
 });
 
+test('a failed iOS install or container probe has a phase and no Maestro invocation', t => {
+  const { root, report } = fixture(t);
+  for (const phase of ['ios-install', 'ios-app-container', 'fixture-sensitive']) {
+    writeFileSync(join(root, 'ios-install-failure'), JSON.stringify({ phase, exitCode: 124, url: 'fixture-sensitive' }));
+    const result = report();
+    assert.equal(result.category, 'install');
+    assert.equal(result.firstPass, false);
+    const [attempt] = result.attempts;
+    assert.equal(attempt.invocation, null);
+    assert.equal(attempt.category, 'install');
+    assert.equal(attempt.failedPhase, phase === 'fixture-sensitive' ? undefined : phase);
+    assert.equal(attempt.phaseExitCode, phase === 'fixture-sensitive' ? undefined : 124);
+    assert.equal(attempt.exitCode, undefined);
+  }
+});
+
 test('pre-Maestro setup, build, boot, fixture and cancellation outcomes are explicit', t => {
   const { root, report } = fixture(t);
   assert.equal(report({ QZ_FAILED_STEP: 'dependencies' }).category, 'setup');
