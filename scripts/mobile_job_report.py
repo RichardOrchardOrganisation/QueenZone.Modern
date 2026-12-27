@@ -38,7 +38,45 @@ def classify(folder, record):
     console = folder / "maestro-console.log"
     if not console.is_file():
         return "unknown"
-    return first_console_failure(console, record)
+    symptom = first_console_failure(console, record)
+    if symptom == "unknown" and record.get("platform") == "android" and record.get("exitCode"):
+        return android_command_failure(folder)
+    return symptom
+
+
+def android_command_failure(folder):
+    # Only one flow trace can establish ordering. Read the first failed command's
+    # error field, never command arguments, screenshots or a previous invocation.
+    traces = (folder / "debug").rglob("commands.json")
+    trace = next(traces, None)
+    if trace is None or next(traces, None) is not None:
+        return "unknown"
+    limit = 2 * 1024 * 1024
+    try:
+        with trace.open("rb") as stream:
+            data = stream.read(limit + 1)
+        if len(data) > limit:
+            return "unknown"
+        commands = json.loads(data)
+    except (OSError, ValueError, RecursionError):
+        return "unknown"
+    if not isinstance(commands, list):
+        return "unknown"
+    for command in commands:
+        meta = command.get("metadata") if isinstance(command, dict) else None
+        if not isinstance(meta, dict):
+            return "unknown"
+        if meta.get("status") == "FAILED":
+            return android_error_category(meta.get("error"))
+    return "unknown"
+
+
+def android_error_category(error):
+    message = error.get("message") if isinstance(error, dict) else None
+    if isinstance(message, str) and re.fullmatch(
+            r"Command failed \(host:transport:emulator-\d+\): device offline", message):
+        return "transport"
+    return "unknown"
 
 
 # A native crash or explicit setup marker takes precedence in classify().
