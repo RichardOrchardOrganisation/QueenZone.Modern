@@ -60,6 +60,9 @@ jobs:
       - name: Test Android ADB deadlines and macOS fallback
         run: ./scripts/run-mobile-device-smoke.sh --self-test-adb-timeout
 
+      - name: Test mobile reliability accounting without network
+        run: python3 -B scripts/test_mobile_reliability.py
+
       - name: Test Kudu action contracts without network
         run: python3 scripts/test_kudu_actions.py
 

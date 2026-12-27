@@ -32,6 +32,17 @@ def duration(job):
     return max(0, int((stamp(job["completed_at"]) - stamp(job["started_at"])).total_seconds()))
 
 
+def public_attempt(platform, attempt):
+    fields = ("deviceAttempt", "invocation", "durationSeconds")
+    result = {k: attempt[k] for k in fields if type(attempt.get(k)) is int}
+    result["category"] = category(attempt.get("category"))
+    phase, code = attempt.get("failedPhase"), attempt.get("phaseExitCode")
+    if (platform == "ios" and result["category"] == "install"
+            and phase in ("ios-install", "ios-app-container") and type(code) is int and code != 0):
+        result.update(failedPhase=phase, phaseExitCode=code)
+    return result
+
+
 def summarize_job(run, job, platform, suite, report):
     key = f"mobile-{platform}-{suite}"
     conclusion = job.get("conclusion") or "missing"
@@ -72,8 +83,7 @@ def summarize_job(run, job, platform, suite, report):
     row["evidence"] = "recorded"
     row["versions"] = {k: v for k, v in (report.get("versions") or {}).items()
                        if k in VERSION_FIELDS and isinstance(v, str) and re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", v)}
-    row["attempts"] = [{**{k: a[k] for k in ("deviceAttempt", "invocation", "durationSeconds") if type(a.get(k)) is int},
-                        "category": category(a.get("category"))} for a in attempts]
+    row["attempts"] = [public_attempt(platform, attempt) for attempt in attempts]
     last = attempts[-1]
     passed = (conclusion == "success" and report.get("jobStatus") == "success"
               and report.get("category") == "passed" and last.get("category") == "passed"
@@ -134,6 +144,15 @@ def totals(rows):
                 setup=sum(r["category"] in ("install", "setup", "fixture", "build", "boot") for r in rows))
 
 
+def incident_key(row):
+    key = row["platform"], row["suite"], row["category"]
+    if row["category"] == "install" and row["attempts"]:
+        failed = row["attempts"][0 if row["recovered"] else -1]
+        if "failedPhase" in failed:
+            return (*key, f'{failed["failedPhase"]} (exit {failed["phaseExitCode"]})')
+    return key
+
+
 def render(data):
     rows = data["rows"]
     counts = totals(rows)
@@ -149,7 +168,7 @@ def render(data):
     for row in rows:
         groups[row["platform"], row["suite"]].append(row)
         if not row["first"]:
-            incidents[row["platform"], row["suite"], row["category"]].append(row)
+            incidents[incident_key(row)].append(row)
     for key, group in sorted(groups.items()):
         values = totals(group)
         columns = ("jobs", "first", "final", "recovered", "setup", "cancelled", "missing")
@@ -164,7 +183,7 @@ def render(data):
     for key, group in sorted(incidents.items()):
         sample = group[0]
         due = dt.date.fromisoformat(group[-1]["date"]) + dt.timedelta(days=7)
-        disposition = "evidence needed" if key[-1] == "unknown" else "investigate"
+        disposition = "evidence needed" if sample["category"] == "unknown" else "investigate"
         lines.append(f'- {" / ".join(key)} ×{len(group)} — {disposition}, review by {due}. [Latest job]({sample["url"]})')
     lines.extend(["", "The JSON artifact includes revisions, versions, runner names, durations, retry cost and job links.",
                   "Manual proofs, deliberate defects, navigation stress and workflow reruns are outside the sample."])
