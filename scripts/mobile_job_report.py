@@ -204,7 +204,7 @@ def tool_versions(platform, env):
     emulator = env.get("QZ_ANDROID_EMULATOR", "")
     if re.fullmatch(r"\d+(?:\.\d+)+", emulator):
         versions["emulator"] = emulator
-    image = re.fullmatch(r"system-images/android-(\d+)/google_apis/[\w-]+@(\d+)",
+    image = re.fullmatch(r"system-images/android-(\d+(?:\.\d+)?)/google_apis/[\w-]+@(\d+)",
                          env.get("QZ_ANDROID_IMAGE", ""))
     if image:
         versions.update(androidApi=image[1], imageRevision=image[2])

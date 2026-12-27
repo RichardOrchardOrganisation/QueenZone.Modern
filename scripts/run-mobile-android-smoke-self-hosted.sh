@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Boot an isolated Android emulator on the self-hosted Mac and run Maestro
 # device smoke (#1454). Defaults are distinct from the P0 release wrapper
-# (QueenZone_CI_API_36 on port 5556). Do not reuse that AVD or port.
+# (QueenZone_CI_API_36_1 on port 5556). Do not reuse that AVD or port.
 #
 # Usage (repo root):
 #   ./scripts/run-mobile-android-smoke-self-hosted.sh <release-apk> [--prove-failure]
@@ -15,10 +15,11 @@ if [[ -z "$apk" ]] || [[ ! -f "$apk" ]]; then
 fi
 shift
 
-avd_name="${ANDROID_SMOKE_AVD:-QueenZone_CI_Smoke_API_36}"
+RUNNER_ENVIRONMENT=self-hosted source "$(dirname "$0")/mobile-device-pins.sh"
+avd_name="${ANDROID_SMOKE_AVD:-QueenZone_CI_Smoke_API_36_1}"
 emulator_port="${ANDROID_SMOKE_EMULATOR_PORT:-5558}"
 serial="emulator-${emulator_port}"
-system_image="${ANDROID_SMOKE_SYSTEM_IMAGE:-system-images;android-36;google_apis;arm64-v8a}"
+system_image="${ANDROID_SMOKE_SYSTEM_IMAGE:-${android_system_image}}"
 force_avd="${ANDROID_SMOKE_FORCE_AVD:-}"
 results_dir="src/QueenZone.Mobile/maestro-results"
 rm -rf "$results_dir"

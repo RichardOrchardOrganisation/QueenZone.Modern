@@ -11,8 +11,8 @@ case "${RUNNER_ENVIRONMENT:-}" in
     xcode_build=27B52
     emulator_version=37.1.11
     platform_tools=37.0.1
-    image_path=system-images/android-36/google_apis/arm64-v8a
-    image_revision=7
+    image_path=system-images/android-36.1/google_apis/arm64-v8a
+    image_revision=4
     ;;
   github-hosted)
     xcode_app=Xcode_26.6.0.app
@@ -25,3 +25,5 @@ case "${RUNNER_ENVIRONMENT:-}" in
     ;;
   *) echo "::error::Unknown device runner class." >&2; exit 1 ;;
 esac
+
+android_system_image="${image_path//\//;}"

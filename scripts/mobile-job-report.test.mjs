@@ -137,6 +137,9 @@ test('reports the installed SDK revisions and ignores protocol and diagnostic nu
   assert.deepEqual(report(env).versions, {
     maestro: '2.14.0', adb: '37.0.1', emulator: '37.1.11', androidApi: '36', imageRevision: '7',
   });
+  const minor = report({ ...env, QZ_ANDROID_IMAGE: 'system-images/android-36.1/google_apis/arm64-v8a@4' });
+  assert.equal(minor.versions.androidApi, '36.1');
+  assert.equal(minor.versions.imageRevision, '4');
   fake('adb', 'Android Debug Bridge version 1.0.41');
   const invalid = report({ ...env, QZ_ANDROID_EMULATOR: 'fixture-sensitive', QZ_ANDROID_IMAGE: 'fixture-sensitive' });
   assert.deepEqual(invalid.versions, { maestro: '2.14.0', adb: null });

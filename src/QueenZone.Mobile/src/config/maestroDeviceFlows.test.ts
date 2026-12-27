@@ -415,7 +415,12 @@ describe('device-smoke harness (#1281)', () => {
     assert.match(runner, /ANDROID_ADB_START_SERVER_TIMEOUT_SECONDS:-120/);
     assert.match(runner, /adb start-server/);
     assert.match(runner, /ADB server start failed or timed out/);
-    assert.match(runner, /system-images;android-36;google_apis;arm64-v8a/);
+    const pins = readRepo('mobile-device-pins.sh', scriptsDir);
+    assert.match(pins, /image_path=system-images\/android-36\.1\/google_apis\/arm64-v8a/);
+    for (const wrapper of [runner, release]) {
+      assert.match(wrapper, /mobile-device-pins\.sh/);
+      assert.match(wrapper, /system_image=.*\$\{android_system_image\}/);
+    }
     assert.match(runner, /preinstall-android-emulator\.sh/);
     assert.match(runner, /ANDROID_EMULATOR_INSTALL_EMULATOR=0/);
     assert.match(runner, /system\.img is missing/);

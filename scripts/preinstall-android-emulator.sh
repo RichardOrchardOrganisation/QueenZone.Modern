@@ -94,9 +94,10 @@ SDKMANAGER="$(find_sdkmanager)" || install_failure "sdkmanager not found under $
 IMAGE_DIR="$SDK_ROOT/system-images/android-${API_LEVEL}/${TARGET}/${ARCH}"
 
 image_ok() {
-  [[ -f "$IMAGE_DIR/source.properties" ]] \
-    && grep -Eq "AndroidVersion\\.ApiLevel[[:space:]]*=[[:space:]]*${API_LEVEL}([^0-9]|$)" "$IMAGE_DIR/source.properties" \
-    && [[ -s "$IMAGE_DIR/system.img" ]]
+  local actual
+  [[ -s "$IMAGE_DIR/system.img" && -r "$IMAGE_DIR/source.properties" ]] || return 1
+  actual="$(awk -F= '/^AndroidVersion\.ApiLevel[[:space:]]*=/ {gsub(/[[:space:]]/, "", $2); print $2}' "$IMAGE_DIR/source.properties")"
+  [[ "$actual" == "$API_LEVEL" ]]
 }
 
 emulator_ok() {

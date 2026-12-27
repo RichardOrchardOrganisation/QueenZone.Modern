@@ -726,11 +726,13 @@ The backend is the same Testing contract host as #869: `ASPNETCORE_ENVIRONMENT=T
 
 **Android package isolation (#2718)**. Self-hosted smoke, its infrastructure retry and release acceptance each use a private `ANDROID_AVD_HOME` in runner temporary storage. The wrapper stops the emulator before removing the attempt directory. The SDK and system image remain cached. An earlier dispatch may start after a newer scheduled build. A shared package store can then reject the older version code before Maestro starts. Disabling snapshot saves or clearing app data does not remove the installed APK. Keep the normal package version checks and the separate reserved emulator ports.
 
+**Android transport (#2751)**. On the Apple Silicon runner, smoke, stress and release acceptance use the same Google APIs ARM64 image from `scripts/mobile-device-pins.sh`. API 36 r7 dropped guest-to-host transfers even without an app or Maestro. Before changing this pin, boot a fresh private AVD and run `ANDROID_SERIAL=emulator-5558 node scripts/check-android-transport.mjs` using its actual serial. The probe reads 16 independent 8 MiB blocks of zeroes and stops on the first error, short read or corrupt payload, even with exit code 0. Compare fresh devices with the same host tools, then verify the actual smoke flow separately. Never restart shared ADB or replay an interrupted flow.
+
 **P0 release acceptance (#1411):** `maestro/release.yaml` is manually selected
 with `suite=release` and runs on both platforms through `mobile-android-release`
 and the iOS extended-suite job. Android runs on the ARM64 self-hosted Mac against
-a dedicated `QueenZone_CI_API_36` AVD, isolated on emulator port 5556 and explicitly
-targeted by Maestro. The wrapper creates that AVD from the installed API 36 ARM64
+a dedicated `QueenZone_CI_API_36_1` AVD, isolated on emulator port 5556 and explicitly
+targeted by Maestro. The wrapper creates that AVD from the installed API 36.1 r4 ARM64
 system image when needed and fails early if another emulator is active, preventing
 host resource contention from being reported as an app failure. GitHub-hosted
 Linux was rejected for P0 acceptance after

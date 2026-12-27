@@ -19,7 +19,7 @@ function run(script, env) {
 }
 
 for (const [runner, emulator, adb, image, revision] of [
-  ['self-hosted', '37.1.11', '37.0.1', 'android-36/google_apis/arm64-v8a', 7],
+  ['self-hosted', '37.1.11', '37.0.1', 'android-36.1/google_apis/arm64-v8a', 4],
   ['github-hosted', '37.3.10', '37.0.3', 'android-34/google_apis/x86_64', 14],
 ]) {
   test(runner + ' SDK must match emulator, platform tools and exact image revision', t => {

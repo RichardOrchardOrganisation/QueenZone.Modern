@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// #2503: self-hosted Android smoke must provision the API 36 arm64 system
+// #2503: self-hosted Android smoke must provision the API 36.1 arm64 system
 // image before avdmanager, and label a boot/AVD failure as infra.
 const scriptsDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptsDir, '..');
@@ -35,6 +35,7 @@ function setup() {
   chmodSync(path.join(root, 'scripts', scriptName), 0o755);
   writeFileSync(path.join(root, 'scripts', preinstallName), readFileSync(path.join(scriptsDir, preinstallName)));
   writeFileSync(path.join(root, 'scripts/run-with-timeout.sh'), readFileSync(path.join(scriptsDir, 'run-with-timeout.sh')));
+  writeFileSync(path.join(root, 'scripts/mobile-device-pins.sh'), readFileSync(path.join(scriptsDir, 'mobile-device-pins.sh')));
   chmodSync(path.join(root, 'scripts', preinstallName), 0o755);
   writeExec(
     path.join(root, 'scripts/run-mobile-device-smoke.sh'),
@@ -56,14 +57,14 @@ for arg in "\$@"; do
   esac
 done
 echo "\$*" >> "${state}/calls"
-img="\$sdk_root/system-images/android-36/google_apis/arm64-v8a"
+img="\$sdk_root/system-images/android-36.1/google_apis/arm64-v8a"
 if [ "\${FAKE_IMAGE_MODE:-ok}" = "missing" ]; then
   mkdir -p "\$img"
   echo "partial" > "\$img/partial.bin"
   exit 0
 fi
 mkdir -p "\$img"
-printf 'Pkg.Desc=Google APIs ARM 64 v8a System Image\\nAndroidVersion.ApiLevel=36\\n' > "\$img/source.properties"
+printf 'Pkg.Desc=Google APIs ARM 64 v8a System Image\\nAndroidVersion.ApiLevel=36.1\\n' > "\$img/source.properties"
 echo "system-image" > "\$img/system.img"
 exit 0
 `,
@@ -127,7 +128,7 @@ if [ "\$1" = "-list-avds" ]; then
   exit 0
 fi
 echo "INFO         | Android emulator version 37.1.11.0 (build_id 15917651) (CL:N/A)"
-echo "INFO         | Found systemPath $sdk/system-images/android-36/google_apis/arm64-v8a/"
+echo "INFO         | Found systemPath $sdk/system-images/android-36.1/google_apis/arm64-v8a/"
 echo "ERROR        | No initial system image for this configuration!"
 exit 1
 `;
@@ -165,7 +166,7 @@ exit 1
     emulatorOk: emulatorBodyOk,
     emulatorBootFail: emulatorBodyBootFail,
     calls: () => (existsSync(path.join(state, 'calls')) ? readFileSync(path.join(state, 'calls'), 'utf8') : ''),
-    imageDir: path.join(sdk, 'system-images/android-36/google_apis/arm64-v8a'),
+    imageDir: path.join(sdk, 'system-images/android-36.1/google_apis/arm64-v8a'),
     results: path.join(root, 'src/QueenZone.Mobile/maestro-results'),
     cleanup: () => rmSync(tmp, { recursive: true, force: true }),
   };
@@ -191,16 +192,16 @@ for (const [choice, retry] of [['both', false], ['both', true], ['proof', false]
   });
 }
 
-test('installs the API 36 arm64 system image, verifies system.img, then creates the AVD', () => {
+test('installs the API 36.1 arm64 system image, verifies system.img, then creates the AVD', () => {
   const s = setup();
   try {
     const r = s.run();
     assert.equal(r.status, 0, r.stdout + r.stderr);
-    assert.match(s.calls(), /--install system-images;android-36;google_apis;arm64-v8a/);
+    assert.match(s.calls(), /--install system-images;android-36\.1;google_apis;arm64-v8a/);
     assert.doesNotMatch(s.calls(), /--install emulator system-images/);
     assert.equal(existsSync(path.join(s.imageDir, 'system.img')), true);
     assert.match(s.calls(), /avdmanager create avd/);
-    assert.match(s.calls(), /--package system-images;android-36;google_apis;arm64-v8a/);
+    assert.match(s.calls(), /--package system-images;android-36\.1;google_apis;arm64-v8a/);
     const calls = s.calls();
     const startServer = calls.indexOf('adb start-server');
     const devices = calls.indexOf('adb devices');
@@ -213,11 +214,25 @@ test('installs the API 36 arm64 system image, verifies system.img, then creates 
   }
 });
 
+test('a different minor image cannot satisfy the pinned API level', () => {
+  const s = setup();
+  try {
+    mkdirSync(s.imageDir, { recursive: true });
+    writeFileSync(path.join(s.imageDir, 'source.properties'), 'AndroidVersion.ApiLevel=36x1\n');
+    writeFileSync(path.join(s.imageDir, 'system.img'), 'wrong-image');
+    const r = s.run();
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(s.calls(), /--install system-images;android-36\.1;google_apis;arm64-v8a/);
+  } finally {
+    s.cleanup();
+  }
+});
+
 test('skips sdkmanager install when the system image is already complete', () => {
   const s = setup();
   try {
     mkdirSync(s.imageDir, { recursive: true });
-    writeFileSync(path.join(s.imageDir, 'source.properties'), 'AndroidVersion.ApiLevel=36\n');
+    writeFileSync(path.join(s.imageDir, 'source.properties'), 'AndroidVersion.ApiLevel=36.1\n');
     writeFileSync(path.join(s.imageDir, 'system.img'), 'system-image');
     const r = s.run();
     assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -238,7 +253,7 @@ test('labels an exhausted system image install as install failure and does not c
     assert.match(r.stderr, /Not a selector or assertion miss/);
     const marker = readFileSync(path.join(s.results, 'android-install-failure'), 'utf8');
     assert.match(marker, /^class=install_failure$/m);
-    assert.match(marker, /system-images;android-36;google_apis;arm64-v8a/);
+    assert.match(marker, /system-images;android-36\.1;google_apis;arm64-v8a/);
     assert.equal(existsSync(path.join(s.results, 'android-boot-failure')), false);
     assert.doesNotMatch(s.calls(), /avdmanager create avd/);
   } finally {
