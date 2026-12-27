@@ -155,7 +155,7 @@ if [[ "$prove_failure" = true ]] && [[ "$suite" != "smoke" ]]; then
 fi
 
 # The stress workflow reuses the isolated Android smoke job and its APK.
-if [[ "${NAVIGATION_STRESS:-false}" = true ]]; then
+if [[ "${NAVIGATION_STRESS:-false}" = true && "$dump_android_host" != true ]]; then
   if [[ "$platform" != android || "$suite" != smoke || "$prove_failure" = true ]]; then
     echo "Navigation stress requires the Android smoke job without a forced failure." >&2
     exit 2

@@ -182,3 +182,44 @@ test('the first explicit failure survives later transport or driver errors in th
   writeFileSync(join(root, 'android-app-crash'), 'fixture-sensitive');
   assert.equal(report().category, 'app_crash');
 });
+
+test('scheduled and dispatched stress retain the real attempt and require the matching native verdict', t => {
+  const { root, report } = fixture(t);
+  const env = { ...process.env, GITHUB_JOB: 'mobile-android-smoke', GITHUB_SHA: identity.sha,
+    GITHUB_RUN_ID: identity.runId, GITHUB_RUN_ATTEMPT: identity.runAttempt };
+  const job = { GITHUB_JOB: env.GITHUB_JOB, QZ_FAILED_STEP: 'android-smoke',
+    QZ_STATUS: 'success', NAVIGATION_STRESS: 'true' };
+  writeFileSync(join(root, 'junit.xml'), '<testsuite><testcase name="ok"/></testsuite>');
+  execFileSync('python3', ['-B', 'scripts/record_maestro_attempt.py', root, '1', '1', '0', 'android', 'stress'], { env });
+  writeFileSync(join(root, 'logcat.txt'), 'harmless message');
+  writeFileSync(join(root, 'device-fingerprint.txt'), 'fixture-sensitive');
+  const classify = () => execFileSync(process.execPath,
+    ['scripts/android-navigation-result.mjs', root, '0', 'true', 'device'], { env });
+  classify();
+  for (const [event, suite] of [['schedule', ''], ['workflow_dispatch', 'stress']]) {
+    const result = report({ ...job, QZ_SUITE: suite, GITHUB_EVENT_NAME: event });
+    assert.equal(result.suite, 'stress');
+    assert.equal(result.firstPass, true);
+    assert.equal(result.attempts[0].passingCases, 1);
+    assert.equal(result.attempts[0].category, 'passed');
+  }
+  assert.equal(report({ ...job, NAVIGATION_STRESS: 'false' }).firstPass, false);
+  const verdict = join(root, 'navigation-stress.json');
+  const fresh = JSON.parse(readFileSync(verdict, 'utf8'));
+  for (const change of [{ runId: '99' }, { runAttempt: '3' }, { job: 'mobile-ios-smoke' },
+    { sha: 'abcd1234' }, { outcome: 'missing-evidence' }, { maestroStatus: false },
+    { outcome: 'fixture-sensitive' }, { processAlive: 'false' }, { transport: 'offline' }]) {
+    writeFileSync(verdict, JSON.stringify({ ...fresh, ...change }));
+    assert.equal(report(job).firstPass, false, JSON.stringify(change));
+  }
+  rmSync(verdict);
+  assert.equal(report(job).firstPass, false);
+  writeFileSync(join(root, 'logcat-crash.txt'),
+    readFileSync('scripts/fixtures/android-app-crash/fabric-parentview-java-fatal-queenzone.crash-buffer'));
+  assert.throws(classify, error => error.status === 1);
+  const crashed = report({ ...job, QZ_STATUS: 'failure' });
+  assert.equal(crashed.firstPass, false);
+  assert.equal(crashed.category, 'app_crash');
+  assert.equal(crashed.attempts[0].junit, 'passed');
+  assert.equal(crashed.attempts[0].nativeOutcome, 'fabric-crash');
+});

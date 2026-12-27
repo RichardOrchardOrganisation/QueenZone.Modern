@@ -16,6 +16,13 @@ fingerprint, JUnit, Maestro diagnostics, streaming logcat, the crash buffer
 and any accessible app tombstone. Retention is 14 days. A setup failure
 before Maestro will have incomplete files and must be recorded separately.
 
+The shared Android job records this suite as `stress` for both scheduled
+and manual runs. Its 45-day device report retains the JUnit result and
+the native verdict separately. A first pass requires both from the same
+workflow run, attempt, job and revision. A missing or stale native verdict
+cannot establish a pass. Check the shorter-lived native archive for the
+original trace. Stress runs remain outside the weekday reliability window.
+
 Record the SHA, run, fingerprint, elapsed time and warning count on #2689.
 The count is log lines at warning level matching removeViewAt, parentView
 or SurfaceMountingManager across this isolated emulator. It is a diagnostic,
