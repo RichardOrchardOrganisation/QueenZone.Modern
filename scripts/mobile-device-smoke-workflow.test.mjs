@@ -336,6 +336,8 @@ test('Android smoke retries image/AVD/boot infra failures once and does not retr
   assert.match(classify, /android-boot-failure/);
   assert.match(classify, /android-install-failure/);
   assert.match(classify, /android-transport-death/);
+  assert.match(classify, /android-route-unavailable \]; then\s+echo "retry=false"/);
+  assert.match(fail, /android-route-unavailable.*\n.*No HTTP request was sent/);
   assert.match(classify, /contract-host-start-failure/);
   assert.match(classify, /infra: First Android smoke attempt failed on emulator image install, AVD creation, or boot/);
   assert.match(classify, /infra: First Android smoke attempt failed to start the Testing contract host. Not retrying./);
@@ -362,6 +364,8 @@ test('Android journeys classify contract-host start failure before selector miss
   const fail = androidJourneys.slice(
     androidJourneys.indexOf('- name: Fail Android journeys after unrecovered failure'),
   );
+  assert.match(classify, /android-route-unavailable \]; then\s+echo "retry=false"/);
+  assert.match(fail, /android-route-unavailable.*\n.*No HTTP request was sent/);
   assert.match(classify, /contract-host-start-failure/);
   assert.match(classify, /infra: First Android journeys attempt failed to start the Testing contract host. Not retrying./);
   assert.ok(classify.indexOf('contract-host-start-failure') < classify.indexOf('attempt was a selector or assertion miss'));

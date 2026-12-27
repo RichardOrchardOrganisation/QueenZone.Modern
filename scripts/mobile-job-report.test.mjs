@@ -263,3 +263,12 @@ test('scheduled and dispatched stress retain the real attempt and require the ma
   assert.equal(crashed.attempts[0].junit, 'passed');
   assert.equal(crashed.attempts[0].nativeOutcome, 'fabric-crash');
 });
+
+test('an unavailable Android route is a connection failure before any invocation', t => {
+  const { root, report } = fixture(t);
+  writeFileSync(join(root, 'android-route-unavailable'), 'fixture-sensitive');
+  const result = report({ GITHUB_JOB: 'mobile-android-smoke' });
+  assert.equal(result.category, 'connection');
+  assert.equal(result.firstPass, false);
+  assert.equal(result.attempts[0].category, 'connection');
+});

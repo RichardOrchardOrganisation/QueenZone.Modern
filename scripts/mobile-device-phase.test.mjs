@@ -63,6 +63,9 @@ test('device probe uses the emulator host alias, requires an HTTP 200 and never 
   // stream immediately after writing the HTTP headers.
   writeFileSync(join(dir, 'adb'), `#!/usr/bin/env python3
 import os, select, sys
+if sys.argv[1:] == "shell ip route get 10.0.2.2".split():
+    print("10.0.2.2 dev wlan0 table 1016 src 10.0.2.16 uid 2000")
+    sys.exit(0)
 if sys.argv[1:] != "shell -T toybox nc -w 5 -W 5 10.0.2.2 5098".split():
     sys.exit(4)
 request = b""
@@ -96,6 +99,7 @@ test('only an explicit ADB disconnect before any HTTP response marks the health 
   const dir = mkdtempSync(join(tmpdir(), 'qz-probe-transport-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, 'adb'), `#!/bin/bash
+    if [ "$*" = "shell ip route get 10.0.2.2" ]; then echo "10.0.2.2 dev wlan0"; exit 0; fi
     read -r request
     if [ -n "$RESPONSE" ]; then printf '%s\\r\\n' "$RESPONSE"; fi
     echo "$DIAGNOSTIC" >&2
@@ -223,4 +227,74 @@ exit "$LOOKUP"
   const call = harness.indexOf('python3 -B scripts/install_ios_smoke.py');
   const reset = harness.indexOf('"$results_dir/ios-install-failure"');
   assert.ok(reset >= 0 && reset < call && call < harness.indexOf('maestro "${maestro_args[@]}"'));
+});
+
+test('route lookup failure writes a connection marker and never authorizes transport recovery', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'qz-route-marker-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const script = readFileSync('scripts/run-mobile-device-smoke.sh', 'utf8');
+  const probe = script.match(/^probe_device_host\(\) \{[\s\S]*?^\}/m)?.[0];
+  assert.ok(probe);
+  const result = spawnSync('bash', ['-c', `set -eu
+    platform=android
+    port=5098
+    probe=''
+    python3() { return 69; }
+    write_contract_host_start_failure() { exit 98; }
+    write_android_transport_marker() { exit 99; }
+    ${probe}
+    probe_device_host
+  `], { env: { ...process.env, results_dir: dir }, encoding: 'utf8' });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /route to 10\.0\.2\.2/);
+  assert.equal(readFileSync(join(dir, 'android-route-unavailable'), 'utf8'), 'class=connection\n');
+});
+
+test('Android waits only for a missing route and sends one HTTP request after readiness (#2754)', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'qz-route-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'adb'), `#!/bin/bash
+if [[ "$*" == "shell ip route get 10.0.2.2" ]]; then
+  echo route >> "$CALLS"
+  case "$STATE" in
+    offline) echo 'error: device offline' >&2; exit 1 ;;
+    invalid) echo sensitive; exit 0 ;;
+    denied) echo 'sensitive' >&2; exit 1 ;;
+  esac
+  if [[ "$STATE" == absent || ( "$STATE" == delayed && ! -f "$CALLS.ready" ) ]]; then
+    touch "$CALLS.ready"
+    echo 'RTNETLINK answers: Network is unreachable' >&2
+    exit 2
+  fi
+  echo '10.0.2.2 dev wlan0 table 1016 src 10.0.2.16 uid 2000'
+  exit 0
+fi
+read -r request
+echo http >> "$CALLS"
+if [[ "$STATE" == delayed && ! -f "$CALLS.ready" ]]; then
+  echo 'nc: connect: Network is unreachable' >&2
+  exit 1
+fi
+printf 'HTTP/1.1 %s Response\\r\\n\\r\\nsensitive' "$RESPONSE"
+`, { mode: 0o755 });
+  for (const [state, response, expected, calls] of [
+    ['delayed', '200', 0, 'route route http'],
+    ['ready', '200', 0, 'route http'],
+    ['bad-response', '503', 1, 'route http'],
+    ['offline', '', 76, 'route'],
+    ['invalid', '', 69, 'route'],
+    ['denied', '', 69, 'route'],
+    ['absent', '', 69, null],
+  ]) {
+    const file = join(dir, state);
+    const result = spawnSync('bash', ['scripts/check-device-health.sh', 'android', '5098'], {
+      encoding: 'utf8', timeout: 15000,
+      env: { ...process.env, PATH: dir + ':' + process.env.PATH, CALLS: file, STATE: state, RESPONSE: response },
+    });
+    assert.equal(result.status, expected, state);
+    assert.equal(result.stdout + result.stderr, '', state);
+    const actual = readFileSync(file, 'utf8').trim().split('\n').join(' ');
+    if (calls) assert.equal(actual, calls, state);
+    else assert.match(actual, /^route( route)+$/);
+  }
 });

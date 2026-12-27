@@ -270,6 +270,9 @@ jobs:
           elif [ -f "src/QueenZone.Mobile/maestro-results/android-apk-install-failure" ]; then
             echo "retry=false" >> "$GITHUB_OUTPUT"
             echo "Android APK installation failed before Maestro. Check adb install output."
+          elif [ -f src/QueenZone.Mobile/maestro-results/android-route-unavailable ]; then
+            echo "retry=false" >> "$GITHUB_OUTPUT"
+            echo "Android could not confirm the emulator route before HTTP. No retry."
           elif [ -f "$HOST" ]; then
             echo "retry=false" >> "$GITHUB_OUTPUT"
             echo "infra: First Android smoke attempt failed to start the Testing contract host. Not retrying."
@@ -417,6 +420,8 @@ jobs:
             echo "::error::Android smoke failed on an emulator boot or AVD creation failure. Not a selector or assertion miss."
             echo "infra: Android smoke boot/AVD failure"
             cat "$CUR/android-boot-failure" 2>/dev/null || true
+          elif [ -f "$CUR/android-route-unavailable" ]; then
+            echo "::error::Android smoke could not confirm a route to the Testing host. No HTTP request was sent."
           elif [ -f src/QueenZone.Mobile/maestro-results/android-transport-death ]; then
             echo "::error::Android smoke failed after device transport death (emulator/Maestro device server). Not a selector miss."
           elif [ -f "$CUR/contract-host-start-failure" ]; then
@@ -1049,6 +1054,9 @@ jobs:
           elif [ -f "src/QueenZone.Mobile/maestro-results/android-apk-install-failure" ]; then
             echo "retry=false" >> "$GITHUB_OUTPUT"
             echo "Android APK installation failed before Maestro. Check adb install output."
+          elif [ -f src/QueenZone.Mobile/maestro-results/android-route-unavailable ]; then
+            echo "retry=false" >> "$GITHUB_OUTPUT"
+            echo "Android could not confirm the emulator route before HTTP. No retry."
           elif [ -f "$HOST" ]; then
             echo "retry=false" >> "$GITHUB_OUTPUT"
             echo "infra: First Android journeys attempt failed to start the Testing contract host. Not retrying."
@@ -1178,6 +1186,8 @@ jobs:
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ -f "$CRASH_DIR/android-app-crash-summary.md" ]; then
               cat "$CRASH_DIR/android-app-crash-summary.md" >> "$GITHUB_STEP_SUMMARY"
             fi
+          elif [ -f "src/QueenZone.Mobile/maestro-results/android-route-unavailable" ]; then
+            echo "::error::Android journeys could not confirm a route to the Testing host. No HTTP request was sent."
           elif [ -f src/QueenZone.Mobile/maestro-results/android-transport-death ]; then
             echo "::error::Android journeys failed after device transport death (emulator/Maestro device server). Not a selector miss."
           elif [ -f src/QueenZone.Mobile/maestro-results/contract-host-start-failure ]; then
