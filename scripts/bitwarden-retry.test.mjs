@@ -227,12 +227,20 @@ test('only scoped consumers change; pinned action, input mappings and permission
     assert.equal(step.uses, 'bitwarden/sm-action@1238aae8fc64b212641190a9227c8a734ab1a793');
     assert.equal(step.with.access_token, '${{ inputs.access_token }}'); assert.equal(step.with.secrets, '${{ inputs.secrets }}');
   }
-  for (const name of ['deploy-dev.yml', 'nightly-legacy-checks.yml', 'opentofu-drift.yml']) {
-    const path = `.github/workflows/${name}`;
-    const original = execFileSync('git', ['show', `24b63548d5c0bb7adec0fbac7e115f855475a4db:${path}`], { encoding: 'utf8' });
-    const current = readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
-    const inputs = (text) => [...text.matchAll(/access_token:.*|secrets: \$\{\{ vars\.BITWARDEN[^\n]+/g)].map((match) => match[0].trim());
-    assert.deepEqual(inputs(current), inputs(original));
+  // Reviewed ordered inputs from 24b63548d5c0bb7adec0fbac7e115f855475a4db.
+  // A shallow checkout or source archive may lack that object (#2757).
+  const token = 'access_token: ${{ secrets.BITWARDEN_SECRETS_MANAGER_ACCESS_TOKEN }}';
+  const deploy = 'secrets: ${{ vars.BITWARDEN_APP_SERVICE_DEPLOY_SECRETS }}';
+  const plan = 'secrets: ${{ vars.BITWARDEN_OPENTOFU_PLAN_SECRETS }}';
+  for (const [name, expected] of [
+    ['deploy-dev.yml', [token, deploy, token, deploy, token, deploy]],
+    ['nightly-legacy-checks.yml', [token, deploy, token, deploy, token, deploy]],
+    ['opentofu-drift.yml', [token, plan]],
+  ]) {
+    const current = readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), 'utf8');
+    const inputs = [...current.matchAll(/access_token:.*|secrets: \$\{\{ vars\.BITWARDEN[^\n]+/g)]
+      .map(match => match[0].trim());
+    assert.deepEqual(inputs, expected, name);
     assert.equal((current.match(/timeout-minutes: 8/g) || []).length, (current.match(/uses: \.\/\.github\/actions\/bitwarden-retry/g) || []).length);
     for (const match of current.matchAll(/steps\.bitwarden-secrets\.outputs\.([A-Z_0-9]+)/g)) assert.ok(action.outputs[match[1]]);
   }
