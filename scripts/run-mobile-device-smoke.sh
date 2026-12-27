@@ -577,6 +577,22 @@ recover_ios_simulator_for_driver_retry() {
   xcrun simctl bootstatus "$udid" -b
 }
 
+probe_device_host() {
+  local result=0
+  python3 scripts/mobile_device_phase.py "$platform-host" 15 bash scripts/check-device-health.sh "$platform" "$port" "$probe" || result=$?
+  if [[ "$result" -eq 0 ]]; then
+    return 0
+  fi
+  if [[ "$platform" == android && "$result" -eq 76 ]]; then
+    write_android_transport_marker "adb-disconnected-during-health-check"
+    echo "Android ADB disconnected before the device health response." >&2
+  else
+    write_contract_host_start_failure "device-health-check-failed"
+    echo "The device failed to reach the Testing host before Maestro." >&2
+  fi
+  return 1
+}
+
 write_android_transport_marker() {
   local reason="${1:-device-server-or-emulator-transport-loss}"
   local qemu_state="missing"
@@ -1268,11 +1284,7 @@ if [[ "${QZ_DEVICE_RECOVERY:-local}" == workflow ]]; then
     python3 scripts/mobile_device_phase.py ios-probe-build 60 xcrun --sdk iphonesimulator swiftc \
       -target "$(uname -m)-apple-ios16.0-simulator" scripts/SimulatorHealth.swift -o "$probe"
   fi
-  if ! python3 scripts/mobile_device_phase.py "$platform-host" 15 bash scripts/check-device-health.sh "$platform" "$port" "$probe"; then
-    write_contract_host_start_failure "device-health-check-failed"
-    echo "The device failed to reach the Testing host before Maestro." >&2
-    exit 1
-  fi
+  probe_device_host
 fi
 
 if [[ "$suite" = "journeys" ]]; then
