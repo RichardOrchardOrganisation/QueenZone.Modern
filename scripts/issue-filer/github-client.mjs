@@ -177,6 +177,15 @@ export function createGitHubClient({
       return items;
     },
 
+    async listScheduledDevices(since) {
+      const query = new URLSearchParams({ branch: 'main', event: 'schedule', created: '>=' + since, per_page: '100' });
+      const { data, headers } = await request('GET',
+        `/repos/${owner}/${repo}/actions/workflows/mobile-device-smoke.yml/runs?${query}`);
+      if (!Array.isArray(data.workflow_runs) || data.total_count !== data.workflow_runs.length
+          || nextPageUrl(headers.get('link'))) throw new Error('Incomplete scheduled device listing');
+      return data.workflow_runs;
+    },
+
     async listJobsForRun(runId) {
       const { data } = await request('GET', `/repos/${owner}/${repo}/actions/runs/${runId}/jobs?per_page=100`);
       return data.jobs || [];

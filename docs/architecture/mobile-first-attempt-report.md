@@ -10,8 +10,16 @@ The newest 100 scheduled device jobs on the original workflow attempt form
 the window. Manual proofs, defects, Saturday stress and workflow reruns are
 outside it. Each scheduled suite expects Android and iOS. If the entire run
 is cancelled before allocation, both are retained with unknown suite.
-A schedule that GitHub never creates cannot be seen in the run list. Check
-the expected weekday slots separately when the workflow itself goes missing.
+A job report cannot count a schedule GitHub never created. The hourly Gardener
+compares scheduled main runs to weekday smoke (04:00 UTC), weekday journeys
+(16:00 UTC) and Saturday stress (08:00 UTC). Distinct run titles identify the
+suite even before jobs start. It checks deadlines from the last 24 hours,
+allowing eight hours for dispatch given observed delays up to 7h31m (#2766).
+A late run clears the warning on the next inspection. Failed and cancelled
+runs count as created. Manual runs cannot satisfy a slot. Check the Actions
+queue before considering a replacement. Gardener never dispatches one.
+Issue filing uses the existing telemetry opt-in and deduplication rules.
+If GitHub also delays Gardener, detection waits for its next execution.
 
 - First pass requires the matching run, SHA, job, suite, platform and attempt,
   successful Actions status, exactly device 1 invocation 1 and passing JUnit.
