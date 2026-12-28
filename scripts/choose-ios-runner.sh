@@ -95,12 +95,12 @@ fetch_runners() {
   fi
 }
 
-# Another merge group may still be compiling on the only Mac (#2764).
+# Another build or browser job may still be using the only Mac (#2764).
 # Recheck only that transient state. Never queue a build on a known busy Mac.
-remaining=0
-if [[ "${GITHUB_EVENT_NAME:-}" == "merge_group" ]]; then
-  remaining=11
-fi
+case "${GITHUB_EVENT_NAME:-}" in
+  merge_group|pull_request) remaining=11 ;;
+  *) remaining=0 ;;
+esac
 while true; do
   : > "${tmp}/runners.ndjson"
   fetch_runners "/repos/${GITHUB_REPOSITORY}/actions/runners?per_page=100" "repo"

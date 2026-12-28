@@ -187,12 +187,12 @@ test('a competing native build releases the Mac before the merge group selects a
   assert.deepEqual(waits, ['60']);
 });
 
-test('only a compatible online busy Mac in a merge group warrants bounded rechecks', () => {
+test('only a compatible online busy Mac in PR and merge builds warrants bounded rechecks', () => {
   for (const [overrides, event, expected] of [
     [{ busy: true }, 'merge_group', 11],
     [{ busy: true, status: 'offline' }, 'merge_group', 0],
     [{ busy: true, labels: [{ name: 'ios-build' }] }, 'merge_group', 0],
-    [{ busy: true }, 'pull_request', 0],
+    [{ busy: true }, 'pull_request', 11],
     [{ busy: true }, 'workflow_dispatch', 0],
     [{ busy: null }, 'merge_group', 0],
   ]) {
@@ -202,5 +202,17 @@ test('only a compatible online busy Mac in a merge group warrants bounded rechec
     assert.equal(result.status, 0, result.stderr);
     assert.equal(outputs.runs_on, hosted);
     assert.deepEqual(waits, Array(expected).fill('60'));
+  }
+});
+
+test('a PR waits for a browser job to release the Mac but stops when the Mac goes offline', () => {
+  for (const [status, target] of [['online', selfHosted], ['offline', hosted]]) {
+    const { result, outputs, waits } = runChooser({
+      pages: [{ runners: [runner({ busy: true })] }],
+      env: { GITHUB_EVENT_NAME: 'pull_request', NEXT_PAGES: JSON.stringify({ runners: [runner({ status })] }) },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(outputs.runs_on, target);
+    assert.deepEqual(waits, ['60']);
   }
 });

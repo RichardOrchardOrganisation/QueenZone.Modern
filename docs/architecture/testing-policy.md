@@ -505,7 +505,7 @@ concurrency 3, a maximum of three PRs per merge, a 120-minute required-check
 timeout and the all-green strategy (observed 28 December 2026). Its minimum
 merge count is 1, with no additional wait. Overlapping groups can contend for
 the same Mac. The [iOS selector](self-hosted-e2e-runner.md) rechecks a busy
-eligible runner before hosted fallback for merge groups only (#2764).
+eligible runner before hosted fallback for PR and merge-group builds (#2764).
 The rule retains admin enforcement, forbids force pushes and deletions, and
 requires the following GitHub Actions checks (source App ID `15368`): `build`,
 `test (0)`, `test (1)`, `sql-server-tests`, `coverage`, `smoke-test`,

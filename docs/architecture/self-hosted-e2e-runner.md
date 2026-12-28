@@ -80,12 +80,12 @@ organization runners and logs why each candidate was rejected. If the token
 or API is unavailable, it deliberately chooses hosted macOS instead of
 leaving the PR queued.
 
-For unsigned merge-group builds only, an online, compatible but busy Mac
+For unsigned PR and merge-group builds, an online, compatible but busy Mac
 gets up to 11 fresh checks one minute apart (#2764). In the observed collision
 another group compiled until 05:59 UTC and browser jobs ran until 06:02 UTC.
 The first probe was at 05:51:50 UTC. The selector has a 12-minute wall limit
 including API requests. Expiry falls back to hosted macOS. The selection is
-a snapshot, not a reservation. PRs and device runs do not poll. A runner
+a snapshot. Manual and scheduled runs do not poll. A runner
 allocation failure still fails the check. Inspect the original job before any
 requeue. Weekly Gardener warnings also cover unassigned iOS smoke and journey
 jobs in failed scheduled or manual device workflows on main. For a cancelled
