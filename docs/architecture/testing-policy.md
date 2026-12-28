@@ -501,9 +501,11 @@ its own run. Dev and production deploy workflows have no `merge_group` trigger.
 The organization-owned, exact `main` branch protection rule requires a pull
 request and merge queue, with strict up-to-date branches disabled because the
 queue tests each candidate on the latest base. The queue uses squash, build
-concurrency 1, a maximum of one PR per merge, a 120-minute required-check
-timeout, and the all-green strategy to limit self-hosted runner contention and
-dev deployments. Its minimum merge count is 1, with no additional wait.
+concurrency 3, a maximum of three PRs per merge, a 120-minute required-check
+timeout and the all-green strategy (observed 28 December 2026). Its minimum
+merge count is 1, with no additional wait. Overlapping groups can contend for
+the same Mac. The [iOS selector](self-hosted-e2e-runner.md) rechecks a busy
+eligible runner before hosted fallback for merge groups only (#2764).
 The rule retains admin enforcement, forbids force pushes and deletions, and
 requires the following GitHub Actions checks (source App ID `15368`): `build`,
 `test (0)`, `test (1)`, `sql-server-tests`, `coverage`, `smoke-test`,

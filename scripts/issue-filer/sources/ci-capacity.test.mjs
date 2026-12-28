@@ -25,7 +25,10 @@ async function inspect({ parent = run, child = job, notes = annotations } = {}) 
   const github = createGitHubClient({
     owner: 'example', repo: 'app',
     fetchImpl: async (url) => {
-      if (url.includes('/actions/runs?')) return Response.json({ workflow_runs: [parent] });
+      if (url.includes('/actions/runs?')) {
+        const matches = new URL(url).searchParams.get('status') === parent.conclusion;
+        return Response.json({ workflow_runs: matches ? [parent] : [] });
+      }
       if (url.includes('/actions/runs/42/jobs?')) return Response.json({ jobs: [child] });
       requests.push(url);
       if (notes === null) return Response.json({ message: 'private error' }, { status: 403 });
@@ -71,10 +74,35 @@ test('missing or unrelated annotations stay unconfirmed without reflecting exter
   }
 });
 
+test('cancelled device runs need positive allocation evidence to distinguish operator cancellations', async () => {
+  const parent = { ...run, event: 'schedule', path: '.github/workflows/mobile-device-smoke.yml',
+    head_branch: 'main', conclusion: 'cancelled' };
+  const child = { ...job, name: 'Mobile iOS device smoke' };
+  assert.deepEqual((await inspect({ parent, child, notes: [] })).warnings, []);
+  assert.match((await inspect({ parent, child })).warnings[0], /hosted macOS capacity/);
+});
+
 test('only the weekly gardener can read check annotations', () => {
   const workflow = readFileSync(new URL('../../../.github/workflows/gardener.yml', import.meta.url), 'utf8');
   const [weekly, hourly] = workflow.split('  deployment-queue:');
   assert.match(weekly, /^      checks: read$/m);
   assert.doesNotMatch(hourly, /checks:/);
   assert.doesNotMatch(workflow, /checks: write/);
+});
+
+test('failed scheduled and manual device suites report hosted capacity for the actual cancelled job', async () => {
+  const device = { ...run, path: '.github/workflows/mobile-device-smoke.yml', head_branch: 'main' };
+  for (const event of ['workflow_dispatch', 'schedule']) {
+    for (const name of ['Mobile iOS device smoke', 'Mobile iOS extended device suite']) {
+      const result = await inspect({ parent: { ...device, event }, child: { ...job, name, completed_at: '2026-12-28T06:06:53Z' } });
+      assert.equal(result.warnings.length, 1);
+      assert.ok(result.warnings[0].startsWith(name + ' · hosted macOS capacity'));
+      assert.match(result.warnings[0], /wait 901s/);
+    }
+  }
+  for (const override of [{ path: 'ci.yml' }, { head_branch: 'other' }, { event: 'pull_request' }]) {
+    const { requests } = await inspect({ parent: { ...device, event: 'schedule', ...override },
+      child: { ...job, name: 'Mobile iOS device smoke' } });
+    assert.deepEqual(requests, []);
+  }
 });
