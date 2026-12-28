@@ -1,13 +1,33 @@
-function failedStepName(job) {
-  const steps = job.steps || [];
-  const failed = steps.find((step) => step.conclusion === 'failure');
-  return failed?.name || 'unknown-step';
+function failedStep(job) {
+  return job.steps?.find((step) => step.conclusion === 'failure');
+}
+
+function failureTime({ run, job }) {
+  const completed = failedStep(job)?.completed_at || job.completed_at;
+  const stamp = completed || run.created_at || run.createdAt;
+  if (typeof stamp !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/.test(stamp)) {
+    return null;
+  }
+  return { stamp, label: completed ? 'failed' : 'run created' };
+}
+
+function ciEvidence({ run, job }) {
+  const time = failureTime({ run, job });
+  const parts = [run.name || 'CI'];
+  if (time) parts.push(`${time.label} ${time.stamp.slice(0, 19).replace('T', ' ')} UTC`);
+  const attempt = job.run_attempt ?? run.run_attempt;
+  if (Number.isSafeInteger(attempt) && attempt > 0) parts.push(`attempt ${attempt}`);
+  // Only abbreviate a GitHub revision from the structured field. Free text
+  // and other long hexadecimal strings still pass through normal redaction.
+  const sha = run.head_sha || run.headSha;
+  if (typeof sha === 'string' && /^[a-f0-9]{40}$/i.test(sha)) parts.push(sha.slice(0, 8));
+  return { url: job.html_url || job.htmlUrl || run.html_url || run.htmlUrl || '', text: parts.join(' · ') };
 }
 
 function groupKey(run, job) {
   const workflow = run.name || run.path || 'workflow';
   const jobName = job.name || 'job';
-  return `${workflow} / ${jobName} / ${failedStepName(job)}`;
+  return `${workflow} / ${jobName} / ${failedStep(job)?.name || 'unknown-step'}`;
 }
 
 export function groupFailedRuns(runs, jobsByRunId) {
@@ -31,21 +51,18 @@ export function groupFailedRuns(runs, jobsByRunId) {
     if (group.length < 3 || shas.size < 2) {
       continue;
     }
-    const seen = group.map((item) => item.run.created_at || item.run.createdAt || '').filter(Boolean).sort();
+    const seen = group.map((item) => failureTime(item)?.stamp).filter(Boolean).sort();
     candidates.push({
       source: 'ci',
       keys: [`ci:${key.replaceAll(' ', '_')}`],
       title: `[ci] ${key} (${group.length} runs)`,
       area: 'infra',
-      evidence: group.slice(0, 20).map((item) => ({
-        url: item.run.html_url || item.run.htmlUrl || '',
-        text: `${item.run.name || 'run'} ${item.run.head_sha || ''}`.trim(),
-      })),
+      evidence: group.slice(0, 20).map(ciEvidence),
       count: group.length,
       firstSeen: seen[0] || '',
       lastSeen: seen[seen.length - 1] || '',
       level: 'L2',
-      proposedCheck: `Stabilize or quarantine CI step "${key}".`,
+      proposedCheck: 'Add a regression check for each confirmed cause and verify it fails before the fix.',
     });
   }
   return candidates.sort((left, right) => left.title.localeCompare(right.title));
