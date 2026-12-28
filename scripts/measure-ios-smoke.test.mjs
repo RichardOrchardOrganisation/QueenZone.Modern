@@ -111,3 +111,23 @@ test('the pinned JUnit console reports the first suite-wait marker, never UI tex
     assert.equal(missing.firstOutputMarker, null);
   }
 });
+
+test('keep host warm-up, first console output and XCTest status latency separate', () => {
+  const warm = '2026-12-25T08:00:12Z Contract host warm-up /api/v1/content/news';
+  const lines = [warm + ': 0.071971s', warm + '/1003: 0.395068s', warm + '/private: 0.45s',
+    warm + '/1003?private: 0.8s', log, warm + ': 9.000000s'].join('\n');
+  const row = measure(sha, job, { ...report, attempts: [{ ...pass, driverOpenToStatusMs: 1742 }] }, lines);
+  assert.deepEqual(row.hostWarmups, [{ route: 'news-list', durationMs: 72 }, { route: 'news-story', durationMs: 395 }]);
+  assert.equal(row.driverOpenToStatusMs, 1742);
+  assert.equal(row.firstOutputMs, 3400);
+  assert.doesNotMatch(JSON.stringify(row), /private/);
+  for (const value of [-1, 1.5, true, 'private', undefined]) {
+    const bad = { ...report, attempts: [{ ...pass, driverOpenToStatusMs: value }] };
+    assert.equal(measure(sha, job, bad, '').driverOpenToStatusMs, null);
+  }
+  const retry = { ...report, firstPass: false, attempts: [
+    { deviceAttempt: 1, invocation: 1, category: 'driver', junit: 'missing', exitCode: 1 },
+    { ...pass, deviceAttempt: 2, driverOpenToStatusMs: 3000 },
+  ] };
+  assert.equal(measure(sha, job, retry, log).driverOpenToStatusMs, null);
+});

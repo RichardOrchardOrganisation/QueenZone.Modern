@@ -30,6 +30,36 @@ function fixture(t) {
   return { root, report, cwd };
 }
 
+test('iOS driver timing uses only this invocation’s connection and successful status check', t => {
+  const { root, report } = fixture(t);
+  mkdirSync(join(root, 'debug'));
+  const log = join(root, 'debug/maestro.log');
+  const open = '05:30:16.319 [TRACE] ios.xctest.XCTestIOSDevice.open: Opening a connection';
+  const done = '05:32:31.602 [ INFO] xcuitest.installer.LocalXCTestInstaller.xcTestDriverStatusCheck: [Done] Perform XCUITest driver status check on fixture-sensitive';
+  const failed = done.replace('[Done]', '[Failed]');
+  const writeRecord = extra => writeFileSync(join(root, 'attempt.json'),
+    JSON.stringify({ ...identity, exitCode: 1, junit: 'not-passing', durationSeconds: 426, ...extra }));
+  const timing = (...lines) => {
+    writeFileSync(log, lines.join('\n'));
+    return report().attempts[0].driverOpenToStatusMs;
+  };
+  assert.equal(timing(open, done), undefined);
+  writeRecord({});
+  rmSync(log);
+  assert.equal(report().attempts[0].driverOpenToStatusMs, undefined);
+  assert.equal(timing(open, failed, done), 135283);
+  assert.equal(timing(open, 'x'.repeat(1024 * 1024), done), undefined);
+  assert.equal(report().firstPass, false);
+  for (const lines of [[done], [open, failed], [open, open, done], [open, 'prefix ' + done],
+    [open, done.replace('05:32', '05:29')], [open, done.replace('05:32', '25:62')]]) {
+    assert.equal(timing(...lines), undefined);
+  }
+  writeRecord({ durationSeconds: 6 });
+  assert.equal(timing(open, done), undefined);
+  writeRecord({ runId: '99' });
+  assert.equal(timing(open, done), undefined);
+});
+
 test('a recovered job retains both devices and all shell attempts without raw logs', t => {
   const { root, report } = fixture(t);
   const first = root + '-ios-driver-first';

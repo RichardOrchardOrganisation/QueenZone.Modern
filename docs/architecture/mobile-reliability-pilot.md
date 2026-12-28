@@ -74,6 +74,10 @@ Use `-` for a missing report or log. The tool checks report identity against the
 
 `firstOutputMs` measures the first invocation's time to a recognized Maestro console message. `firstOutputMarker` identifies the observation. Maestro 2.14.0 with JUnit output prints “Waiting for flows to complete...” (`waiting-for-flows`). The older “Running on” message is `running-on`. Compare like markers only. This includes CLI startup and log delivery. It cannot establish the exact moment XCTest became ready. Missing markers stay unknown, even if a recovery later prints one.
 
+For iOS smoke, `driverOpenToStatusMs` measures the interval from the first XCTest connection opening to the first completed driver status check in Maestro's top-level `debug/maestro.log`. Only the numeric interval is retained per matching invocation. The comparison uses device one, invocation one. A missing log, ambiguous start, backwards clock, marker outside the first MiB or interval beyond the invocation leaves the value unknown. This measures observed status confirmation and excludes earlier CLI startup.
+
+`hostWarmups` lists successful News list and fixture story warm-up durations recorded before the first invocation. These are HTTP requests from the host itself. The `ios-host` phase measures the simulator's health probe. For app requests, use the correlated client and host records described above. Do not compare timestamps from different clocks.
+
 Report phase timings in sequence so the second device cannot supply the first device's latency. Check the runner image, simulator model and runtime in the job summary before pairing. Treat mismatched or missing evidence as inconclusive and leave routing unchanged.
 
 ## Diagnostic inventory, 11 November 2026
