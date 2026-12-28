@@ -7,10 +7,11 @@ if [[ -z "$apk" ]] || [[ ! -f "$apk" ]]; then
   exit 2
 fi
 
-avd_name="${ANDROID_RELEASE_AVD:-QueenZone_CI_API_36}"
+RUNNER_ENVIRONMENT=self-hosted source "$(dirname "$0")/mobile-device-pins.sh"
+avd_name="${ANDROID_RELEASE_AVD:-QueenZone_CI_API_36_1}"
 emulator_port="${ANDROID_RELEASE_EMULATOR_PORT:-5556}"
 serial="emulator-${emulator_port}"
-system_image="${ANDROID_RELEASE_SYSTEM_IMAGE:-system-images;android-36;google_apis;arm64-v8a}"
+system_image="${ANDROID_RELEASE_SYSTEM_IMAGE:-${android_system_image}}"
 results_dir="src/QueenZone.Mobile/maestro-results"
 rm -rf "$results_dir"
 mkdir -p "$results_dir"

@@ -5,7 +5,7 @@ checks the same sequence for each [navigation upgrade](mobile-navigation-patch.m
 For an on-demand run use Mobile device smoke, Android, suite stress, at a fixed
 branch head. Check the manual queue first. GitHub can replace an older pending
 proof with a new dispatch. The stress job has a 45-minute ceiling including
-the Release build. It uses a fresh API 36 AVD and the local Testing fixture.
+the Release build. It uses a fresh API 36.1 r4 ARM64 AVD and the local Testing fixture.
 The weekday suites and required PR checks are unchanged.
 
 The flow switches Home to Archive and back 12 times, runs the full crossword

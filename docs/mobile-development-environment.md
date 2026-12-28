@@ -25,7 +25,7 @@ Xcode.
 | Android SDK Command-line Tools | Latest | Provides `sdkmanager` and `avdmanager`. |
 | Android SDK Platform-Tools | Latest | Provides `adb`. |
 | Android Emulator | Latest | Keep current through Android Studio. |
-| Emulator system image | **API 36, Google APIs** | Use `arm64-v8a` on Apple Silicon and `x86_64` on Windows x64. |
+| Emulator system image | **Google APIs** | API 36.1 r4 `arm64-v8a` on Apple Silicon and API 36 `x86_64` on Windows x64. |
 | Git | Latest stable | Xcode Command Line Tools Git or Homebrew Git is sufficient on macOS. |
 | Watchman | Latest stable | Recommended on macOS. It is not required on Windows. |
 | Expo SDK | **58** | Pinned in `src/QueenZone.Mobile/package.json`. Development builds only; Expo Go is not supported. |
@@ -78,8 +78,10 @@ Open **Android Studio > Settings > Languages & Frameworks > Android SDK**.
 Under **SDK Platforms**, enable **Show Package Details** and install:
 
 - Android SDK Platform 37;
-- Google APIs ARM 64 v8a System Image, API 36; and
+- Google APIs ARM 64 v8a System Image, API 36.1 revision 4; and
 - Sources for Android 36 (recommended, but not required to build).
+
+Install the Mac emulator image alongside the existing SDK with `sdkmanager 'system-images;android-36.1;google_apis;arm64-v8a'`. Check the installed revision against `scripts/mobile-device-pins.sh` before running CI. Use a fresh AVD. This runtime choice is independent of the compile SDK.
 
 Under **SDK Tools**, install:
 
@@ -119,7 +121,7 @@ For an Intel Mac, Homebrew normally uses `/usr/local` instead of
 Open **Android Studio > Tools > Device Manager > Create Device** and use:
 
 - hardware profile: Pixel 8 or a comparable current phone;
-- system image: Google APIs ARM 64 v8a, API 36; and
+- system image: Google APIs ARM 64 v8a, API 36.1 revision 4; and
 - name: `Pixel_8_API_36`.
 
 Use a Google Play image instead if the app feature under test specifically
