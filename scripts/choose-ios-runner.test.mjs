@@ -39,7 +39,11 @@ if [[ "$*" == *"/orgs/"* ]]; then
   printf '%s' "\${GH_ORG_PAGES:-}"
   exit 0
 fi
-printf '%s' "\${GH_PAGES:-}"
+if [[ -f "$FAKE_STATE/sleeps" && -n "\${NEXT_PAGES:-}" ]]; then
+  printf '%s' "$NEXT_PAGES"
+else
+  printf '%s' "\${GH_PAGES:-}"
+fi
 `;
 }
 
@@ -51,6 +55,7 @@ function runChooser({ token = 'token', env = {}, pages = [], orgPages = [{ runne
   mkdirSync(bin);
   writeFileSync(path.join(bin, 'gh'), ghStub());
   chmodSync(path.join(bin, 'gh'), 0o755);
+  writeFileSync(path.join(bin, 'sleep'), '#!/usr/bin/env bash\necho "$1" >> "$FAKE_STATE/sleeps"\n', { mode: 0o755 });
   const result = spawnSync('bash', [script], {
     encoding: 'utf8',
     env: {
@@ -76,8 +81,10 @@ function runChooser({ token = 'token', env = {}, pages = [], orgPages = [{ runne
   );
   const ghArgsPath = path.join(tmp, 'gh-args');
   const ghArgs = existsSync(ghArgsPath) ? readFileSync(ghArgsPath, 'utf8') : '';
+  const log = path.join(tmp, 'sleeps');
+  const waits = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : [];
   rmSync(tmp, { recursive: true, force: true });
-  return { result, outputs, ghArgs };
+  return { result, outputs, ghArgs, waits };
 }
 
 function lastAssignment(outputs, key) {
@@ -168,4 +175,44 @@ test('paginated runner lists still see an idle ios-build runner', () => {
   });
   assert.equal(result.status, 0, result.stderr + result.stdout);
   assert.equal(lastAssignment(outputs, 'runs_on'), selfHosted);
+});
+
+test('a competing native build releases the Mac before the merge group selects a runner', () => {
+  const { result, outputs, waits } = runChooser({
+    pages: [{ runners: [runner({ busy: true })] }],
+    env: { GITHUB_EVENT_NAME: 'merge_group', NEXT_PAGES: JSON.stringify({ runners: [runner()] }) },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(outputs.runs_on, selfHosted);
+  assert.deepEqual(waits, ['60']);
+});
+
+test('only a compatible online busy Mac in PR and merge builds warrants bounded rechecks', () => {
+  for (const [overrides, event, expected] of [
+    [{ busy: true }, 'merge_group', 11],
+    [{ busy: true, status: 'offline' }, 'merge_group', 0],
+    [{ busy: true, labels: [{ name: 'ios-build' }] }, 'merge_group', 0],
+    [{ busy: true }, 'pull_request', 11],
+    [{ busy: true }, 'workflow_dispatch', 0],
+    [{ busy: null }, 'merge_group', 0],
+  ]) {
+    const { result, outputs, waits } = runChooser({
+      pages: [{ runners: [runner(overrides)] }], env: { GITHUB_EVENT_NAME: event },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(outputs.runs_on, hosted);
+    assert.deepEqual(waits, Array(expected).fill('60'));
+  }
+});
+
+test('a PR waits for a browser job to release the Mac but stops when the Mac goes offline', () => {
+  for (const [status, target] of [['online', selfHosted], ['offline', hosted]]) {
+    const { result, outputs, waits } = runChooser({
+      pages: [{ runners: [runner({ busy: true })] }],
+      env: { GITHUB_EVENT_NAME: 'pull_request', NEXT_PAGES: JSON.stringify({ runners: [runner({ status })] }) },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(outputs.runs_on, target);
+    assert.deepEqual(waits, ['60']);
+  }
 });

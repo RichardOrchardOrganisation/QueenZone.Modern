@@ -1,6 +1,16 @@
 // The hosted scheduler can cancel a job before any runner creates a log.
+export function deviceRun(run) {
+  return ['schedule', 'workflow_dispatch'].includes(run.event) && run.head_branch === 'main'
+    && run.path?.split('@')[0] === '.github/workflows/mobile-device-smoke.yml';
+}
+
+function eligibleJob(run, job) {
+  if (run.event === 'merge_group') return job.name === 'Mobile iOS build';
+  return deviceRun(run) && ['Mobile iOS device smoke', 'Mobile iOS extended device suite'].includes(job.name);
+}
+
 function unassignedIOS(job) {
-  return job.name === 'Mobile iOS build' && job.conclusion === 'cancelled'
+  return job.conclusion === 'cancelled'
     && job.runner_id === 0 && !job.runner_name
     && Array.isArray(job.steps) && job.steps.length === 0
     && Array.isArray(job.labels) && job.labels.length === 1 && job.labels[0] === 'macos-26';
@@ -26,13 +36,16 @@ async function capacityConfirmed(github, jobId) {
 }
 
 export async function reportUnassignedIOS(ctx, run, jobs) {
-  if (run.conclusion !== 'failure' || run.event !== 'merge_group') return;
+  const cancelledDevice = run.conclusion === 'cancelled' && deviceRun(run);
+  if (run.conclusion !== 'failure' && !cancelledDevice) return;
   for (const job of jobs) {
-    if (!unassignedIOS(job) || !matchesRun(run, job)) continue;
-    const cause = await capacityConfirmed(ctx.github, job.id) ? 'hosted macOS capacity' : 'cause unconfirmed';
+    if (!eligibleJob(run, job) || !unassignedIOS(job) || !matchesRun(run, job)) continue;
+    const confirmed = await capacityConfirmed(ctx.github, job.id);
+    if (cancelledDevice && !confirmed) continue;
+    const cause = confirmed ? 'hosted macOS capacity' : 'cause unconfirmed';
     const ms = Date.parse(job.completed_at) - Date.parse(job.created_at);
     const wait = Number.isFinite(ms) && ms >= 0 ? `${Math.round(ms / 1000)}s` : 'unknown';
-    ctx.warnings?.push(`Mobile iOS build · ${cause} · macos-26 unassigned · zero steps · wait ${wait} · `
+    ctx.warnings?.push(`${job.name} · ${cause} · macos-26 unassigned · zero steps · wait ${wait} · `
       + `${job.head_sha.slice(0, 8)} attempt ${job.run_attempt} · ${job.html_url} · see #2764`);
   }
 }

@@ -1,4 +1,4 @@
-import { reportUnassignedIOS } from './ci-capacity.mjs';
+import { deviceRun, reportUnassignedIOS } from './ci-capacity.mjs';
 
 function failedStep(job) {
   return job.steps?.find((step) => step.conclusion === 'failure');
@@ -86,13 +86,14 @@ export async function collect(ctx) {
     return [];
   }
   try {
-    const [mainFails, mergeFails] = await Promise.all([
+    const [mainFails, mergeFails, cancellations] = await Promise.all([
       ctx.github.listWorkflowRuns({ status: 'failure', branch: 'main' }),
       ctx.github.listWorkflowRuns({ status: 'failure', event: 'merge_group' }),
+      ctx.github.listWorkflowRuns({ status: 'cancelled', branch: 'main' }),
     ]);
     const seen = new Set();
     const runs = [];
-    for (const run of [...mainFails, ...mergeFails]) {
+    for (const run of [...mainFails, ...mergeFails, ...cancellations.filter(deviceRun)]) {
       if (seen.has(run.id) || !withinLookback(run, ctx.since)) {
         continue;
       }
@@ -104,7 +105,7 @@ export async function collect(ctx) {
       jobsByRunId[run.id] = await ctx.github.listJobsForRun(run.id);
       await reportUnassignedIOS(ctx, run, jobsByRunId[run.id]);
     }
-    return groupFailedRuns(runs, jobsByRunId);
+    return groupFailedRuns(runs.filter(run => run.conclusion !== 'cancelled'), jobsByRunId);
   } catch (error) {
     ctx.warnings?.push(`ci: ${error.message}`);
     return [];

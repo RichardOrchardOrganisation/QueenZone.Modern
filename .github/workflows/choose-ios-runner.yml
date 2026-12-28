@@ -57,4 +57,14 @@ jobs:
           GH_TOKEN: ${{ steps.bitwarden-secrets.outputs.IOS_RUNNER_ADMIN_TOKEN }}
           FORCE_HOSTED: ${{ inputs.force_hosted }}
           MAC_CLAIMED_BY_SIBLING: ${{ inputs.mac_claimed_by_sibling }}
-        run: bash ./scripts/choose-ios-runner.sh
+        run: |
+          # Hosted outputs are written first. Bound the entire probe, including API waits.
+          status=0
+          timeout --kill-after=5s 12m bash ./scripts/choose-ios-runner.sh || status=$?
+          if [[ "$status" == 124 ]]; then
+            echo "::warning::Mac availability probe expired. Using hosted macos-26."
+            echo 'runs_on=["macos-26"]' >> "$GITHUB_OUTPUT"
+            echo 'runner_class=github-hosted macos-26' >> "$GITHUB_OUTPUT"
+          else
+            exit "$status"
+          fi
