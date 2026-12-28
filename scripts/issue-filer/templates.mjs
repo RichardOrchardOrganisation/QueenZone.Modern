@@ -164,6 +164,11 @@ export function buildIssue({ candidate, config, previousIssue, loop = 'gardener'
   const storm = candidate.storm
     ? `\n## Ranked signals\n\n${stormList(candidate.stormCandidates)}\n`
     : '';
+  const ciTriage = candidate.source === 'ci' || candidate.stormCandidates?.some((item) => item.source === 'ci')
+    ? '\nFollow [failure triage](https://github.com/RichardOrchardOrganisation/QueenZone.Modern/blob/main/docs/architecture/testing-policy.md#failure-triage). '
+      + 'A shared CI step can contain unrelated failures. Inspect the first error and evidence for each job, '
+      + 'then link each cause to its fix or tracking issue. Keep the original failures visible.\n'
+    : '';
   const body = `## User story
 
 As a QueenZone maintainer, I want repeated ${candidate.source} signal \`${candidate.keys?.[0] || candidate.title}\` cleaned up so the paved path stays narrow for agents.
@@ -173,7 +178,7 @@ As a QueenZone maintainer, I want repeated ${candidate.source} signal \`${candid
 1. The repeated signal is fixed, or an ignore.json entry is added with a reason and expiry.
 2. The proposed check below is added at L1 or L2, or the issue explains why a higher level is the lowest practical fix.
 3. Linked evidence is addressed or explicitly deferred.
-
+${ciTriage}
 ## Evidence
 
 - Area: ${candidate.area || 'unknown'}
