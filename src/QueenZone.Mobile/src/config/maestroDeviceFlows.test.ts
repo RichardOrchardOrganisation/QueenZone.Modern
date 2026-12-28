@@ -332,13 +332,31 @@ describe('device-smoke harness (#1281)', () => {
     assert.match(script, /smoke\|journeys\|release/);
     assert.match(script, /maestro\/release\.yaml/);
     assert.match(workflow, /- release/);
-    assert.equal(workflow.match(/github\.event\.inputs\.suite == 'release'/g)?.length, 3);
-    assert.match(workflow, /needs\.choose-ios-runner\.outputs\.runs_on_secondary/);
-    assert.match(workflow, /mobile-android-release:[\s\S]*run-mobile-android-release-self-hosted\.sh/);
-    assert.match(workflow, /SUITE="release"/);
     assert.match(workflow, /platform:[\s\S]*- both[\s\S]*- android[\s\S]*- ios/);
-    assert.equal(workflow.match(/github\.event\.inputs\.platform == 'android'/g)?.length, 4);
-    assert.equal(workflow.match(/github\.event\.inputs\.platform == 'ios'/g)?.length, 3);
+
+    const jobs = workflow.split(/^  (?=[a-z][\w-]+:\s*$)/m);
+    const job = (name: string): string => {
+      const block = jobs.find((section) => section.startsWith(name + ':'));
+      assert.ok(block, 'Missing job ' + name);
+      return block;
+    };
+    for (const name of ['mobile-android-smoke', 'mobile-android-journeys', 'mobile-android-release']) {
+      assert.match(job(name), /inputs\.platform == 'android' \|\| github\.event\.inputs\.platform == 'both'/);
+    }
+    for (const name of ['choose-ios-runner', 'choose-ios-journeys-runner']) {
+      assert.match(job(name), /inputs\.platform == 'ios' \|\| github\.event\.inputs\.platform == 'both'/);
+    }
+
+    const android = job('mobile-android-release');
+    assert.match(android, /inputs\.suite == 'release'/);
+    assert.match(android, /run-mobile-android-release-self-hosted\.sh/);
+    const chooser = job('choose-ios-journeys-runner');
+    assert.match(chooser.split('    uses:')[0], /inputs\.suite == 'release'/);
+    assert.match(chooser, /mac_claimed_by_sibling: .*inputs\.suite == 'release' && github\.event\.inputs\.platform == 'both'/);
+    const ios = job('mobile-ios-journeys');
+    assert.match(ios, /needs\.choose-ios-journeys-runner\.outputs\.runs_on\)/);
+    assert.match(ios, /if \[ "\$SUITE_INPUT" = "release" \]; then\s+SUITE="release"/);
+    assert.match(ios, /--suite "\$SUITE"/);
   });
 
   it('releases Gradle memory and isolates hosted journeys from P0 Android runners', () => {
