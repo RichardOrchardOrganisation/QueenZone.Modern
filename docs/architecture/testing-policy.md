@@ -714,6 +714,8 @@ unit / component (npm test, #833)
 
 Node + Jest tests (`npm test`, fast, no native toolchain) are not a substitute for `mobile-android` / `mobile-ios` compile, and those unsigned CI compiles are not device coverage — they never boot the binary. Static TypeScript and generated OpenAPI → TS types are not a substitute for the consumer-contract suite: `src/api/client.ts` uses `fetch` plus `as T`, so a renamed JSON field still typechecks. Device smoke does not re-test #833 state permutations and does not replace #869 contracts.
 
+**Android build dependencies (#2774).** The Ubuntu debug job restores the Gradle wrapper and caches saved by Android journeys using the same OS and mobile lockfile hash. Keep the paths and key in sync. Only journeys writes this cache. A miss runs a normal online build. If plugin resolution fails, record the restore result, plugin coordinates, repositories, Java and Gradle versions before any recovery. Temurin 17 is installed explicitly, but the included React Native build still resolves its Foojay plugin during settings evaluation.
+
 ### Mobile device smoke (#872 Option A)
 
 The opt-in [mobile device reliability pilot](mobile-reliability-pilot.md) defines a bounded before/after experiment for photos and attachments on both platforms. It preserves first-attempt evidence, separates infrastructure failures from app outcomes, and requires deliberate defect checks before adopting broader rules. Its historical job inventory is not a controlled flake rate; no new merge gate is introduced.
