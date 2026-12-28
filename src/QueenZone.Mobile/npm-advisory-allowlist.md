@@ -87,8 +87,16 @@ now uses **zod 4.6.7**, which includes the fix for
 [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5).
 The obsolete zod exception has been removed.
 
-Targeted overrides select **glob 14.0.2**, **minimatch 11.0.1** for affected
-modern consumers, and **uuid 11.1.1** for xcode. Legacy glob 7/minimatch 3
+The modern glob override allows patches within **~14.0.9**. The original
+exact pin at 14.0.2 blocked newer fixes in the December 28 Dependabot
+[run](https://github.com/RichardOrchardOrganisation/QueenZone.Modern/actions/runs/52219515926).
+Metro already accepts **terser 5.51.4** through its existing range. If npm
+reports success but leaves a transitive package unchanged, inspect the
+parent ranges and compare the lockfile and full audit before and after
+regenerating the affected entry in a clean checkout.
+
+The other targeted overrides select **minimatch 11.0.10** for affected
+modern consumers and **uuid 11.1.1** for xcode. Legacy glob 7/minimatch 3
 consumers retain their compatible APIs and are outside these advisory ranges.
 Remove these overrides when upstream ranges accept patched versions.
 
