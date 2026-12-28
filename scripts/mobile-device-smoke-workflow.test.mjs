@@ -50,6 +50,28 @@ const androidRelease = job(smoke, 'mobile-android-release');
 const androidJourneys = job(smoke, 'mobile-android-journeys');
 const choose = job(smoke, 'choose-ios-runner');
 
+test('Android CI reads the journeys Gradle cache for the same lockfile before compiling once', () => {
+  const compile = job(ci, 'mobile-android');
+  const writer = step(androidJourneys, 'Cache Gradle');
+  const reader = step(compile, 'Restore Android journeys Gradle cache');
+  const inputs = block => block.split(/\r?\n/).map(line => line.trim())
+    .filter(line => line.startsWith('~/.gradle/') || line.startsWith('key:'));
+  assert.deepEqual(inputs(writer), [
+    '~/.gradle/caches',
+    '~/.gradle/wrapper',
+    "key: gradle-smoke-${{ runner.os }}-${{ hashFiles('src/QueenZone.Mobile/package-lock.json') }}",
+  ]);
+  assert.deepEqual(inputs(reader), inputs(writer));
+  assert.match(reader, /uses: actions\/cache\/restore@[a-f0-9]{40}/);
+  assert.doesNotMatch(reader, /restore-keys:|fail-on-cache-miss: true/);
+  assert.match(step(compile, 'Setup Gradle diagnostics'), /cache-disabled: true/);
+  assert.match(step(compile, 'Setup Java'), /java-version: "17"/);
+  const assemble = step(compile, 'Assemble debug APK');
+  assert.ok(compile.indexOf(reader) < compile.indexOf(assemble));
+  assert.match(assemble, /run: \.\/gradlew assembleDebug\s*$/);
+  assert.equal(compile.match(/\.\/gradlew/g)?.length, 1);
+});
+
 test('the combined Android dispatch runs smoke and journeys in separate jobs', () => {
   for (const block of [androidSmoke, androidJourneys]) {
     assert.match(block.split('runs-on:')[0], /github\.event\.inputs\.suite == 'both'/);
