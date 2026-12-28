@@ -38,6 +38,7 @@ jobs:
       issues: write
       pull-requests: read
       actions: read
+      checks: read
     if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 0 * * 1'
     runs-on: ubuntu-latest
     steps:

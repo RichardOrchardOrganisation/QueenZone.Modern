@@ -1,0 +1,38 @@
+// The hosted scheduler can cancel a job before any runner creates a log.
+function unassignedIOS(job) {
+  return job.name === 'Mobile iOS build' && job.conclusion === 'cancelled'
+    && job.runner_id === 0 && !job.runner_name
+    && Array.isArray(job.steps) && job.steps.length === 0
+    && Array.isArray(job.labels) && job.labels.length === 1 && job.labels[0] === 'macos-26';
+}
+
+function matchesRun(run, job) {
+  return job.run_id === run.id && job.run_attempt === run.run_attempt && job.head_sha === run.head_sha
+    && Number.isSafeInteger(job.id) && job.id > 0 && Number.isSafeInteger(job.run_attempt)
+    && /^[a-f0-9]{40}$/i.test(job.head_sha)
+    && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/actions\/runs\/\d+$/.test(run.html_url)
+    && job.html_url === `${run.html_url}/job/${job.id}`;
+}
+
+async function capacityConfirmed(github, jobId) {
+  try {
+    const notes = await github.listCheckAnnotations(jobId);
+    return notes.some(({ message }) => message?.includes('not acquired by Runner of type hosted'))
+      && notes.some(({ message }) => message?.includes('capacity constraints, jobs targeting macOS arm64 runners'));
+  } catch {
+    // A missing check or denied read cannot establish why the runner was absent.
+    return false;
+  }
+}
+
+export async function reportUnassignedIOS(ctx, run, jobs) {
+  if (run.conclusion !== 'failure' || run.event !== 'merge_group') return;
+  for (const job of jobs) {
+    if (!unassignedIOS(job) || !matchesRun(run, job)) continue;
+    const cause = await capacityConfirmed(ctx.github, job.id) ? 'hosted macOS capacity' : 'cause unconfirmed';
+    const ms = Date.parse(job.completed_at) - Date.parse(job.created_at);
+    const wait = Number.isFinite(ms) && ms >= 0 ? `${Math.round(ms / 1000)}s` : 'unknown';
+    ctx.warnings?.push(`Mobile iOS build · ${cause} · macos-26 unassigned · zero steps · wait ${wait} · `
+      + `${job.head_sha.slice(0, 8)} attempt ${job.run_attempt} · ${job.html_url} · see #2764`);
+  }
+}
