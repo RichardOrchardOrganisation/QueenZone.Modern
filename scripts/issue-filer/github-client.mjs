@@ -182,6 +182,11 @@ export function createGitHubClient({
       return data.jobs || [];
     },
 
+    async listCheckAnnotations(jobId) {
+      const { data } = await request('GET', `/repos/${owner}/${repo}/check-runs/${jobId}/annotations?per_page=100`);
+      return data;
+    },
+
     async ensureLabel(name, color, description) {
       try {
         await request('GET', `/repos/${owner}/${repo}/labels/${encodeURIComponent(name)}`);

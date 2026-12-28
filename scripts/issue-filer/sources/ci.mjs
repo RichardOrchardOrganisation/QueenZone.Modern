@@ -1,3 +1,5 @@
+import { reportUnassignedIOS } from './ci-capacity.mjs';
+
 function failedStep(job) {
   return job.steps?.find((step) => step.conclusion === 'failure');
 }
@@ -100,6 +102,7 @@ export async function collect(ctx) {
     const jobsByRunId = {};
     for (const run of runs) {
       jobsByRunId[run.id] = await ctx.github.listJobsForRun(run.id);
+      await reportUnassignedIOS(ctx, run, jobsByRunId[run.id]);
     }
     return groupFailedRuns(runs, jobsByRunId);
   } catch (error) {
