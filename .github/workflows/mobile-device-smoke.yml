@@ -91,13 +91,19 @@ env:
 jobs:
   mobile-android-smoke:
     name: Mobile Android device smoke
+    # The emulator and unsigned simulator share one Mac. Let iOS probe first
+    # so an offline Android runner cannot block its hosted fallback. Preserve
+    # independent evidence after a failed or skipped sibling (#2684).
+    needs: [mobile-ios-smoke, mobile-ios-journeys]
     if: >-
-      (github.event_name == 'schedule' && github.event.schedule == '0 8 * * 6')
-      || (github.event_name == 'workflow_dispatch' && github.event.inputs.suite == 'stress')
-      || (github.event_name == 'schedule' && github.event.schedule == '0 4 * * 1-5')
-      || (github.event_name == 'workflow_dispatch'
-        && (github.event.inputs.suite == 'smoke' || github.event.inputs.suite == 'both' || github.event.inputs.suite == 'proof')
-        && (github.event.inputs.platform == 'android' || github.event.inputs.platform == 'both'))
+      !cancelled() && (
+        (github.event_name == 'schedule' && github.event.schedule == '0 8 * * 6')
+        || (github.event_name == 'workflow_dispatch' && github.event.inputs.suite == 'stress')
+        || (github.event_name == 'schedule' && github.event.schedule == '0 4 * * 1-5')
+        || (github.event_name == 'workflow_dispatch'
+          && (github.event.inputs.suite == 'smoke' || github.event.inputs.suite == 'both' || github.event.inputs.suite == 'proof')
+          && (github.event.inputs.platform == 'android' || github.event.inputs.platform == 'both'))
+      )
     # Same labels as P0 Android release. Isolated AVD/port in the smoke wrapper.
     # Reversible: previous path was GitHub-hosted Linux qemu.
     runs-on: [self-hosted, macOS, ARM64, queenzone]
@@ -470,31 +476,22 @@ jobs:
                 steps.android-smoke.outcome == 'failure' && 'android-smoke' ||
                 'setup-or-cleanup' }}
 
-  # Same idle-Mac probe as ci.yml. Sibling Android-on-Mac jobs claim the Mini
-  # so iOS goes to hosted macos-26 instead of queueing behind the emulator.
   choose-ios-runner:
-    name: Choose iOS runner
+    name: Choose iOS smoke runner
     if: >-
-      (github.event_name == 'schedule' && github.event.schedule != '0 8 * * 6')
-      || (github.event_name == 'workflow_dispatch' && github.event.inputs.suite != 'stress'
+      (github.event_name == 'schedule' && github.event.schedule == '0 4 * * 1-5')
+      || (github.event_name == 'workflow_dispatch'
+        && (github.event.inputs.suite == 'smoke' || github.event.inputs.suite == 'both' || github.event.inputs.suite == 'proof')
         && (github.event.inputs.platform == 'ios' || github.event.inputs.platform == 'both'))
     uses: ./.github/workflows/choose-ios-runner.yml
     with:
       force_hosted: ${{ github.event.inputs.force_hosted_ios == 'true' }}
-      mac_claimed_by_sibling: ${{ (github.event_name == 'schedule' && github.event.schedule == '0 4 * * 1-5') || (github.event_name == 'workflow_dispatch' && (github.event.inputs.suite == 'smoke' || github.event.inputs.suite == 'both' || github.event.inputs.suite == 'proof' || github.event.inputs.suite == 'release') && (github.event.inputs.platform == 'android' || github.event.inputs.platform == 'both')) }}
     secrets: inherit
 
   mobile-ios-smoke:
     name: Mobile iOS device smoke
     needs: choose-ios-runner
-    if: >-
-      needs.choose-ios-runner.result == 'success'
-      && (
-        (github.event_name == 'schedule' && github.event.schedule == '0 4 * * 1-5')
-        || (github.event_name == 'workflow_dispatch'
-          && (github.event.inputs.suite == 'smoke' || github.event.inputs.suite == 'both' || github.event.inputs.suite == 'proof')
-          && (github.event.inputs.platform == 'ios' || github.event.inputs.platform == 'both'))
-      )
+    if: needs.choose-ios-runner.result == 'success'
     runs-on: ${{ fromJSON(needs.choose-ios-runner.outputs.runs_on) }}
     timeout-minutes: 90
     defaults:
@@ -1377,12 +1374,13 @@ jobs:
                 steps.android-release.outcome == 'failure' && 'android-release' ||
                 'setup-or-cleanup' }}
 
-  mobile-ios-journeys:
-    name: Mobile iOS extended device suite
-    needs: choose-ios-runner
+  # Recheck availability after smoke, including when it failed or was not
+  # requested. The parallel Android release job still reserves the Mac.
+  choose-ios-journeys-runner:
+    name: Choose iOS journeys runner
+    needs: mobile-ios-smoke
     if: >-
-      needs.choose-ios-runner.result == 'success'
-      && (
+      !cancelled() && (
         (github.event_name == 'schedule' && github.event.schedule == '0 16 * * 1-5')
         || (github.event_name == 'workflow_dispatch'
           && (github.event.inputs.suite == 'journeys'
@@ -1390,7 +1388,18 @@ jobs:
             || github.event.inputs.suite == 'both')
           && (github.event.inputs.platform == 'ios' || github.event.inputs.platform == 'both'))
       )
-    runs-on: ${{ fromJSON(github.event.inputs.suite == 'both' && needs.choose-ios-runner.outputs.runs_on_secondary || needs.choose-ios-runner.outputs.runs_on) }}
+    uses: ./.github/workflows/choose-ios-runner.yml
+    with:
+      force_hosted: ${{ github.event.inputs.force_hosted_ios == 'true' }}
+      mac_claimed_by_sibling: ${{ github.event.inputs.suite == 'release' && github.event.inputs.platform == 'both' }}
+    secrets: inherit
+
+  mobile-ios-journeys:
+    name: Mobile iOS extended device suite
+    needs: choose-ios-journeys-runner
+    if: >-
+      !cancelled() && needs.choose-ios-journeys-runner.result == 'success'
+    runs-on: ${{ fromJSON(needs.choose-ios-journeys-runner.outputs.runs_on) }}
     timeout-minutes: ${{ github.event.inputs.suite == 'journeys' && github.event.inputs.reliability_trial != 'off' && github.event.inputs.reliability_trial != '' && 60 || 90 }}
     env:
       MOBILE_RELIABILITY_TRIAL: ${{ github.event.inputs.suite == 'journeys' && github.event.inputs.reliability_trial != 'off' && github.event.inputs.reliability_trial || '' }}
@@ -1569,7 +1578,7 @@ jobs:
           RUNNER_NAME: ${{ runner.name }}
           RUNNER_OS_NAME: ${{ runner.os }}
           RUNNER_ARCH_NAME: ${{ runner.arch }}
-          RUNNER_CLASS: ${{ needs.choose-ios-runner.outputs.runner_class }}
+          RUNNER_CLASS: ${{ needs.choose-ios-journeys-runner.outputs.runner_class }}
         run: |
           echo "### Mobile iOS journeys runner" >> "$GITHUB_STEP_SUMMARY"
           echo "Selected: **${RUNNER_CLASS}**" >> "$GITHUB_STEP_SUMMARY"

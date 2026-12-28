@@ -83,22 +83,21 @@ test('a fresh device failure is classified without stale workflow retry markers'
   }
 });
 
-test('iOS smoke and journeys use the shared chooser instead of hard-wired macos-26', () => {
-  assert.match(iosSmoke, /fromJSON\(needs\.choose-ios-runner\.outputs\.runs_on\)/);
-  assert.match(iosJourneys, /runs_on_secondary/);
-  for (const block of [iosSmoke, iosJourneys]) {
-    assert.match(block, /needs: choose-ios-runner/);
-    assert.doesNotMatch(block, /^    runs-on: macos-26$/m);
-    assert.match(block, /needs\.choose-ios-runner\.result == 'success'/);
+test('each iOS suite uses the runner and class from its own fresh chooser', () => {
+  for (const [block, id] of [[iosSmoke, 'choose-ios-runner'], [iosJourneys, 'choose-ios-journeys-runner']]) {
+    const probe = job(smoke, id);
+    assert.match(probe, /uses: \.\/\.github\/workflows\/choose-ios-runner\.yml/);
+    assert.match(probe, /force_hosted: .*github\.event\.inputs\.force_hosted_ios == 'true'/);
+    assert.ok(block.includes('needs: ' + id));
+    assert.ok(block.includes("needs." + id + ".result == 'success'"));
+    assert.ok(block.includes('fromJSON(needs.' + id + '.outputs.runs_on)'));
+    assert.ok(block.includes('needs.' + id + '.outputs.runner_class'));
+    assert.doesNotMatch(block, /^    runs-on: macos-26$|runs_on_secondary/m);
     assert.match(block, /Delete job DerivedData/);
     assert.match(block, /RUNNER_NAME: \$\{\{ runner\.name \}\}/);
     assert.doesNotMatch(block, /\$\{\{ runner\.name \}\}.*GITHUB_STEP_SUMMARY|GITHUB_STEP_SUMMARY.*\$\{\{ runner\.name \}\}/);
   }
-  assert.match(choose, /uses: \.\/\.github\/workflows\/choose-ios-runner\.yml/);
-  assert.match(choose, /mac_claimed_by_sibling:/);
-  assert.match(choose, /force_hosted:/);
   assert.match(smoke, /force_hosted_ios:/);
-  assert.match(iosJourneys, /github\.event\.inputs\.suite == 'both' && needs\.choose-ios-runner\.outputs\.runs_on_secondary/);
 });
 
 test('ci.yml reuses the same choose-ios-runner workflow', () => {
@@ -117,11 +116,26 @@ test('ci.yml reuses the same choose-ios-runner workflow', () => {
   assert.doesNotMatch(ciIos, /-derivedDataPath build$/m);
 });
 
-test('chooser treats same-run Android Mac jobs as a sibling claim', () => {
-  assert.match(choose, /github\.event\.schedule == '0 4 \* \* 1-5'/);
-  assert.match(choose, /github\.event\.inputs\.suite == 'release'/);
-  assert.match(choose, /github\.event\.inputs\.platform == 'android'/);
-  assert.doesNotMatch(choose, /0 16 \* \* 1-5/);
+test('Mac jobs are staggered without losing Android-only, stress or independent failure evidence', () => {
+  assert.match(androidSmoke, /needs: \[mobile-ios-smoke, mobile-ios-journeys\]/);
+  assert.match(androidSmoke, /if: >-\n +!cancelled\(\) && \(/);
+  assert.match(androidSmoke, /suite == 'stress'/);
+  assert.doesNotMatch(androidSmoke, /needs\.mobile-ios-.*result/);
+  assert.doesNotMatch(androidJourneys, /needs:/);
+  assert.match(choose, /schedule == '0 4 \* \* 1-5'/);
+  assert.match(choose, /suite == 'proof'/);
+  assert.doesNotMatch(choose, /mac_claimed_by_sibling|needs:/);
+  const journeys = job(smoke, 'choose-ios-journeys-runner');
+  assert.match(journeys, /needs: mobile-ios-smoke/);
+  assert.match(journeys, /if: >-\n +!cancelled\(\) && \(/);
+  assert.match(iosJourneys, /!cancelled\(\) && needs\.choose-ios-journeys-runner\.result == 'success'/);
+  assert.match(journeys, /schedule == '0 16 \* \* 1-5'/);
+  assert.match(journeys, /mac_claimed_by_sibling: .*suite == 'release' && github\.event\.inputs\.platform == 'both'/);
+  for (const probe of [choose, journeys]) {
+    assert.match(probe, /suite == 'both'/);
+    assert.match(probe, /platform == 'ios' \|\| github\.event\.inputs\.platform == 'both'/);
+    assert.doesNotMatch(probe, /suite == 'stress'/);
+  }
 });
 
 test('Android Mac isolation stays on the dedicated AVD and port', () => {

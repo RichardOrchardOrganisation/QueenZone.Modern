@@ -639,8 +639,11 @@ CI: [`.github/workflows/mobile-device-smoke.yml`](../../.github/workflows/mobile
 runs on **Actions → Mobile device smoke** (`workflow_dispatch`) and
 weekdays at 04:00 UTC. Jobs are `Mobile Android device smoke` (self-hosted
 Mac, isolated AVD/port) and `Mobile iOS device smoke` (idle `ios-build` Mac,
-else hosted `macos-26`; hosted when the same run's Android job already has the Mac).
-Dispatch `suite=both` gives the Mac to at most one iOS job.
+else hosted `macos-26`). When requested together, iOS smoke runs first,
+followed by a fresh runner check for iOS journeys if requested, then Android
+smoke. Android journeys run independently on Linux. A failed suite stays red
+and other suites still run. Use `force_hosted_ios=true` to require hosted iOS.
+Dual-platform release keeps the Mac for Android and uses hosted iOS.
 Phase 1 is soak only — do **not** add those
 names as required checks on `main`. Device smoke is **not** started for
 API-only PRs (that stays `mobile-api-contracts`). After pass rate and
