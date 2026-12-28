@@ -5,7 +5,7 @@ export function deviceRun(run) {
 }
 
 function eligibleJob(run, job) {
-  if (run.event === 'merge_group') return job.name === 'Mobile iOS build';
+  if (run.event === 'merge_group') return ['Compile iOS Simulator app', 'Mobile iOS build'].includes(job.name);
   return deviceRun(run) && ['Mobile iOS device smoke', 'Mobile iOS extended device suite'].includes(job.name);
 }
 
