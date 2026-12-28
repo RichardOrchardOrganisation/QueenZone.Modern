@@ -116,6 +116,17 @@ test('ci.yml reuses the same choose-ios-runner workflow', () => {
   assert.doesNotMatch(ciIos, /-derivedDataPath build$/m);
 });
 
+test('explicit Expo scanner inputs stay on unsigned Simulator jobs', () => {
+  for (const block of [job(ci, 'mobile-ios'), iosSmoke, iosJourneys]) {
+    const build = block.split('xcodebuild \\\n')[1]?.split('\n\n')[0] ?? '';
+    assert.match(build, /-sdk iphonesimulator/);
+    assert.match(build, /QZ_EXPO_SWIFT_INPUTS=1/);
+    assert.match(build, /CODE_SIGNING_ALLOWED=NO/);
+  }
+  const publish = readFileSync(new URL('../.github/workflows/publish-ios-testflight.yml', import.meta.url), 'utf8');
+  assert.doesNotMatch(publish, /QZ_EXPO_SWIFT_INPUTS/);
+});
+
 test('Mac jobs are staggered without losing Android-only, stress or independent failure evidence', () => {
   assert.match(androidSmoke, /needs: \[mobile-ios-smoke, mobile-ios-journeys\]/);
   assert.match(androidSmoke, /if: >-\n +!cancelled\(\) && \(/);

@@ -1,0 +1,50 @@
+diff --git a/node_modules/expo-modules-autolinking/build/platforms/apple/moduleScanner.js b/node_modules/expo-modules-autolinking/build/platforms/apple/moduleScanner.js
+--- a/node_modules/expo-modules-autolinking/build/platforms/apple/moduleScanner.js
++++ b/node_modules/expo-modules-autolinking/build/platforms/apple/moduleScanner.js
+@@ -130,4 +130,29 @@
+     return packageRoots;
+ }
++// QueenZone #2771. Preserve the scanner's Swift input set, but avoid its
++// recursive Foundation URL walk during a loaded Simulator build.
++function simulatorInputs(roots) {
++    const files = [];
++    let bytes = 0;
++    const pending = roots.slice();
++    while (pending.length) {
++        const dir = pending.pop();
++        for (const entry of _fs().default.readdirSync(dir, { withFileTypes: true })) {
++            if (entry.name.startsWith('.')) continue;
++            const file = _path().default.join(dir, entry.name);
++            if (entry.isDirectory()) {
++                if (!PRUNED_DIRECTORY_NAMES.has(entry.name)) pending.push(file);
++            } else if (entry.name.endsWith('.swift')) {
++                const relative = _path().default.relative(process.cwd(), file);
++                const arg = _path().default.isAbsolute(relative) ? file : './' + relative;
++                bytes += Buffer.byteLength(arg) + 1;
++                // Keep headroom for Xcode's environment. Never pass a partial list.
++                if (bytes > 128 * 1024) return roots;
++                files.push(arg);
++            }
++        }
++    }
++    return files.length ? files : roots;
++}
+ async function scanExpoModulesAsync(scanner, packageRoots) {
+     const roots = Object.values(packageRoots);
+@@ -137,7 +162,15 @@
+     let output;
+     try {
+-        output = await scanner.scanModules(roots, {
++        const explicit = process.env.QZ_EXPO_SWIFT_INPUTS === '1';
++        const start = Date.now();
++        const inputs = explicit ? simulatorInputs(roots) : roots;
++        const ready = Date.now();
++        output = await scanner.scanModules(inputs, {
+             timeout: 5000
+         });
++        if (explicit) {
++            console.error('Expo Swift discovery: roots=%d files=%d prepareMs=%d scanMs=%d',
++                roots.length, inputs === roots ? 0 : inputs.length, ready - start, Date.now() - ready);
++        }
+     } catch (error) {
+         console.warn(`warning: Scanning for Expo modules failed, only modules declared in expo-module.config.json will be linked: ${error.message ?? error}`);
