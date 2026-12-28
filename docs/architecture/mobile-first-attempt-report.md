@@ -15,6 +15,11 @@ the expected weekday slots separately when the workflow itself goes missing.
 
 - First pass requires the matching run, SHA, job, suite, platform and attempt,
   successful Actions status, exactly device 1 invocation 1 and passing JUnit.
+- Check device attempts from 1 and restart invocation numbering at 1 on
+  each device. A device that fails before Maestro can have a single setup
+  record without an invocation. A gap or a mix of setup-only and numbered
+  records on one device leaves the history incomplete. Keep the available
+  attempts, but count no verified recovery or recovery cost for that job.
 - Final success is the original job conclusion, including internal recovery.
   Missing or mismatched evidence contributes no first pass. A question mark
   means the entire group lacks attempt reports. Never convert it to zero

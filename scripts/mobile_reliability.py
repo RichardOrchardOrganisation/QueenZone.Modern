@@ -43,6 +43,20 @@ def public_attempt(platform, attempt):
     return result
 
 
+def complete_history(records):
+    """After sorting and deduplication, each fresh device starts its own sequence."""
+    devices = collections.defaultdict(list)
+    for device, invocation in records:
+        devices[device].append(invocation)
+    for expected, (device, invocations) in enumerate(devices.items(), start=1):
+        if device != expected:
+            return False
+        # An early setup failure has no Maestro invocation on that device.
+        if invocations != [None] and invocations != list(range(1, len(invocations) + 1)):
+            return False
+    return True
+
+
 def summarize_job(run, job, platform, suite, report):
     key = f"mobile-{platform}-{suite}"
     conclusion = job.get("conclusion") or "missing"
@@ -80,13 +94,15 @@ def summarize_job(run, job, platform, suite, report):
         return {**row, "evidence": "invalid"}
     records = dict(sorted(records.items(), key=lambda pair: (pair[0][0], pair[0][1] or 0)))
     attempts = list(records.values())
-    row["evidence"] = "recorded"
+    complete = complete_history(records)
+    row["evidence"] = "recorded" if complete else "incomplete"
     row["versions"] = {k: v for k, v in (report.get("versions") or {}).items()
                        if k in VERSION_FIELDS and isinstance(v, str) and re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", v)}
     row["attempts"] = [public_attempt(platform, attempt) for attempt in attempts]
     last = attempts[-1]
-    passed = (conclusion == "success" and report.get("jobStatus") == "success"
+    passed = (complete and conclusion == "success" and report.get("jobStatus") == "success"
               and report.get("category") == "passed" and last.get("category") == "passed"
+              and last.get("invocation") is not None
               and last.get("junit") == "passed" and type(last.get("exitCode")) is int and last["exitCode"] == 0
               and type(last.get("passingCases")) is int and last["passingCases"] > 0)
     row["first"] = passed and list(records) == [(1, 1)] and report.get("firstPass") is True
