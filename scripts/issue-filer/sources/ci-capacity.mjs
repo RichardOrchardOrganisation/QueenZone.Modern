@@ -1,6 +1,6 @@
 // The hosted scheduler can cancel a job before any runner creates a log.
 function unassignedIOS(job) {
-  return job.name === 'Mobile iOS build' && job.conclusion === 'cancelled'
+  return ['Compile iOS Simulator app', 'Mobile iOS build'].includes(job.name) && job.conclusion === 'cancelled'
     && job.runner_id === 0 && !job.runner_name
     && Array.isArray(job.steps) && job.steps.length === 0
     && Array.isArray(job.labels) && job.labels.length === 1 && job.labels[0] === 'macos-26';
@@ -32,7 +32,7 @@ export async function reportUnassignedIOS(ctx, run, jobs) {
     const cause = await capacityConfirmed(ctx.github, job.id) ? 'hosted macOS capacity' : 'cause unconfirmed';
     const ms = Date.parse(job.completed_at) - Date.parse(job.created_at);
     const wait = Number.isFinite(ms) && ms >= 0 ? `${Math.round(ms / 1000)}s` : 'unknown';
-    ctx.warnings?.push(`Mobile iOS build · ${cause} · macos-26 unassigned · zero steps · wait ${wait} · `
+    ctx.warnings?.push(`${job.name} · ${cause} · macos-26 unassigned · zero steps · wait ${wait} · `
       + `${job.head_sha.slice(0, 8)} attempt ${job.run_attempt} · ${job.html_url} · see #2764`);
   }
 }

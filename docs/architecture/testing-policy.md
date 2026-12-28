@@ -30,6 +30,20 @@ Use this process for a failed check, a timeout or an unexpected cancellation. Re
 
 For example, a missing `EXPO_WEEKLY_APP_CLIENT_ID` repository variable or a rejected App federation policy blocks the [weekly PR publisher](expo-weekly-update.md) before the dependency check. Report the blocked check, the public configuration name and the repository administrator or organization owner action. Check existing credential mappings and least privileges before proposing another token. Never print secrets, request values in chat, expand unrelated credentials or bypass the check. Verify the affected workflow after provisioning.
 
+For a cancelled `Compile iOS Simulator app` (#2764, #2770), inspect the
+original **compile** job and its check annotations. The Ubuntu result job
+cannot establish the cause. A hosted allocation failure requires an unassigned
+`macos-26` job with zero steps and GitHub annotations confirming both missing
+runner acquisition and arm64 capacity. Save the original evidence first.
+When this is the only problem on a current PR and local capacity is returning,
+one targeted recovery can rerun the successful **Choose iOS runner** job
+(`gh run rerun RUN_ID --job SELECTOR_JOB_ID`). Use its `databaseId` from
+`gh run view RUN_ID --json jobs`. This reselects a runner and
+rebuilds dependent jobs. Rerunning just the compiler would reuse the old
+choice. Check the PR and queue state before acting. Never repeat a product
+failure, duplicate an active build or change branch protection. A displaced
+merge group needs the usual queue process.
+
 ## Test Layers
 
 ### Unit Tests
@@ -658,7 +672,7 @@ node ../../scripts/Test-TypeScriptCoverageGate.mjs --self-test
 | `e2e-test` | Deterministic Playwright suite on a self-hosted `e2e` runner (`Run-E2E.ps1 -Mode Deterministic` only; starts after `build`, overlaps coverage). RealData, DeployedAuth, and DevJourney are not required PR checks (#1597). | Yes (required PR merge gate) |
 | `mobile-js` | `npm ci` + `scripts/check-npm-advisories.mjs` + typecheck + `npm run lint` + `npm run test:coverage` + `scripts/Test-TypeScriptCoverageGate.mjs` + Expo Doctor in `src/QueenZone.Mobile` | Yes — required on `main` after #870; skip-success stub when that tree is unchanged |
 | `mobile-android` | Unsigned debug APK compile (GitHub-hosted Linux) | Yes — required on `main` after #870; skip-success stub when that tree is unchanged |
-| `mobile-ios` | Unsigned Simulator compile (idle self-hosted `ios-build` Mac preferred; `macos-26` fallback) | Yes — required on `main` after #870; skip-success stub when that tree is unchanged |
+| `mobile-ios` and `mobile-ios-ok` | Unsigned Simulator compile on an idle `ios-build` Mac or hosted `macos-26`, followed by one Ubuntu result | Yes. Only the final result reports the required `Mobile iOS build` name (#2770). |
 | `mobile-api-contracts` | Testing-host consumer contracts: real `/api/v1` responses through the mobile `fetchJson` / domain clients plus runtime zod schemas (#869 Option A) | Independent of native jobs; skip-success stub when contract paths are unchanged |
 | `mobile-android-smoke` / `mobile-ios-smoke` | Maestro device smoke against a Release-embedded build baked at the local Testing contract host (#872 Option A / #1322). Android smoke uses the ARM64 self-hosted Mac and an isolated AVD/port (#1454); iOS smoke prefers an idle `ios-build` Mac and falls back to hosted `macos-26` before Android smoke starts. | **No (Phase 1).** `.github/workflows/mobile-device-smoke.yml` is `workflow_dispatch` + weekday 04:00 UTC only. Do not add these names to branch protection yet. |
 | `mobile-android-journeys` / `mobile-ios-journeys` | On-demand Maestro journeys (forum attach, news discussion, masthead unread, crossword play 31–33; #1071 / #2160) | **No.** Same workflow family, separate jobs. `workflow_dispatch` (`suite=journeys` or `both`) + weekday 16:00 UTC. Not a required check until soak. |
@@ -684,7 +698,7 @@ These four **GitHub check names** (the job `name:` values in `ci.yml`) must be r
 
 **Required-context migration:** after this workflow reaches `main`, add `test (3)` to protected `main`. Keep `test (0)`, `test (1)`, and `test (2)`. Do not require `test (3)` before this change merges — other open PRs still run three shards and would stay blocked. A workflow file cannot update branch protection itself.
 
-Android and iOS are equal: when native inputs change, both native compile jobs run. Pure TypeScript/TSX changes run the JS, coverage, Doctor, and relevant contract checks without recompiling either native project. Other PRs receive skip-success stubs (`mobile-js-ok`, `mobile-android-ok`, `mobile-ios-ok`) with the exact required check names. `mobile-api-contracts-ok` is the matching stub for `Mobile API consumer contracts`.
+Android and iOS are equal: when native inputs change, both native compile jobs run. Pure TypeScript/TSX changes run the JS, coverage, Doctor, and relevant contract checks without recompiling either native project. The `mobile-ios-ok` check waits for classification, runner selection and compilation. It accepts an explicit non-native classification only if both native jobs skipped. It requires successful selection and compilation for native changes. Missing classification, cancellation or a failed prerequisite fails the check. Never give a skipped placeholder the same name as the required iOS check (#2770). Other PRs receive JS and Android skip-success stubs (`mobile-js-ok`, `mobile-android-ok`). `mobile-api-contracts-ok` is the matching stub for `Mobile API consumer contracts`.
 
 **Layers (do not collapse these):**
 

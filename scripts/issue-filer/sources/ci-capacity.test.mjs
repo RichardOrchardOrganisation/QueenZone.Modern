@@ -47,6 +47,19 @@ test('unassigned hosted iOS job reports the original queue interval and job with
   assert.ok(!warnings[0].includes(run.head_sha));
 });
 
+test('the Simulator compiler and historical build name retain native allocation evidence', async () => {
+  const ci = readFileSync(new URL('../../../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  const compiler = ci.match(/^  mobile-ios:\n    name: (.+)$/m)[1];
+  for (const name of [compiler, 'Mobile iOS build']) {
+    const { warnings } = await inspect({ child: { ...job, name } });
+    assert.equal(warnings.length, 1, name);
+    assert.ok(warnings[0].startsWith(name + ' · hosted macOS capacity'));
+  }
+  const gate = await inspect({ child: { ...job, labels: ['ubuntu-latest'], conclusion: 'failure' } });
+  assert.deepEqual(gate.requests, []);
+  assert.deepEqual(gate.warnings, []);
+});
+
 test('normal cancellations, real builds and unrelated jobs never query capacity evidence', async () => {
   for (const changes of [
     { runner_name: 'mac' }, { runner_id: 7 }, { steps: [{ name: 'Checkout' }] }, { steps: undefined },

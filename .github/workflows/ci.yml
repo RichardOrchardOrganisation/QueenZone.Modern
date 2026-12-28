@@ -240,7 +240,7 @@ jobs:
   # Unsigned iOS Simulator build from CNG-generated native project (issues
   # #794 and #893). No signing identity or Apple credential is needed.
   mobile-ios:
-    name: Mobile iOS build
+    name: Compile iOS Simulator app
     runs-on: ${{ fromJSON(needs.mobile-ios-runner.outputs.runs_on) }}
     needs: [changes, mobile-ios-runner]
     if: needs.changes.outputs.mobile_native == 'true'
@@ -452,8 +452,7 @@ jobs:
 
   # Required on main after #870. Non-mobile PRs must still report these exact
   # check names as success; otherwise GitHub leaves the required checks pending.
-  # Same idea as test-docs-ok. Stubs run on ubuntu even for the iOS name so a
-  # docs-only PR does not consume a macOS runner.
+  # The JS and Android stubs run on Ubuntu. iOS has a single result below.
   mobile-js-ok:
     name: Mobile typecheck and unit tests
     runs-on: ubuntu-latest
@@ -472,14 +471,33 @@ jobs:
       - name: No mobile changes — required check satisfied
         run: echo "No mobile changes — marking Mobile Android build as satisfied without compiling Android."
 
+  # A skipped namesake could satisfy protection while the selector was still
+  # running (#2770). Publish one result only after all prerequisites settle.
   mobile-ios-ok:
     name: Mobile iOS build
     runs-on: ubuntu-latest
-    needs: changes
-    if: needs.changes.outputs.mobile_native != 'true'
+    needs: [changes, mobile-ios-runner, mobile-ios]
+    if: always()
     steps:
-      - name: No mobile changes — required check satisfied
-        run: echo "No mobile changes — marking Mobile iOS build as satisfied without compiling iOS."
+      - name: Verify iOS build outcome
+        env:
+          CLASSIFIER: ${{ needs.changes.result }}
+          NATIVE: ${{ needs.changes.outputs.mobile_native }}
+          SELECTOR: ${{ needs.mobile-ios-runner.result }}
+          COMPILE: ${{ needs.mobile-ios.result }}
+        run: |
+          case "$CLASSIFIER/$NATIVE/$SELECTOR/$COMPILE" in
+            success/true/success/success) echo "iOS Simulator build passed." ;;
+            success/false/skipped/skipped) echo "No native changes. iOS build was not required." ;;
+            success/true/success/cancelled)
+              echo "::error::iOS compile cancelled. Check runner assignment, steps and annotations. See #2764 and the failure triage guide."
+              exit 1
+              ;;
+            *)
+              echo "::error::Check change classification, iOS runner selection and the Simulator build."
+              exit 1
+              ;;
+          esac
 
   # Deterministic mobile consumer contracts against the Testing host (#869 / Option A).
   # Independent of mobile=true so server-only /api/v1 changes run this job without
