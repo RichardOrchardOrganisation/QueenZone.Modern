@@ -4,7 +4,7 @@ on:
   schedule:
     # Monday 00:00 UTC = 08:00 Perth.
     - cron: "0 0 * * 1"
-    # Metadata-only deployment queue inspection; weekly gardener stays weekly.
+    # Metadata-only deployment queue and device schedule inspection; weekly gardener stays weekly.
     - cron: "23 * * * *"
   workflow_dispatch:
     inputs:
@@ -82,7 +82,7 @@ jobs:
       issues: write
       pull-requests: read
       actions: read
-    name: Inspect dev deployment queue
+    name: Inspect dev deployment queue and device schedules
     if: github.event_name == 'schedule' && github.event.schedule == '23 * * * *'
     runs-on: ubuntu-latest
     timeout-minutes: 8
@@ -98,3 +98,9 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TELEMETRY_TRIAGE_FILE_ISSUES: ${{ vars.TELEMETRY_TRIAGE_FILE_ISSUES }}
         run: node scripts/issue-filer/deployment-queue.mjs
+      - name: Check for overdue scheduled device runs
+        if: ${{ !cancelled() }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TELEMETRY_TRIAGE_FILE_ISSUES: ${{ vars.TELEMETRY_TRIAGE_FILE_ISSUES }}
+        run: node scripts/issue-filer/device-schedule.mjs
