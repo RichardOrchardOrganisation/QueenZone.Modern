@@ -1,4 +1,5 @@
 """Summarize device attempts without publishing raw console, fixture or UI text."""
+from datetime import datetime
 import json
 import os
 from pathlib import Path
@@ -117,6 +118,42 @@ def belongs_to_job(record, identity, invocation):
             and all(value and record.get(key) == value for key, value in identity.items()))
 
 
+# Maestro 2.14.0 writes these markers to the invocation log, before
+# individual flow logs begin. Do not infer readiness from console output.
+DRIVER_OPEN = "[TRACE] ios.xctest.XCTestIOSDevice.open: Opening a connection"
+DRIVER_STATUS = ("[ INFO] xcuitest.installer.LocalXCTestInstaller.xcTestDriverStatusCheck: "
+                 "[Done] Perform XCUITest driver status check on ")
+
+
+def ios_driver_details(folder, duration):
+    if type(duration) is not int or duration < 0:
+        return {}
+    opened = None
+    try:
+        with (folder / "debug" / "maestro.log").open("rb") as log:
+            # Bound diagnostic work even when a command dumps a large hierarchy.
+            header = log.read(1024 * 1024).decode("utf-8", errors="replace")
+        for line in header.splitlines():
+            stamp, _, message = line.partition(" ")
+            if message == DRIVER_OPEN:
+                if opened is not None:
+                    return {}
+                opened = datetime.strptime(stamp, "%H:%M:%S.%f")
+            elif message.startswith(DRIVER_STATUS):
+                if opened is None:
+                    return {}
+                finished = datetime.strptime(stamp, "%H:%M:%S.%f")
+                delta = round((finished - opened).total_seconds() * 1000)
+                # Invocation times are recorded in whole seconds. Clock-only
+                # timestamps cannot establish an interval across midnight.
+                if 0 <= delta < (duration + 1) * 1000:
+                    return {"driverOpenToStatusMs": delta}
+                return {}
+    except (OSError, ValueError):
+        return {}
+    return {}
+
+
 def ios_install_details(folder):
     marker = read_json(folder / "ios-install-failure")
     phase, code = marker.get("phase"), marker.get("exitCode")
@@ -158,6 +195,8 @@ def attempt(folder, device, invocation, identity):
         return {"deviceAttempt": device, "invocation": invocation, "category": "unknown", "junit": "unknown"}
     category = classify(folder, record)
     details = {"category": category}
+    if identity["platform"] == "ios" and identity["suite"] == "smoke" and record:
+        details.update(ios_driver_details(folder, record.get("durationSeconds")))
     if identity["suite"] == "stress" and record:
         details = stress_details(folder, record, category)
     return {
