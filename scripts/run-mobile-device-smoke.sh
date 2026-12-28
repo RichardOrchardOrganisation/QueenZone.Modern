@@ -586,6 +586,9 @@ probe_device_host() {
   if [[ "$platform" == android && "$result" -eq 76 ]]; then
     write_android_transport_marker "adb-disconnected-during-health-check"
     echo "Android ADB disconnected before the device health response." >&2
+  elif [[ "$platform" == android && "$result" -eq 69 ]]; then
+    echo "class=connection" > "$results_dir/android-route-unavailable"
+    echo "Android could not confirm a route to 10.0.2.2 before the health request." >&2
   else
     write_contract_host_start_failure "device-health-check-failed"
     echo "The device failed to reach the Testing host before Maestro." >&2
@@ -786,6 +789,7 @@ if [[ "$dump_android_host" = true ]]; then
 fi
 
 rm -f "$results_dir/android-transport-death" \
+  "$results_dir/android-route-unavailable" \
   "$results_dir/android-app-crash" \
   "$results_dir/android-app-crash-frames.txt" \
   "$results_dir/android-app-crash-summary.md" \
