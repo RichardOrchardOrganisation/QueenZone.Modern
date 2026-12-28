@@ -36,6 +36,7 @@ There are none of these: `NOSONAR`, `@ts-ignore` / `@ts-expect-error`, `HACK` / 
 
 | Location | What | Why it exists | Issue |
 | --- | --- | --- | --- |
+| `src/QueenZone.Mobile/patches/expo-modules-autolinking+58.1.1.patch` | Explicit Swift file inputs for unsigned CI Simulator builds | The native directory walk shares a 5s deadline with parsing. Keep Expo validation and timeout. Remove the patch and three Xcode settings once upstream provides reliable discovery on hosted builds. | #2771 |
 | `src/QueenZone.Mobile/package.json` | `react-native-reanimated` 4.5.1 and `react-native-worklets` 0.10.1 exact pins | Expo SDK 57 matrix. Worklets 0.12.2 (GHSA-5fj2-4frq-gpxm) needs SDK 58. | [#1782](https://github.com/RichardOrchardOrganisation/QueenZone.Modern/issues/1782) |
 | `src/QueenZone.Mobile/src/screens/photos/ZoomableArchiveImage.tsx` and its test | Pinch and double-tap run on the JS thread (`runOnJS`), locked by a test | Works around a native Reanimated worklet abort on SDK 57. Re-test after the upgrade. | [#1782](https://github.com/RichardOrchardOrganisation/QueenZone.Modern/issues/1782) |
 | `src/QueenZone.Mobile/eslint.config.js` | 3 React Compiler rules still globally `off` (`refs` 58, `set-state-in-effect` 30, `immutability` 22); `purity` is off only for the serialized iOS widget | Mostly the "latest ref" `fetcherRef.current = fetcher` pattern in the server-state hooks. | [#1821](https://github.com/RichardOrchardOrganisation/QueenZone.Modern/issues/1821) |

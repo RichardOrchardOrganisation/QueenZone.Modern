@@ -411,6 +411,7 @@ jobs:
             -sdk iphonesimulator \
             -configuration Debug \
             -derivedDataPath "$DERIVED" \
+            QZ_EXPO_SWIFT_INPUTS=1 \
             CODE_SIGNING_ALLOWED=NO \
             build
 
