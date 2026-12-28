@@ -59,7 +59,6 @@ echo "Runner-list token length=${#GH_TOKEN} repo=${GITHUB_REPOSITORY}"
 org="${GITHUB_REPOSITORY%%/*}"
 tmp="$(mktemp -d)"
 trap 'rm -rf "${tmp}"' EXIT
-: > "${tmp}/runners.ndjson"
 
 fetch_runners() {
   local path="$1"
@@ -96,60 +95,73 @@ fetch_runners() {
   fi
 }
 
-# Repo-registered runners and org runners (the Mini is often org-scoped).
-fetch_runners "/repos/${GITHUB_REPOSITORY}/actions/runners?per_page=100" "repo"
-fetch_runners "/orgs/${org}/actions/runners?per_page=100" "org"
+# Another build or browser job may still be using the only Mac (#2764).
+# Recheck only that transient state. Never queue a build on a known busy Mac.
+case "${GITHUB_EVENT_NAME:-}" in
+  merge_group|pull_request) remaining=11 ;;
+  *) remaining=0 ;;
+esac
+while true; do
+  : > "${tmp}/runners.ndjson"
+  fetch_runners "/repos/${GITHUB_REPOSITORY}/actions/runners?per_page=100" "repo"
+  fetch_runners "/orgs/${org}/actions/runners?per_page=100" "org"
 
-if [[ ! -s "${tmp}/runners.ndjson" ]]; then
-  use_hosted "No runners parsed from repo or org APIs"
-  exit 0
-fi
+  if [[ ! -s "${tmp}/runners.ndjson" ]]; then
+    use_hosted "No runners parsed from repo or org APIs"
+    exit 0
+  fi
 
-jq -s '
-  def labels_of:
-    (.labels // []) | map((.name // .) | ascii_downcase);
-  def has($ls; $n):
-    any($ls[]; . == $n or endswith(":" + $n));
-  [
-    unique_by(.id // .name)[]
-    | labels_of as $labels
-    | {
-        name: (.name // "unnamed"),
-        status: (.status // "unknown"),
-        busy,
-        labels: ($labels | join(",")),
-        match: (
-          .status == "online"
-          and (.busy == false)
-          and has($labels; "self-hosted")
-          and has($labels; "macos")
-          and has($labels; "arm64")
-          and has($labels; "ios-build")
-        ),
-        reject: (
-          if .status != "online" then "status=\(.status // "unknown")"
-          elif .busy != false then "busy=\(.busy)"
-          elif (has($labels; "self-hosted") | not) then "missing self-hosted"
-          elif (has($labels; "macos") | not) then "missing macos"
-          elif (has($labels; "arm64") | not) then "missing arm64"
-          elif (has($labels; "ios-build") | not) then "missing ios-build"
-          else "ok"
-          end
-        )
-      }
-  ]
+  jq -s '
+    def labels_of:
+      (.labels // []) | map((.name // .) | ascii_downcase);
+    def has($ls; $n):
+      any($ls[]; . == $n or endswith(":" + $n));
+    [
+      unique_by(.id // .name)[]
+      | labels_of as $labels
+      | {
+          name: (.name // "unnamed"),
+          status: (.status // "unknown"),
+          busy,
+          labels: ($labels | join(",")),
+          compatible: (
+            .status == "online"
+            and has($labels; "self-hosted")
+            and has($labels; "macos")
+            and has($labels; "arm64")
+            and has($labels; "ios-build")
+          ),
+          reject: (
+            if .status != "online" then "status=\(.status // "unknown")"
+            elif .busy != false then "busy=\(.busy)"
+            elif (has($labels; "self-hosted") | not) then "missing self-hosted"
+            elif (has($labels; "macos") | not) then "missing macos"
+            elif (has($labels; "arm64") | not) then "missing arm64"
+            elif (has($labels; "ios-build") | not) then "missing ios-build"
+            else "ok"
+            end
+          )
+        }
+    ] | map(.match = (.compatible and .busy == false))
 ' "${tmp}/runners.ndjson" > "${tmp}/considered.json"
 
-count="$(jq 'length' "${tmp}/considered.json")"
-echo "Considered ${count} runner(s) after merging repo and org lists:"
-jq -r '.[] | "  \(.name) status=\(.status) busy=\(.busy) labels=\(.labels) reject=\(.reject)"' "${tmp}/considered.json"
+  count="$(jq 'length' "${tmp}/considered.json")"
+  echo "Considered ${count} runner(s) after merging repo and org lists:"
+  jq -r '.[] | "  \(.name) status=\(.status) busy=\(.busy) labels=\(.labels) reject=\(.reject)"' "${tmp}/considered.json"
 
-if jq -e 'any(.[]; .match)' "${tmp}/considered.json" >/dev/null; then
-  chosen="$(jq -r '[.[] | select(.match) | .name][0]' "${tmp}/considered.json")"
-  echo "runs_on=${self_hosted}" >> "${GITHUB_OUTPUT}"
-  echo "runner_class=self-hosted ios-build" >> "${GITHUB_OUTPUT}"
-  echo "An online, idle ios-build runner is available (${chosen})."
-  exit 0
-fi
+  if jq -e 'any(.[]; .match)' "${tmp}/considered.json" >/dev/null; then
+    chosen="$(jq -r '[.[] | select(.match) | .name][0]' "${tmp}/considered.json")"
+    echo "runs_on=${self_hosted}" >> "${GITHUB_OUTPUT}"
+    echo "runner_class=self-hosted ios-build" >> "${GITHUB_OUTPUT}"
+    echo "An online, idle ios-build runner is available (${chosen})."
+    exit 0
+  fi
 
-use_hosted "${count} runner(s) considered; none online, idle, and labeled ios-build"
+  if (( remaining == 0 )) || ! jq -e 'any(.[]; .compatible and .busy == true)' "${tmp}/considered.json" >/dev/null; then
+    use_hosted "${count} runner(s) considered; none online, idle, and labeled ios-build"
+    exit 0
+  fi
+  echo "Compatible Mac busy. Rechecking in 60 seconds (${remaining} probes remaining)."
+  remaining=$((remaining - 1))
+  sleep 60
+done
