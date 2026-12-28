@@ -56,6 +56,46 @@ class ReliabilityTests(unittest.TestCase):
         self.assertEqual(row["category"], "driver")
         self.assertEqual(row["recoverySeconds"], 120)
 
+    def test_incomplete_histories_cannot_establish_a_recovery_or_a_target_verdict(self):
+        first = dict(PASS, category="driver", junit="missing", exitCode=1, startedAtUnix=5)
+        for attempts in [
+            [dict(first, invocation=2), dict(PASS, invocation=3)],
+            [first, dict(PASS, invocation=3)],
+            [dict(first, deviceAttempt=2), dict(PASS, deviceAttempt=2, invocation=2)],
+            [first, dict(PASS, deviceAttempt=3)],
+            [first, dict(PASS, deviceAttempt=2, invocation=2)],
+            [dict(first, invocation=None), PASS],
+            [first, dict(PASS, deviceAttempt=2, invocation=None)],
+        ]:
+            with self.subTest(identities=[(a["deviceAttempt"], a["invocation"]) for a in attempts]):
+                row = self.row(dict(REPORT, firstPass=False, attempts=attempts))
+                self.assertFalse(row["recovered"])
+                self.assertFalse(row["first"])
+                self.assertIsNone(row["recoverySeconds"])
+                self.assertEqual(row["evidence"], "incomplete")
+                self.assertEqual(len(row["attempts"]), 2)
+                self.assertEqual(totals([row])["final"], 1)
+                self.assertIn("**inconclusive**", render({"rows": [self.row()] * 99 + [row]}))
+
+    def test_failed_job_with_a_gap_keeps_its_last_symptom_and_missing_evidence(self):
+        last = dict(PASS, invocation=2, category="app_crash", exitCode=1, junit="not-passing")
+        report = dict(REPORT, jobStatus="failure", category="app_crash", firstPass=False, attempts=[last])
+        row = self.row(report, dict(JOB, conclusion="failure"))
+        self.assertEqual(row["evidence"], "incomplete")
+        self.assertEqual(row["category"], "app_crash")
+        self.assertEqual(totals([row])["missing"], 1)
+
+    def test_setup_only_device_and_ordered_shell_retries_form_a_complete_history(self):
+        setup = dict(deviceAttempt=1, invocation=None, category="boot")
+        retry = dict(PASS, deviceAttempt=2, category="driver", exitCode=1, junit="missing")
+        passed = dict(PASS, deviceAttempt=2, invocation=2)
+        row = self.row(dict(REPORT, firstPass=False, attempts=[passed, setup, retry, retry]))
+        self.assertTrue(row["recovered"])
+        self.assertEqual(row["evidence"], "recorded")
+        self.assertEqual(row["category"], "boot")
+        self.assertIsNone(row["recoverySeconds"])
+        self.assertEqual(len(row["attempts"]), 3)
+
     def test_missing_mismatched_conflicting_and_invalid_reports_never_pass(self):
         for report in [None, dict(REPORT, sha="stale"), dict(REPORT, runAttempt=2),
                        dict(REPORT, attempts=[PASS, dict(PASS, exitCode=1)]),

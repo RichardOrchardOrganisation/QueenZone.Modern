@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { buildIssue } from './templates.mjs';
 import { loadFilerFiles, repoRootFrom } from './config.mjs';
 import { collect as collectCi, groupFailedRuns } from './sources/ci.mjs';
 import { collect as collectReview, DEFAULT_INGEST_FINDINGS, ingestedCandidates } from './sources/review.mjs';
@@ -118,6 +119,41 @@ test('ci source files only recurring failures on two SHAs', () => {
   assert.match(candidates[0].title, /Run tests/);
   assert.equal(candidates[0].count, 3);
   assert.equal(candidates[0].source, 'ci');
+});
+
+test('ci issue and mixed storm link dated jobs without exposing full hashes or hiding the revision', () => {
+  const { runs, jobsByRunId } = loadFixture('failed-runs.json');
+  const sha = 'a76438ef' + 'f'.repeat(32);
+  Object.assign(runs[0], { head_sha: sha, run_attempt: 2 });
+  const job = jobsByRunId[1][0];
+  job.html_url = runs[0].html_url + '/job/52';
+  job.steps[0].completed_at = '2026-09-21T00:05:02Z';
+  const [candidate] = groupFailedRuns(runs, jobsByRunId);
+  const storm = { ...candidate, source: 'gardener', storm: true, stormCandidates: [candidate],
+    title: 'Gardener storm 2026-09-28', proposedCheck: 'Triage all signals.' };
+  for (const item of [candidate, storm]) {
+    const { body } = buildIssue({ candidate: item, config });
+    assert.ok(body.includes('2026-09-21 00:05:02 UTC'));
+    assert.ok(body.includes('attempt 2'));
+    assert.ok(body.includes('a76438ef'));
+    assert.ok(body.includes(job.html_url));
+    assert.ok(body.includes(runs[1].html_url));
+    assert.ok(body.includes('https://github.com/RichardOrchardOrganisation/QueenZone.Modern/blob/main/docs/architecture/testing-policy.md#failure-triage'));
+    assert.match(body, /failure triage/i);
+    assert.doesNotMatch(body, /quarantine|secret|a76438eff/i);
+  }
+});
+
+test('ci fallback labels distinguish run creation from failure time and omit malformed identifiers', () => {
+  const { runs, jobsByRunId } = loadFixture('failed-runs.json');
+  runs[0].head_sha = 'private-value-never-display';
+  runs[0].run_attempt = 'private-attempt';
+  runs[1].created_at = 'private-timestamp';
+  runs[2].head_sha = 'f'.repeat(40) + 'private-suffix';
+  const [candidate] = groupFailedRuns(runs, jobsByRunId);
+  const { body } = buildIssue({ candidate, config });
+  assert.ok(body.includes('run created 2026-09-20 00:00:00 UTC'));
+  assert.doesNotMatch(body, /private-/);
 });
 
 test('ci collect can use fixture runs through ctx', async () => {
