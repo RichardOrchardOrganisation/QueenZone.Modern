@@ -37,7 +37,8 @@ hanging or failing unpredictably later.
 
 | Workflow | Trigger | Identity | Can it change production? |
 | --- | --- | --- | --- |
-| [`opentofu-plan.yml`](../../.github/workflows/opentofu-plan.yml) | Pull request touching `infra/**` | `opentofu-plan` (Reader) | No — read-only plan, posts a PR comment |
+| [`opentofu-plan.yml`](../../.github/workflows/opentofu-plan.yml) | Infra, workflow or validation PR | No cloud access | No |
+| [`opentofu-pr-plan.yml`](../../.github/workflows/opentofu-pr-plan.yml) | Completed validation or reviewed dispatch on main | `opentofu-plan` (Reader) | No. Posts a redacted comment per root. |
 | [`opentofu-apply.yml`](../../.github/workflows/opentofu-apply.yml) | Push to `main` touching `infra/**`, or manual dispatch | `opentofu-plan` for its own `plan` job, then `opentofu-apply` (Contributor) for `apply` | Yes, only after the required reviewer approves the `opentofu-apply` environment |
 | [`opentofu-drift.yml`](../../.github/workflows/opentofu-drift.yml) | Daily schedule, or manual dispatch | `opentofu-plan` (Reader) only | No — structurally incapable of applying |
 | [`deploy-dev.yml`](../../.github/workflows/deploy-dev.yml) migrate | Push to `main`/`master`, or manual dispatch | `dev-migrate`; Bitwarden mapping targets `queenzone-dev-db` | Skipped until App Service `DevSnapshot__Ready=true`; dev schema only and never production |
@@ -50,18 +51,35 @@ App Service `DevSnapshot__Ready` is absent or false. The curated refresh sets it
 the schema, sampled data, search rebuild, privacy/size guards, public smoke, and
 browser checks pass. See [`dev-curated-snapshot.md`](dev-curated-snapshot.md).
 
-`opentofu-plan.yml`'s `fmt-validate` job runs for every PR, including forks,
-with no cloud credentials at all (`scripts/Test-OpenTofu.ps1`), triggered by
-the plain `pull_request` event. Its `plan` job only runs for same-repository
-PRs, triggered by `pull_request_target` instead: the `opentofu-plan`
-environment's deployment branch policy only trusts protected branches, and
-for a plain `pull_request` event `github.ref` is the PR's own (unprotected)
-feature branch — that combination blocks the job outright before any step
-runs (confirmed the hard way on the PR that introduced this workflow).
-`pull_request_target` runs with `github.ref` set to the protected base
-branch, satisfying that policy, at the cost of an explicit checkout of the
-PR head SHA in the job itself (its implicit default checkout is the base
-branch, not the PR branch).
+### PR validation and cloud plans
+
+`opentofu-plan.yml` validates both roots and runs mock tests on ordinary
+PRs, including forks. GitHub blocked the old privileged event on public
+repositories (#2777). The separate read-only workflow runs the trusted
+tools on protected `main`. It checks the validation run, job, repository,
+PR, head and base against GitHub before accessing the plan environment and
+again before publishing. It never executes PR workflows or downloads PR
+artifacts. Forks receive local validation only.
+
+When the PR and main have identical `infra` trees, the cloud plans run
+automatically from main. If the trees differ, the automatic check blocks.
+A maintainer must review the exact revision, including HCL, provider sources,
+checksums, data sources and modules, for safe execution with the plan identity.
+After review, use the numeric **OpenTofu plan** validation run ID from the PR
+and the full 40-character head SHA.
+
+```sh
+gh workflow run opentofu-pr-plan.yml --ref main -f validation_run=RUN_ID -f reviewed_head=HEAD_SHA
+```
+
+Only maintainers or admins may stage changed root and module `.tf` files,
+root provider locks and Markdown. Backend changes, scripts, symlinks and
+other unsupported inputs require separate operator review and local plan
+evidence. Never approve an unreviewed provider or code that could expose
+plan credentials. If infrastructure on main diverges, update the branch
+and obtain fresh validation. If the base moves during execution, verify
+the current inputs before starting a new plan. Review both root summaries
+and their SHA before merging. Missing or blocked plans are unresolved.
 
 `opentofu-apply.yml`'s `apply` job applies the **exact binary plan artifact**
 produced by its own `plan` job in the same run — never a freshly generated
@@ -94,12 +112,11 @@ section.
 ## Provider/OpenTofu upgrades in CI
 
 The upgrade *procedure* (one provider per PR, refresh checksums, refresh-only
-plan first) is unchanged and lives in `opentofu-contributor-runbook.md`. What
-CI adds: a version-bump PR runs through the same `opentofu-plan.yml` as any
-other infra change, so the resulting plan is reviewed and posted as a PR
-comment before merge, and the resulting apply goes through the same
-approval-gated `opentofu-apply.yml` as any other change — there is no
-separate "upgrade" pipeline.
+plan first) is unchanged and lives in `opentofu-contributor-runbook.md`. Use the
+reviewed dispatch above for provider changes. Plan jobs use the trusted
+OpenTofu version pinned on main and read-only lockfiles. Validate tool
+upgrades locally against the candidate version before merging. Apply
+continues to require approval through `opentofu-apply.yml`.
 
 ## Rollback guidance by resource class
 

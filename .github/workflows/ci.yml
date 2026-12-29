@@ -205,6 +205,11 @@ jobs:
       - name: Prebuild Android project
         run: npx expo prebuild --platform android
 
+      # Isolate SDK download recovery from compilation (#2778).
+      - name: Preinstall Android NDK
+        working-directory: .
+        run: ./scripts/preinstall-android-ndk.sh
+
       # PRs and merge groups have no main-branch setup-gradle cache producer.
       # Reuse the Ubuntu journeys cache for matching dependencies only (#2774).
       - name: Restore Android journeys Gradle cache
