@@ -1,0 +1,169 @@
+name: OpenTofu read-only PR plans
+
+on:
+  workflow_run:
+    workflows: ["OpenTofu plan"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      validation_run:
+        description: Successful PR validation run ID
+        required: true
+        type: string
+      reviewed_head:
+        description: Full PR head SHA reviewed for use with the read-only plan identity
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: opentofu-pr-plan-${{ github.event.workflow_run.id || inputs.validation_run }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: >-
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.event == 'pull_request' &&
+        github.event.workflow_run.head_repository.id == github.event.repository.id))
+    runs-on: ubuntu-latest
+    outputs:
+      candidate: ${{ steps.verify.outputs.result }}
+    steps:
+      - name: Checkout trusted plan tools
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Verify validation run and live PR
+        id: verify
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            return require('./scripts/opentofu-pr-plan.cjs').authorize(github, context);
+
+  plan:
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        root: [production, dev]
+    name: ${{ matrix.root }} plan (read-only)
+    runs-on: ubuntu-latest
+    environment: opentofu-plan
+    permissions:
+      actions: read
+      id-token: write
+      contents: read
+      pull-requests: write
+    env:
+      CANDIDATE: ${{ needs.verify.outputs.candidate }}
+      ARM_CLIENT_ID: ${{ vars.ARM_CLIENT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.ARM_SUBSCRIPTION_ID }}
+      ARM_TENANT_ID: ${{ vars.ARM_TENANT_ID }}
+      ARM_USE_AZUREAD: "true"
+      ARM_USE_OIDC: "true"
+
+    steps:
+      - name: Checkout trusted plan tools
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Recheck the PR and stage reviewed infrastructure only
+        id: stage
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const plan = require('./scripts/opentofu-pr-plan.cjs');
+            const candidate = await plan.confirm(github, context, JSON.parse(process.env.CANDIDATE));
+            await plan.stage(github, context.repo, candidate);
+
+      - name: Setup OpenTofu
+        uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: 1.12.5
+          tofu_wrapper: false
+
+      - name: Fetch Bitwarden OpenTofu plan secrets
+        if: matrix.root == 'production'
+        id: bitwarden-secrets
+        uses: ./.github/actions/bitwarden-retry
+        timeout-minutes: 8
+        with:
+          access_token: ${{ secrets.BITWARDEN_SECRETS_MANAGER_ACCESS_TOKEN }}
+          secrets: ${{ vars.BITWARDEN_OPENTOFU_PLAN_SECRETS }}
+
+      - name: Export ephemeral target SQL administrator password
+        if: matrix.root == 'production'
+        shell: pwsh
+        env:
+          SQL_CONNECTION_STRING: ${{ steps.bitwarden-secrets.outputs.QUEENZONE_LEGACY_MIGRATION_CONNECTION_STRING }}
+        run: ./scripts/Export-EphemeralSqlAdminPassword.ps1
+
+      - name: Verify Cloudflare plan token is configured
+        if: matrix.root == 'production'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ steps.bitwarden-secrets.outputs.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::CLOUDFLARE_API_TOKEN is not configured. Create the CLOUDFLARE_API_TOKEN_TOFU_PLAN Bitwarden secret and map it via the BITWARDEN_OPENTOFU_PLAN_SECRETS repository variable before this workflow can plan Cloudflare resources (see docs/architecture/opentofu-state-and-identity.md)."
+            exit 1
+          fi
+
+      - name: OpenTofu init
+        working-directory: infra/environments/${{ matrix.root }}
+        run: tofu init -input=false -lockfile=readonly -reconfigure -backend-config=../../backend/${{ matrix.root }}.backend.hcl
+
+      - name: Require production SCM deny IP
+        if: matrix.root == 'production'
+        env:
+          QZ_SCM_DENY_IP: ${{ vars.QZ_SCM_DENY_IP }}
+        run: |
+          if [[ -z "${QZ_SCM_DENY_IP//[[:space:]]/}" ]]; then
+            echo "::error::Repository variable QZ_SCM_DENY_IP is missing or whitespace-only. Production plans need TF_VAR_scm_deny_ip so the temp-veronica SCM Deny rule is not deleted (see docs/architecture/scm-temp-veronica.md)."
+            exit 1
+          fi
+
+      - name: OpenTofu plan
+        working-directory: infra/environments/${{ matrix.root }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ steps.bitwarden-secrets.outputs.CLOUDFLARE_API_TOKEN }}
+          TF_VAR_scm_deny_ip: ${{ matrix.root == 'production' && vars.QZ_SCM_DENY_IP || '' }}
+        # Read-only plan: no state lock (#2230). A cancelled/superseded run
+        # otherwise leaves a stale blob lease that blocks the next apply.
+        run: tofu plan -input=false -lock=false -out=tfplan
+
+      - name: Render plan as JSON
+        working-directory: infra/environments/${{ matrix.root }}
+        run: tofu show -json tfplan > plan.json
+
+      - name: Check plan safety and build summary
+        shell: pwsh
+        run: |
+          ./scripts/Test-OpenTofuPlanSafety.ps1 `
+            -PlanJsonPath infra/environments/${{ matrix.root }}/plan.json `
+            -SummaryPath plan-summary.md
+
+      - name: Post redacted plan summary for the current PR revision
+        if: always() && steps.stage.outcome == 'success'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          ROOT: ${{ matrix.root }}
+          RESULT: ${{ job.status }}
+        with:
+          script: |
+            const fs = require('node:fs');
+            const summary = fs.existsSync('plan-summary.md')
+              ? fs.readFileSync('plan-summary.md', 'utf8')
+              : 'No plan summary was produced. Check the workflow logs.';
+            const { CANDIDATE, ROOT, RESULT } = process.env;
+            await require('./scripts/opentofu-pr-plan.cjs').publish(
+              github, context, JSON.parse(CANDIDATE), ROOT, summary, RESULT);

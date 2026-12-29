@@ -9,7 +9,7 @@ import path from 'node:path';
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const readText = (relativePath) => readFileSync(path.join(repoRoot, relativePath), 'utf8').replaceAll('\r\n', '\n');
 const workflow = readText('.github/workflows/opentofu-drift.yml');
-const planWorkflow = readText('.github/workflows/opentofu-plan.yml');
+const planWorkflow = readText('.github/workflows/opentofu-pr-plan.yml');
 const passwordExport = readText('scripts/Export-EphemeralSqlAdminPassword.ps1');
 
 test('drift check plans production and dev with the same read-only identity as opentofu-plan', () => {
