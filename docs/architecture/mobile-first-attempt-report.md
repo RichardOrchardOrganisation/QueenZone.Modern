@@ -48,6 +48,15 @@ If GitHub also delays Gardener, detection waits for its next execution.
   Its rollout is a prerequisite for first-pass measurement. Older green
   jobs cannot retrospectively prove first-attempt success.
 
+The report shows the fraction with complete evidence and the first passes
+within that subset. Neither changes the 100-job target. A successful device
+job with a recovery or missing first-pass proof emits a workflow warning.
+The weekday report looks at the ten newest distinct scheduled runs per
+platform and suite. Two recorded occurrences of a symptom, one crash, or
+an evidence gap after reporting began trigger a warning with job links in
+the summary. Older pre-rollout gaps remain visible in the full window.
+Manual reversals and deliberate failures do not enter this sample.
+
 The mobile maintainer reviews repeated symptoms within seven days of first
 observation. Compare job links, runner, SHA and versions. Confirm the same
 selector or stack before treating two symptoms as one incident. Link the

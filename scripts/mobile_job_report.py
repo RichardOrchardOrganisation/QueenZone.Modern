@@ -298,9 +298,20 @@ def summarize(root, env):
     }
 
 
+def outcome_warning(report):
+    if report["jobStatus"] == "success" and not report["firstPass"]:
+        if len(report["attempts"]) > 1 and report["category"] == "passed":
+            return "Device suite recovered. Review the first attempt and record its cause before handoff."
+        return "Device result lacks a verified first pass. Check JUnit and the attempt history."
+    return None
+
+
 if __name__ == "__main__":
     report = summarize(Path("src/QueenZone.Mobile/maestro-results"), os.environ)
     report["versions"] = tool_versions(report["platform"], os.environ)
     output = Path(os.environ["RUNNER_TEMP"]) / "mobile-device-report.json"
     output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print("Device result", report["category"], "· first pass", report["firstPass"])
+    warning = outcome_warning(report)
+    if warning and os.environ.get("GITHUB_ACTIONS") == "true":
+        print(f"::warning title=Mobile first attempt::{warning}")
