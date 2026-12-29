@@ -70,7 +70,11 @@ test('PR validation remains unprivileged and the trusted workflow cannot check o
   assert.match(privileged, /workflow_run:\s+workflows: \["OpenTofu plan"\]/);
   assert.match(privileged, /github\.ref_protected/);
   assert.match(privileged, /plan:\s+needs: verify/);
-  assert.equal(privileged.match(/ref: \$\{\{ github\.sha \}\}\s+persist-credentials: false/g)?.length, 2);
+  assert.match(privileged, /^permissions: \{\}$/m);
+  assert.equal(privileged.match(/persist-credentials: false/g)?.length, 2);
+  assert.doesNotMatch(privileged, /^\s+ref: /m);
+  assert.equal(privileged.match(/git rev-parse HEAD/g)?.length, 2);
+  assert.equal(privileged.match(/git ls-remote/g)?.length, 2);
   assert.doesNotMatch(privileged, /download-artifact|upload-artifact|pull_request_target|tofu apply|continue-on-error/);
   assert.match(privileged, /await plan\.confirm[\s\S]*await plan\.stage[\s\S]*bitwarden-retry[\s\S]*-lockfile=readonly[\s\S]*-lock=false[\s\S]*Test-OpenTofuPlanSafety[\s\S]*\.publish\(/);
 });

@@ -15,10 +15,7 @@ on:
         required: true
         type: string
 
-permissions:
-  actions: read
-  contents: read
-  pull-requests: read
+permissions: {}
 
 concurrency:
   group: opentofu-pr-plan-${{ github.event.workflow_run.id || inputs.validation_run }}
@@ -26,6 +23,10 @@ concurrency:
 
 jobs:
   verify:
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
     if: >-
       github.ref == 'refs/heads/main' && github.ref_protected &&
       (github.event_name == 'workflow_dispatch' ||
@@ -38,8 +39,14 @@ jobs:
       - name: Checkout trusted plan tools
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
           persist-credentials: false
+
+      # Both allowed events use the protected main commit by default.
+      # Verify it independently before loading even the local guard.
+      - name: Confirm checkout matches current protected main
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git ls-remote --exit-code origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
 
       - name: Verify validation run and live PR
         id: verify
@@ -74,8 +81,14 @@ jobs:
       - name: Checkout trusted plan tools
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
           persist-credentials: false
+
+      # Both allowed events use the protected main commit by default.
+      # Verify it independently before loading even the local guard.
+      - name: Confirm checkout matches current protected main
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git ls-remote --exit-code origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
 
       - name: Recheck the PR and stage reviewed infrastructure only
         id: stage
