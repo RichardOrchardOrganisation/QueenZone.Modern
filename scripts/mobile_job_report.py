@@ -125,14 +125,57 @@ DRIVER_STATUS = ("[ INFO] xcuitest.installer.LocalXCTestInstaller.xcTestDriverSt
                  "[Done] Perform XCUITest driver status check on ")
 
 
-def ios_driver_details(folder, duration):
+DRIVER_LAUNCH = re.compile(
+    r"^\d\d:\d\d:\d\d\.\d+ \[ INFO\] xcuitest\.installer\.LocalXCTestInstaller\.startXCTestRunner: "
+    r"\[Start\] Running XcUITest with \x60xcodebuild test-without-building\x60 with (\d{1,5}) and config:", re.M)
+SERVER_START = re.compile(
+    r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+[+-]\d{4}) maestro-driver-iosUITests-Runner"
+    r"\[\d+:\d+\] \[FlyingFox\] starting server 127\.0\.0\.1:(\d{1,5})\s*$", re.M)
+
+
+def server_start_details(folder, header, started, duration):
+    """A log announcing startup is not proof that the status endpoint responded."""
+    launches = DRIVER_LAUNCH.findall(header)
+    opens = [line.split(" ", 1)[0] for line in header.splitlines() if line.partition(" ")[2] == DRIVER_OPEN]
+    logs = list((folder / "debug").glob("xctest_runner_*.log"))
+    if len(launches) != 1 or len(opens) != 1 or len(logs) != 1 or type(started) is not int:
+        return {}
+    with logs[0].open("rb") as log:
+        content = log.read(1024 * 1024 + 1)
+    servers = SERVER_START.findall(content.decode("utf-8", errors="replace"))
+    if len(content) > 1024 * 1024 or len(servers) != 1 or servers[0][1] != launches[0]:
+        return {}
+    server = datetime.strptime(servers[0][0], "%Y-%m-%d %H:%M:%S.%f%z")
+    # Maestro stores only the local wall clock. Reject mismatched days and
+    # invocations instead of attributing a previous simulator's listener.
+    opened = datetime.combine(server.date(), datetime.strptime(opens[0], "%H:%M:%S.%f").time(), server.tzinfo)
+    if started <= opened.timestamp() <= server.timestamp() < started + duration + 1:
+        return {"driverOpenToServerStartMs": round((server - opened).total_seconds() * 1000)}
+    return {}
+
+
+def ios_driver_details(folder, duration, started=None):
     if type(duration) is not int or duration < 0:
         return {}
-    opened = None
     try:
         with (folder / "debug" / "maestro.log").open("rb") as log:
-            # Bound diagnostic work even when a command dumps a large hierarchy.
-            header = log.read(1024 * 1024).decode("utf-8", errors="replace")
+            raw = log.read(1024 * 1024 + 1)
+    except OSError:
+        return {}
+    header = raw[:1024 * 1024].decode("utf-8", errors="replace")
+    details = driver_status_details(header, duration)
+    if len(raw) <= 1024 * 1024:
+        try:
+            details.update(server_start_details(folder, header, started, duration))
+        except (OSError, ValueError, OverflowError):
+            # An absent or malformed runner trace must not hide status evidence.
+            pass
+    return details
+
+
+def driver_status_details(header, duration):
+    opened = None
+    try:
         for line in header.splitlines():
             stamp, _, message = line.partition(" ")
             if message == DRIVER_OPEN:
@@ -149,7 +192,7 @@ def ios_driver_details(folder, duration):
                 if 0 <= delta < (duration + 1) * 1000:
                     return {"driverOpenToStatusMs": delta}
                 return {}
-    except (OSError, ValueError):
+    except ValueError:
         return {}
     return {}
 
@@ -195,8 +238,8 @@ def attempt(folder, device, invocation, identity):
         return {"deviceAttempt": device, "invocation": invocation, "category": "unknown", "junit": "unknown"}
     category = classify(folder, record)
     details = {"category": category}
-    if identity["platform"] == "ios" and identity["suite"] == "smoke" and record:
-        details.update(ios_driver_details(folder, record.get("durationSeconds")))
+    if identity["platform"] == "ios" and identity["suite"] in ("smoke", "journeys") and record:
+        details.update(ios_driver_details(folder, record.get("durationSeconds"), record.get("startedAtUnix")))
     if identity["suite"] == "stress" and record:
         details = stress_details(folder, record, category)
     return {
