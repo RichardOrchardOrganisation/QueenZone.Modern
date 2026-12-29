@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from mobile_job_report import summarize
+from mobile_job_report import outcome_warning, summarize
 from mobile_reliability import collect, render, summarize_job, totals
 
 RUN = dict(id=5, head_sha="abc", status="completed", event="schedule", created_at="2026-12-01T04:00:00Z",
@@ -20,6 +20,43 @@ REPORT = dict(schemaVersion=1, event="schedule", runId="5", runAttempt="1", sha=
 class ReliabilityTests(unittest.TestCase):
     def row(self, report=REPORT, job=JOB):
         return summarize_job(RUN, job, "android", "smoke", report)
+
+    def test_device_job_immediately_flags_recovery_or_incomplete_success(self):
+        self.assertIsNone(outcome_warning(REPORT))
+        self.assertIsNone(outcome_warning(dict(REPORT, firstPass=False, jobStatus="failure")))
+        self.assertIn("lacks", outcome_warning(dict(REPORT, firstPass=False, attempts=[])))
+        recovery = dict(REPORT, firstPass=False, attempts=[dict(PASS, category="driver"), PASS])
+        self.assertIn("recovered", outcome_warning(recovery))
+
+    def test_measured_subset_is_not_the_rolling_target(self):
+        text = render({"rows": [self.row()] * 3 + [self.row(None)] * 97})
+        self.assertIn("3/100 jobs with complete evidence", text)
+        self.assertIn("3/3 first passes among measured jobs", text)
+        self.assertIn("**inconclusive**", text)
+        self.assertNotIn("0/0", render({"rows": []}))
+
+    def test_recent_recurrences_include_recoveries_and_require_distinct_matching_jobs(self):
+        first = dict(PASS, category="transport", junit="missing", exitCode=1)
+        one = self.row(dict(REPORT, attempts=[first, dict(PASS, deviceAttempt=2)], firstPass=False))
+        two = dict(one, run=6, job=10, url="other-job")
+        text = render({"rows": [two, one]})
+        self.assertIn("android / smoke / transport ×2 (2 recovered)", text)
+        self.assertIn("[job 10](other-job)", text)
+        self.assertIn("[job 9](job)", text)
+        for other in [one, dict(two, suite="journeys"), dict(two, platform="ios"),
+                      dict(two, evidence="incomplete"), dict(two, category="build")]:
+            self.assertNotIn("×2 (", render({"rows": [one, other]}))
+        filler = [dict(self.row(), job=i, run=i) for i in range(20, 29)]
+        self.assertNotIn("×2 (", render({"rows": [one, *filler, two]}))
+        self.assertIn("×2 (", render({"rows": [one, *filler[:-1], two]}))
+
+    def test_missing_rollout_history_is_not_a_recurrence_but_new_gaps_are_visible(self):
+        old = dict(self.row(None), job=11, run=7)
+        self.assertNotIn("Evidence gap", render({"rows": [self.row(), old]}))
+        self.assertIn("Evidence gap", render({"rows": [old, self.row()]}))
+        self.assertNotIn("×2 (", render({"rows": [self.row(None), old]}))
+        crash = dict(self.row(), first=False, category="app_crash", conclusion="failure")
+        self.assertIn("android / smoke / app_crash ×1 (0 recovered)", render({"rows": [crash]}))
 
     def test_verified_tool_versions_survive_grouping_without_unrelated_fields(self):
         for versions in [

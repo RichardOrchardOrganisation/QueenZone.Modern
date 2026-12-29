@@ -169,15 +169,64 @@ def incident_key(row):
     return key
 
 
+def recent_incidents(schedules):
+    # A gap AFTER evidence collection started is actionable. Do not alert
+    # on pre-rollout history. All missing jobs still affect the target.
+    recorded = any(r["evidence"] == "recorded" for r in schedules[10:])
+    missing = []
+    incidents = collections.defaultdict(list)
+    for row in reversed(schedules[:10]):
+        if row["evidence"] == "recorded":
+            recorded = True
+            if not row["first"]:
+                incidents[incident_key(row)].append(row)
+        elif recorded:
+            missing.append(row)
+    return missing, incidents
+
+
+def recent_warnings(rows):
+    """Rows are newest first. Use distinct schedules, never individual retry records."""
+    groups = collections.defaultdict(dict)
+    for row in rows:
+        groups[row["platform"], row["suite"]].setdefault(row["run"], row)
+    for (platform, suite), group in sorted(groups.items()):
+        schedules = list(group.values())
+        missing, incidents = recent_incidents(schedules)
+        if missing:
+            yield f"Evidence gap for {platform} / {suite} in {len(missing)} job(s)", missing[::-1]
+        for key, matches in sorted(incidents.items()):
+            if len(matches) >= 2 or key[2] in ("app_crash", "crash"):
+                recovered = sum(row["recovered"] for row in matches)
+                yield f'{" / ".join(key)} ×{len(matches)} ({recovered} recovered)', matches[::-1]
+
+
+def warning_summary(rows):
+    lines = []
+    lines.extend(["", "## Early warnings", "",
+                  "Latest ten schedules per platform and suite. Check the traces before grouping causes."])
+    alerts = list(recent_warnings(rows))
+    for title, matches in alerts:
+        links = ", ".join(f'[job {r["job"]}]({r["url"]})' if r["job"] else
+                          f'[run {r["run"]}]({r["url"]})' for r in matches)
+        lines.append(f"- **{title}** — {links}")
+    if not alerts:
+        lines.append("No early warnings in the available evidence.")
+    return lines
+
+
 def render(data):
     rows = data["rows"]
     counts = totals(rows)
     qualified = len(rows) == 100 and counts["missing"] == 0
     verdict = ("met" if counts["first"] >= 98 else "below target") if qualified else "inconclusive"
-    first_passes = f'{counts["first"]}/{len(rows)}' if len(rows) > counts["missing"] else "unknown"
+    measured = len(rows) - counts["missing"]
+    coverage = f'{measured}/{len(rows)} jobs with complete evidence' if rows else "No scheduled jobs"
+    first = f'{counts["first"]}/{measured} first passes among measured jobs' if measured else "first passes unknown"
+    final = f'{counts["final"]}/{len(rows)}' if rows else "unknown"
     lines = ["# Scheduled mobile reliability", "",
-             f'Confirmed first passes {first_passes}. Final successes {counts["final"]}/{len(rows)}. '
-             f'Target 98/100 is **{verdict}**. Missing evidence never counts as a first pass.',
+             f"{coverage}, {first}. Final successes across the full window {final}.", "",
+             f'Target 98/100 is **{verdict}**. Every job needs complete evidence for a verdict.',
              "", "| Platform / suite | Jobs | First | Final | Recovered | Setup | Cancelled | Missing reports |",
              "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
     groups, incidents = collections.defaultdict(list), collections.defaultdict(list)
@@ -195,6 +244,7 @@ def render(data):
     recovery = (f'Known recovery time {sum(known)} seconds across {len(known)} of {counts["recovered"]} recoveries.'
                 if known else "No measured recovery intervals.")
     lines.extend(["", recovery, f'Excluded workflow reruns {data.get("excluded", {}).get("reruns", 0)}.'])
+    lines.extend(warning_summary(rows))
     lines.extend(["", "## Review queue", "", "Categories group symptoms only. Confirm matching traces before linking incidents."])
     for key, group in sorted(incidents.items()):
         sample = group[0]
@@ -252,3 +302,7 @@ if __name__ == "__main__":
     (args.destination / "mobile-reliability.json").write_text(json.dumps(report, indent=2) + "\n")
     (args.destination / "mobile-reliability.md").write_text(render(report))
     print(render(report))
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        # Only fixed category names and counts. Job links stay in Markdown.
+        for title, _ in recent_warnings(report["rows"]):
+            print(f"::warning title=Review device evidence::{title}. See the first-attempt report.")
