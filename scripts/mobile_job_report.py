@@ -7,6 +7,8 @@ import re
 import subprocess
 import time
 
+import ios_push_sample
+
 MARKERS = {
     "android-app-crash": "app_crash",
     "android-route-unavailable": "connection",
@@ -239,6 +241,7 @@ def attempt(folder, device, invocation, identity):
     category = classify(folder, record)
     details = {"category": category}
     if identity["platform"] == "ios" and identity["suite"] in ("smoke", "journeys") and record:
+        details.update(ios_push_sample.public_sample(record))
         details.update(ios_driver_details(folder, record.get("durationSeconds"), record.get("startedAtUnix")))
     if identity["suite"] == "stress" and record:
         details = stress_details(folder, record, category)
