@@ -132,11 +132,10 @@ can be made, the first bootstrap needs an authorised operator:
    These bootstrap steps were completed on 2026-09-04 after maintainer approval;
    routine applies now use the existing resource group and assignments.
 
-The PR plan uses `pull_request_target`, whose workflow definition comes from
-main. Therefore this PR cannot automatically exercise its new dev matrix until
-that definition is merged. Use the local read-only dev plan as pre-merge evidence;
-verify the new PR matrix on the next infra PR. Do not claim that local operator
-access proves the CI identity permissions.
+The [trusted PR plan](opentofu-ci-and-runbooks.md#pr-validation-and-cloud-plans)
+runs the workflow and tooling from protected main. Review the exact
+infrastructure revision before dispatching a changed dev configuration.
+Local operator access cannot establish the CI identity's permissions.
 
 ## Verification and completion
 
