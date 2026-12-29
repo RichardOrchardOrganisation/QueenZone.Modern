@@ -1,8 +1,12 @@
 import json
+import os
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
+from record_maestro_attempt import record
 from mobile_job_report import outcome_warning, summarize
 from mobile_reliability import collect, render, summarize_job, totals
 
@@ -17,9 +21,81 @@ REPORT = dict(schemaVersion=1, event="schedule", runId="5", runAttempt="1", sha=
               category="passed", attempts=[PASS], firstPass=True, versions={"maestro": "2.14.0"})
 
 
+class PushSampleTests(unittest.TestCase):
+    udid = "BBBBBBBB-0123-4567-8901-0123456789AB"
+    name = "QueenZone-CI-iOS-5-mobile-ios-smoke"
+    env = dict(GITHUB_ACTIONS="true", GITHUB_RUN_ID="5", GITHUB_JOB="mobile-ios-smoke",
+               IOS_SIM_UDID=udid, IOS_SIM_NAME=name)
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / "junit.xml").write_text('<testsuite tests="1"><testcase name="ok"/></testsuite>')
+        fake = self.root / "xcrun"
+        fake.write_text(r"""#!/bin/sh
+if [ "$2" = list ]; then
+    printf '%s' "$DEVICES"
+    exit 0
+fi
+[ "$*" = "simctl spawn $IOS_SIM_UDID log show --last 5m --style compact --predicate process == \"apsd\"" ] || exit 2
+printf '%s' "$MESSAGES"
+exit "$LOG_STATUS"
+""")
+        fake.chmod(0o700)
+        stub = patch("ios_push_sample.XCRUN", str(fake))
+        stub.start()
+        self.addCleanup(stub.stop)
+
+    def probe(self, code=0, messages="2026-12-29 08:41:47.681 Df apsd[2:1] sensitive", device=None, **env):
+        sim = dict(name=self.name, udid=self.udid, state="Booted")
+        devices = json.dumps(dict(devices=dict(runtime=[device or sim])))
+        args = {**self.env, "DEVICES": devices, "MESSAGES": messages, "LOG_STATUS": "0", **env}
+        with patch.dict(os.environ, args, clear=True), patch("builtins.print") as log:
+            self.assertEqual(record(self.root, 1, 123, code, "ios", "smoke"), code)
+        text = (self.root / "attempt.json").read_text()
+        self.assertNotIn("sensitive", text + str(log.call_args_list))
+        return json.loads(text).get("iosPushSample")
+
+    def test_counts_only_job_simulator_messages_without_changing_status(self):
+        error = "Could not get certificate from simulator"
+        stamp = "2026-12-29 08:41:47.681 Df "
+        rows = [stamp + "apsd[2:1] sensitive " + error, stamp + "apsd[2:1] ok", stamp + "other[3:1] " + error]
+        self.assertEqual(self.probe(code=7, messages="\n".join(rows)), dict(messages=2, certificateErrors=1))
+        retry = dict(name=self.name + "-retry", udid=self.udid, state="Booted")
+        self.assertEqual(self.probe(device=retry, IOS_SIM_NAME=retry["name"]), dict(messages=1, certificateErrors=0))
+
+    def test_log_deadline_does_not_override_the_test_result(self):
+        with patch("ios_push_sample.owned_simulator", return_value=self.udid), \
+                patch("ios_push_sample.subprocess.run", side_effect=subprocess.TimeoutExpired("log", 10)) as probe:
+            self.assertIsNone(self.probe(code=7))
+            self.assertEqual(probe.call_args.kwargs["timeout"], 10)
+
+    def test_unknown_is_not_zero(self):
+        for invalid in [dict(messages="header"), dict(LOG_STATUS="1"), dict(GITHUB_RUN_ID="4"),
+                        dict(IOS_SIM_UDID="booted"), dict(GITHUB_ACTIONS="false"), dict(GITHUB_JOB="mobile-ios-proof"),
+                        dict(device=dict(name="another", state="Booted", udid=self.udid))]:
+            self.assertIsNone(self.probe(**invalid))
+        with patch("ios_push_sample.subprocess.run", side_effect=subprocess.TimeoutExpired("probe", 3)) as probe:
+            self.assertIsNone(self.probe(code=9))
+            self.assertEqual(probe.call_args.kwargs["timeout"], 3)
+
+
 class ReliabilityTests(unittest.TestCase):
     def row(self, report=REPORT, job=JOB):
         return summarize_job(RUN, job, "android", "smoke", report)
+
+    def test_push_counts_are_validated_in_the_scheduled_report(self):
+        def attempt(sample, platform="ios"):
+            job = dict(REPORT, platform=platform, job=f"mobile-{platform}-smoke",
+                       attempts=[dict(PASS, iosPushSample=sample)])
+            return summarize_job(RUN, JOB, platform, "smoke", job)["attempts"][0]
+        good = dict(messages=12, certificateErrors=0)
+        self.assertEqual(attempt(dict(good, raw="secret"))["iosPushSample"], good)
+        self.assertNotIn("iosPushSample", attempt(good, "android"))
+        for bad in [None, "secret", dict(good, messages=0), dict(good, certificateErrors=True),
+                    dict(good, certificateErrors=-1), dict(good, certificateErrors=13)]:
+            self.assertNotIn("iosPushSample", attempt(bad))
 
     def test_device_job_immediately_flags_recovery_or_incomplete_success(self):
         self.assertIsNone(outcome_warning(REPORT))

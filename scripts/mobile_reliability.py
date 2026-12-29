@@ -10,6 +10,8 @@ import re
 import subprocess
 import zipfile
 
+import ios_push_sample
+
 PLATFORMS = {"Android": "android", "iOS": "ios"}
 SUITES = {"device smoke": "smoke", "extended device suite": "journeys"}
 CATEGORIES = {"setup", "build", "boot", "driver", "transport", "connection", "auth", "navigation",
@@ -36,6 +38,8 @@ def public_attempt(platform, attempt):
     fields = ("deviceAttempt", "invocation", "durationSeconds")
     result = {k: attempt[k] for k in fields if type(attempt.get(k)) is int}
     result["category"] = category(attempt.get("category"))
+    if platform == "ios":
+        result.update(ios_push_sample.public_sample(attempt))
     phase, code = attempt.get("failedPhase"), attempt.get("phaseExitCode")
     if (platform == "ios" and result["category"] == "install"
             and phase in ("ios-install", "ios-app-container") and type(code) is int and code != 0):

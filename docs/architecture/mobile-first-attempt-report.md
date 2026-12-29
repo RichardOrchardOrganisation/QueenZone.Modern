@@ -48,6 +48,19 @@ If GitHub also delays Gardener, detection waits for its next execution.
   Its rollout is a prerequisite for first-pass measurement. Older green
   jobs cannot retrospectively prove first-attempt success.
 
+For [#2789](https://github.com/RichardOrchardOrganisation/QueenZone.Modern/issues/2789),
+each Actions iOS smoke or journey invocation can include an optional
+`iosPushSample` in its attempt JSON and the scheduled report. After Maestro
+finishes and its duration is fixed, verify the booted simulator by job name
+and UDID (3 seconds). Stream the last five minutes of `apsd` logs through a
+counter (10 seconds plus 1 second for exit). Only the message count and the
+number containing `Could not get certificate from simulator` are returned.
+An empty or failed query leaves the sample absent. Zero certificate errors
+requires at least one message. Counts never change a verdict or trigger
+recovery. Compare passing and failing jobs on the same runner image, Xcode,
+runtime and Maestro version. Windows can overlap and include boot activity.
+These counts measure log volume. Use driver timing for readiness.
+
 The report shows the fraction with complete evidence and the first passes
 within that subset. Neither changes the 100-job target. A successful device
 job with a recovery or missing first-pass proof emits a workflow warning.

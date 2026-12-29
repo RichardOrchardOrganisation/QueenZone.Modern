@@ -8,6 +8,7 @@ import time
 from xml.etree.ElementTree import ParseError
 
 from ui_proof_archive import passed_cases
+import ios_push_sample
 
 
 def report_status(report):
@@ -41,6 +42,7 @@ def record(directory, invocation, started, exit_code, platform, suite):
         "passingCases": count,
         "passed": valid,
     }
+    entry.update(ios_push_sample.observe(platform, suite))
     line = json.dumps(entry, separators=(",", ":"))
     (directory / "attempt.json").write_text(line + "\n", encoding="utf-8")
     print("maestro_attempt=" + line)

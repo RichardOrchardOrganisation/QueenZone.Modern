@@ -96,6 +96,19 @@ test('late XCTest listener starts are measured separately from ready status on b
   assert.equal(read().driverOpenToServerStartMs, undefined);
 });
 
+test('iOS push counters require this job and accept only a complete numeric pair', t => {
+  const { root, report } = fixture(t);
+  const sample = { messages: 403, certificateErrors: 5 };
+  const read = changes => {
+    const iosPushSample = { ...sample, raw: 'fixture-sensitive' };
+    writeFileSync(join(root, 'attempt.json'), JSON.stringify({ ...success, iosPushSample, ...changes }));
+    return report({ QZ_STATUS: 'success' }).attempts[0].iosPushSample;
+  };
+  assert.deepEqual(read({}), sample);
+  assert.equal(read({ runId: '99' }), undefined);
+  assert.equal(read({ iosPushSample: { messages: 1, certificateErrors: 2 } }), undefined);
+});
+
 test('a recovered job retains both devices and all shell attempts without raw logs', t => {
   const { root, report } = fixture(t);
   const first = root + '-ios-driver-first';
