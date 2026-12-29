@@ -62,3 +62,58 @@ test('all device jobs install the verified CLI and use the pinned native selecto
   assert.equal(workflow.match(/check-android-device-sdk\.sh/g)?.length, 5);
   assert.doesNotMatch(workflow, /get\.maestro\.mobile\.dev/);
 });
+
+test('CI provisions the pinned NDK before the only debug compile', () => {
+  const ci = readFileSync('.github/workflows/ci.yml', 'utf8');
+  const android = ci.split('\n  mobile-android:')[1].split('\n  mobile-ios-runner:')[0];
+  assert.match(android, /working-directory: \.\s+run: \.\/scripts\/preinstall-android-ndk\.sh[\s\S]*run: \.\/gradlew assembleDebug/);
+  assert.equal(android.match(/\.\/gradlew assembleDebug/g)?.length, 1);
+  assert.doesNotMatch(android, /continue-on-error:/);
+});
+
+for (const [scenario, installs, expected] of [
+  ['ready', 0, 0], ['bad-zip', 2, 0], ['wrong-revision', 3, 1], ['incomplete', 3, 1],
+]) {
+  test('Android NDK preinstall ' + scenario, t => {
+    const env = job(t);
+    const sdk = env.ANDROID_SDK_ROOT;
+    const version = '27.1.12297006';
+    const ndk = join(sdk, 'ndk', version);
+    env.ANDROID_NDK_VERSION = version;
+    env.SCENARIO = scenario;
+    if (scenario === 'ready') {
+      mkdirSync(ndk, { recursive: true });
+      writeFileSync(join(ndk, 'source.properties'), 'Pkg.Revision = ' + version + '\r\n');
+      writeFileSync(join(ndk, 'ndk-build'), '#!/bin/sh\n', { mode: 0o755 });
+    }
+    writeFileSync(join(sdk, 'sleep'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    writeFileSync(join(sdk, 'sdkmanager'), `#!/bin/sh
+set -eu
+[ "$2" != --licenses ] || exit 0
+[ "$3" = "ndk;$ANDROID_NDK_VERSION" ] || exit 91
+home="$ANDROID_SDK_ROOT/ndk/$ANDROID_NDK_VERSION"
+[ ! -d "$home" ] || exit 92
+mkdir -p "$home"
+echo install >> "$ANDROID_SDK_ROOT/calls"
+if [ "$SCENARIO" = bad-zip ] && [ ! -f "$ANDROID_SDK_ROOT/failed" ]; then
+  touch "$ANDROID_SDK_ROOT/failed"
+  echo 'Archive is not a ZIP archive' >&2
+  exit 1
+fi
+revision="$ANDROID_NDK_VERSION"
+if [ "$SCENARIO" = wrong-revision ]; then revision="$revision"1; fi
+echo "Pkg.Revision = $revision" > "$home/source.properties"
+if [ "$SCENARIO" != incomplete ]; then
+  touch "$home/ndk-build"
+  chmod +x "$home/ndk-build"
+fi
+`, { mode: 0o755 });
+    const result = run('preinstall-android-ndk.sh', env);
+    assert.equal(result.status, expected, result.stdout + result.stderr);
+    if (installs) assert.equal(readFileSync(join(sdk, 'calls'), 'utf8'), 'install\n'.repeat(installs));
+    else assert.throws(() => readFileSync(join(sdk, 'calls')), /ENOENT/);
+    if (expected === 0) assert.equal(readFileSync(env.GITHUB_ENV, 'utf8'), 'ANDROID_NDK_HOME=' + ndk + '\n');
+    else assert.throws(() => readFileSync(env.GITHUB_ENV), /ENOENT/);
+    if (scenario === 'bad-zip') assert.match(result.stderr, /Archive is not a ZIP archive/);
+  });
+}

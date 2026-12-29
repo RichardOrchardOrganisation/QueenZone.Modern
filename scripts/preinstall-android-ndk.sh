@@ -7,6 +7,11 @@ set -euo pipefail
 NDK_VERSION="${ANDROID_NDK_VERSION:-27.1.12297006}"
 SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
 
+if [[ ! "$NDK_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "::error::Expected a numeric Android NDK revision." >&2
+  exit 1
+fi
+
 if [[ -z "$SDK_ROOT" ]]; then
   echo "::error::ANDROID_HOME / ANDROID_SDK_ROOT is not set; cannot preinstall NDK ${NDK_VERSION}." >&2
   exit 1
@@ -43,8 +48,10 @@ SDKMANAGER="$(find_sdkmanager)" || {
 NDK_HOME="$SDK_ROOT/ndk/$NDK_VERSION"
 
 ndk_ok() {
-  [[ -f "$NDK_HOME/source.properties" ]] \
-    && grep -Eq "Pkg\\.Revision[[:space:]]*=[[:space:]]*${NDK_VERSION}" "$NDK_HOME/source.properties"
+  local file="$NDK_HOME/source.properties" actual
+  [[ -r "$file" && -x "$NDK_HOME/ndk-build" ]] || return 1
+  actual="$(awk -F= '/^Pkg\.Revision[[:space:]]*=/ {gsub(/[[:space:]]/, "", $2); print $2}' "$file")"
+  [[ "$actual" == "$NDK_VERSION" ]]
 }
 
 if ndk_ok; then
@@ -78,7 +85,7 @@ else
 fi
 
 if ! ndk_ok; then
-  echo "::error::NDK source.properties missing or Pkg.Revision is not ${NDK_VERSION} at $NDK_HOME" >&2
+  echo "::error::NDK ${NDK_VERSION} incomplete or mismatched at $NDK_HOME" >&2
   if [[ -f "$NDK_HOME/source.properties" ]]; then
     cat "$NDK_HOME/source.properties"
   fi
