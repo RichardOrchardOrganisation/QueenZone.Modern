@@ -27,24 +27,8 @@ in #2552; no replacement override is needed.
 
 ## node-forge signature verification (#1996)
 
-`GHSA-86w9-cpqp-85rv` affects `node-forge` through 1.4.0. On
-2026-10-02, npm publishes no newer version and reports `fixAvailable: false`;
-the [advisory](https://github.com/advisories/GHSA-86w9-cpqp-85rv) lists no
-patched version. An upgrade or version override cannot currently resolve it.
-
-The current graph introduces it through Expo CLI and
-`@expo/code-signing-certificates`, used for development/build certificate
-handling. QueenZone application source does not import forge or Expo CLI,
-and `app.config.ts` has no OTA code-signing configuration. Expo certificate
-helpers do use the affected signature-verification APIs: this exception
-accepts limited tooling exposure and does not fix the vulnerability.
-
-The exception expires on **2026-12-31**. Remove it once a published patched
-release is available through an Expo-compatible update or narrow override;
-[#1996](https://github.com/RichardOrchardOrganisation/QueenZone.Modern/issues/1996)
-tracks that work. Reassess before enabling OTA code signing or processing
-externally supplied certificates/signatures in tooling. The full-graph audit
-and expiry enforcement remain enabled.
+The upgrade to node-forge 1.5.0 in #2776 removes the need for the
+GHSA-86w9-cpqp-85rv exception. The release policy rejects its return.
 
 ## braces recursion denial of service (#2016)
 
@@ -118,23 +102,19 @@ in those workflows. Independent native CI jobs are not stopped by this gate;
 they do not publish store releases.
 
 
-## domutils 3.2.2 CPU exhaustion (#2673)
+## HTML and SVG renderer dependencies (#2467)
 
-`GHSA-42h4-gpjh-8xhf` (`removeSubsets()`) and `GHSA-67qx-9g9r-35qr`
-(`getFeed()`) affect `domutils` through 4.0.2 and are patched in
-`domutils` 4.1.0. The app pins `domutils` 4.1.2 directly, but
-`@native-html/transient-render-engine` (via `@native-html/render`) and
-`css-select` 5 (via `react-native-svg`) resolve `domutils` 3.2.2. npm
-publishes no patched 3.x release, and forcing 4.x under those consumers
-would move them off the `domhandler` 5 DOM family that the native renderer
-relies on.
+The mobile overrides redirect domutils 3 requests to the app's patched
+domutils 4.1.2 and css-what 6 requests to the 8.1 line or a newer 8.x.
+This removes the exceptions for GHSA-42h4-gpjh-8xhf and GHSA-67qx-9g9r-35qr.
+The native HTML parser keeps its own domhandler 5 nodes. The heading
+accessibility and SVG stylesheet tests exercise the real libraries.
 
-Both advisories are denial-of-service issues triggered by deeply nested or
-wide documents. `@native-html/render` renders news and forum HTML in the
-app, so the exception accepts exposure to hostile markup rather than
-claiming the code is unreachable. The exceptions expire on **2027-03-24**.
-Remove them once `@native-html` or `react-native-svg` adopts patched
-`domutils`, or a narrow override is verified safe.
+Remove each override once the native HTML and SVG dependency ranges accept
+patched versions. Run a clean install, npm ls domutils css-what, npm audit,
+mobile preflight and both device smoke suites. Check nested lockfile copies
+even if npm install succeeds. Keep the Jest transform for ESM css-what
+while the SVG selector engine needs it.
 
 `GHSA-wp8c-jm64-5g84` (`parse5` denial of service) was fixed without an
 exception by overriding `parse5` to 8.1.1 under `jsdom` 26
