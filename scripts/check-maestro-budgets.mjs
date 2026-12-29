@@ -1,6 +1,7 @@
 // Compare only complete, direct blocks in the repository's Maestro YAML dialect.
 // Keep new outcomes subject to the independent syntax and absolute limit checks.
 import { execFileSync } from 'node:child_process';
+import { resolveGitExecutable } from './lib/git-executable.mjs';
 import { MAESTRO_DIR, parseKeyLine } from './check-maestro-flows.mjs';
 
 function waitAt(lines, index) {
@@ -12,7 +13,7 @@ function waitAt(lines, index) {
     if (line.search(/\S/) <= indent) break;
     const item = parseKeyLine(line);
     if (item?.key === 'timeout') times.push(item.value);
-    else selector.push(line.trim().replace(/\s+#.*$/, '').replace(/:\s+/, ': '));
+    else selector.push(line.split(' #', 1)[0].trim().replace(/:\s+/, ': '));
   }
   if (!selector.length || times.length !== 1 || !/^\d+$/.test(times[0])) {
     throw new Error('Expected a single numeric timeout and a visible or notVisible condition.');
@@ -60,7 +61,7 @@ export function increases(before, after) {
 
 export function changedBudgets(base, head, cwd = process.cwd()) {
   if (![base, head].every(sha => /^[0-9a-f]{40}$/.test(sha))) throw new Error('Expected two commit SHAs.');
-  const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const git = (...args) => execFileSync(resolveGitExecutable(), args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   const changes = git('diff', '--name-status', '--find-renames', '--diff-filter=AMR', '-z',
     base, head, '--', MAESTRO_DIR).split('\0');
   const issues = [];
