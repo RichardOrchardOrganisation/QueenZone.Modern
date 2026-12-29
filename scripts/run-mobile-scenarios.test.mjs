@@ -4,7 +4,18 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { plan, runCases } from './run-mobile-scenarios.mjs';
+import { plan, runCases, reverseSmoke } from './run-mobile-scenarios.mjs';
+
+test('manual reverse smoke keeps every required command and rejects unknown suite syntax', () => {
+  const source = readFileSync('src/QueenZone.Mobile/maestro/smoke.yaml', 'utf8');
+  const entries = s => s.split(/\r?\n/).filter(line => line.startsWith('- '));
+  const reversed = reverseSmoke(source);
+  assert.equal(entries(reversed).length, 9);
+  assert.deepEqual(entries(reversed), entries(source).reverse());
+  assert.equal(reverseSmoke(reversed), source);
+  assert.throws(() => reverseSmoke(source + '\n- assertVisible: ready\n'));
+  assert.throws(() => reverseSmoke(source.replace('09-authenticated.yaml', '02-tabs.yaml')));
+});
 
 function output(t) {
   const dir = mkdtempSync(join(tmpdir(), 'scenario-test-'));
@@ -39,9 +50,7 @@ for (const suite of ['smoke', 'journeys']) {
       const { file, id } = expected[ids.length];
       const entry = readFileSync(join(env.SMOKE_RESULTS_DIR, 'scenario.yaml'), 'utf8');
       assert.ok(entry.trimEnd().endsWith(file + '"'));
-      assert.equal(entry.includes('01-launch.yaml'), !['10', '31', '32'].includes(id));
-      assert.equal(entry.includes('open-smoke-auth.yaml'), id === '11');
-      assert.equal(entry.includes('home-top.yaml'), ['09', '11', '33'].includes(id));
+      assert.equal(entry.match(/^- runFlow:/gm)?.length, 1, 'no implicit launch, scroll or auth');
       assert.equal(args.includes('--skip-build'), ids.length > 0);
       assert.equal(args.includes('--no-build'), true);
       assert.ok(args.includes('--isolated-scenario'));

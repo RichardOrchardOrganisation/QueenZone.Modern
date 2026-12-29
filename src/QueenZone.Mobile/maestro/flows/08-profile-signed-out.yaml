@@ -1,5 +1,6 @@
 appId: org.queenzone.mobile
 ---
+- runFlow: common/launch-home.yaml
 - runFlow: common/home-top.yaml
 - tapOn:
     id: home-profile

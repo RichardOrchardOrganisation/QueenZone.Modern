@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
   checkFlowText,
   collectViolations,
-  compareToBaseline,
+  MAESTRO_DIR,
   firstCommand,
   parseKeyLine,
   ownsStartState,
@@ -20,7 +20,9 @@ test('suite flow must own its start state', () => {
   assert.equal(ownsStartState(flow('- launchApp:\n    clearState: true\n')), true);
   assert.equal(ownsStartState(flow('- launchApp\n')), true);
   assert.equal(ownsStartState(flow('- openLink: ${URL}\n')), true);
-  assert.equal(ownsStartState(flow('- runFlow: common/home-top.yaml\n')), true);
+  assert.equal(ownsStartState(flow('- runFlow: common/home-top.yaml\n')), false);
+  assert.equal(ownsStartState(flow('- runFlow: common/launch-home.yaml\n')), true);
+  assert.equal(ownsStartState(flow('- runFlow: open-fake.yaml\n')), false);
   assert.equal(ownsStartState(flow('- runFlow: open-smoke-auth.yaml\n')), true);
   // Comments before the first command do not count as the first command.
   assert.equal(ownsStartState(flow('# relies on nothing\n- launchApp\n')), true);
@@ -86,11 +88,18 @@ test('suite parsing reads runFlow entries', () => {
   );
 });
 
-test('baseline lets known violations through and rejects stale entries', () => {
-  const violations = [{ key: 'start-state:flows/02.yaml' }, { key: 'bounded-wait:flows/09.yaml' }];
-  const result = compareToBaseline(violations, ['start-state:flows/02.yaml', 'start-state:flows/fixed.yaml']);
-  assert.deepEqual(result.newViolations.map(v => v.key), ['bounded-wait:flows/09.yaml']);
-  assert.deepEqual(result.stale, ['start-state:flows/fixed.yaml']);
+test('the live suites have no exceptions, including flows run without a predecessor', () => {
+  assert.deepEqual(collectViolations(MAESTRO_DIR).map(v => v.key), []);
+});
+
+test('shared entry helpers actually relaunch and wait for the expected identity', () => {
+  const read = name => readFileSync(path.join(MAESTRO_DIR, 'flows', name + '.yaml'), 'utf8');
+  const home = read('common/launch-home');
+  assert.equal(firstCommand(home).name, 'launchApp');
+  assert.match(home, /- launchApp\s+- extendedWaitUntil:\s+visible:\s+id: home-screen/);
+  assert.match(read('open-smoke-auth'), /- stopApp[\s\S]*arm-session\.js[\s\S]*- launchApp\s+- extendedWaitUntil:\s+visible:\s+id: home-messages/);
+  assert.equal(firstCommand(read('11-news-discussion')).value, 'open-smoke-auth.yaml');
+  assert.match(read('03-home-detail'), /scrollUntilVisible:\s+element:\s+id: home-hero[\s\S]*tapOn:\s+id: home-hero/);
 });
 
 test('collectViolations treats only gating-suite flows as suite flows', () => {

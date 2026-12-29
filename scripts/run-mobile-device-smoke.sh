@@ -1380,6 +1380,9 @@ fi
 
 if [[ "$isolated" = true ]]; then
   flow="$results_dir/scenario.yaml"
+elif [[ "${QZ_REVERSE_SMOKE:-false}" = true && "$suite" = smoke && "$prove_failure" = false ]]; then
+  flow="$results_dir/reverse-smoke.yaml"
+  node scripts/run-mobile-scenarios.mjs --reverse-smoke "$results_dir" > "$flow"
 fi
 
 # bash 3.2 (macOS) treats "${arr[*]}" on an empty array as unbound under set -u.

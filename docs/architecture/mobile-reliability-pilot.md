@@ -2,7 +2,7 @@
 
 Measure the Photos tab → Brian May category → photo 101 → wallpaper/Save controls → close journey, and the signed-in Forum reply → attach → publish → open → return journey. Both must retain all existing taps, assertions and destination checks. Standalone trials remove unrelated suite failures from the path. They do not test state carried over from preceding flows. The attachment journey uses the local Testing host and its seeded topic. No production account, data or device is involved. The fixture injection and opened marker cover the app download path. Native picker and viewer behavior require separate evidence.
 
-The [Maestro flow rules](testing-policy.md#mobile-device-smoke-872-option-a) remain in the testing policy. The flow checker and its shrink-only baseline remain the policy enforcement. This pilot measures two proposed changes to existing journeys and leaves the tracked flow baseline as-is.
+The [Maestro flow rules](testing-policy.md#mobile-device-smoke-872-option-a) remain in the testing policy. The completed pilot predates #2782. The flow checker now enforces the rules without exceptions. Photos launches Home itself, so the earlier pilot timings describe the original revision only.
 
 ## Diagnosing a missing messages control
 
