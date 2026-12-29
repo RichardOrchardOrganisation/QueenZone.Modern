@@ -169,6 +169,22 @@ def incident_key(row):
     return key
 
 
+def recent_incidents(schedules):
+    # A gap AFTER evidence collection started is actionable. Do not alert
+    # on pre-rollout history. All missing jobs still affect the target.
+    recorded = any(r["evidence"] == "recorded" for r in schedules[10:])
+    missing = []
+    incidents = collections.defaultdict(list)
+    for row in reversed(schedules[:10]):
+        if row["evidence"] == "recorded":
+            recorded = True
+            if not row["first"]:
+                incidents[incident_key(row)].append(row)
+        elif recorded:
+            missing.append(row)
+    return missing, incidents
+
+
 def recent_warnings(rows):
     """Rows are newest first. Use distinct schedules, never individual retry records."""
     groups = collections.defaultdict(dict)
@@ -176,18 +192,7 @@ def recent_warnings(rows):
         groups[row["platform"], row["suite"]].setdefault(row["run"], row)
     for (platform, suite), group in sorted(groups.items()):
         schedules = list(group.values())
-        # A gap AFTER evidence collection started is actionable. Do not alert
-        # on pre-rollout history. All missing jobs still affect the target.
-        recorded = any(r["evidence"] == "recorded" for r in schedules[10:])
-        missing = []
-        incidents = collections.defaultdict(list)
-        for row in reversed(schedules[:10]):
-            if row["evidence"] == "recorded":
-                recorded = True
-                if not row["first"]:
-                    incidents[incident_key(row)].append(row)
-            elif recorded:
-                missing.append(row)
+        missing, incidents = recent_incidents(schedules)
         if missing:
             yield f"Evidence gap for {platform} / {suite} in {len(missing)} job(s)", missing[::-1]
         for key, matches in sorted(incidents.items()):
