@@ -60,6 +60,42 @@ test('iOS driver timing uses only this invocation’s connection and successful 
   assert.equal(timing(open, done), undefined);
 });
 
+test('late XCTest listener starts are measured separately from ready status on both iOS suites', t => {
+  const { root, report } = fixture(t);
+  const debug = join(root, 'debug');
+  mkdirSync(debug);
+  const job = 'mobile-ios-journeys';
+  const read = () => report({ GITHUB_JOB: job, QZ_SUITE: 'journeys' }).attempts[0];
+  const write = extra => writeFileSync(join(root, 'attempt.json'), JSON.stringify({
+    ...identity, suite: 'journeys', job, exitCode: 1, junit: 'missing', durationSeconds: 278,
+    startedAtUnix: 1798455007, ...extra,
+  }));
+  write({});
+  writeFileSync(join(root, 'ios-driver-failure'), 'fixture-sensitive');
+  const opening = '10:50:16.578 [TRACE] ios.xctest.XCTestIOSDevice.open: Opening a connection';
+  const start = '10:50:17.110 [ INFO] xcuitest.installer.LocalXCTestInstaller.startXCTestRunner: [Start] Running XcUITest with ' +
+    '\x60xcodebuild test-without-building\x60 with 53672 and config: fixture-sensitive';
+  const source = join(debug, 'maestro.log');
+  writeFileSync(source, [opening, start].join('\n'));
+  const log = join(debug, 'xctest_runner_1.log');
+  const line = '2026-12-28 10:54:36.369835+0000 maestro-driver-iosUITests-Runner[5756:278460] [FlyingFox] starting server 127.0.0.1:53672';
+  writeFileSync(log, line);
+  assert.equal(read().driverOpenToServerStartMs, 259792);
+  assert.equal(read().driverOpenToStatusMs, undefined);
+  assert.equal(read().category, 'driver');
+  for (const invalid of [line.replace('53672', '53673'), line.replace('12-28', '12-27'),
+    line.replace('10:54', '10:58'), line + '\n' + line]) {
+    writeFileSync(log, invalid);
+    assert.equal(read().driverOpenToServerStartMs, undefined);
+  }
+  writeFileSync(log, line);
+  writeFileSync(source, [opening, start, start].join('\n'));
+  assert.equal(read().driverOpenToServerStartMs, undefined);
+  writeFileSync(source, [opening, start].join('\n'));
+  writeFileSync(join(debug, 'xctest_runner_2.log'), line);
+  assert.equal(read().driverOpenToServerStartMs, undefined);
+});
+
 test('a recovered job retains both devices and all shell attempts without raw logs', t => {
   const { root, report } = fixture(t);
   const first = root + '-ios-driver-first';

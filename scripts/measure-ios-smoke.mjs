@@ -81,7 +81,7 @@ export function measure(sha, job, report, log) {
     sha, runId: job.run_id, attempt: job.run_attempt, jobId: job.id,
     conclusion: job.conclusion, queueMs: elapsed(job.created_at, job.started_at),
     jobMs: elapsed(job.started_at, job.completed_at), ...timings(log),
-    runner: null, driverOpenToStatusMs: null, firstOutcome: null, firstPass: null, recovered: null, outcome: 'missing-report',
+    runner: null, driverOpenToServerStartMs: null, driverOpenToStatusMs: null, firstOutcome: null, firstPass: null, recovered: null, outcome: 'missing-report',
   };
   if (!report) return row;
   if (report.schemaVersion !== 1 || report.job !== 'mobile-ios-smoke' || report.sha !== sha
@@ -103,9 +103,10 @@ export function measure(sha, job, report, log) {
       || job.conclusion !== report.jobStatus || !report.attempts.length) return { ...row, outcome: 'incomplete' };
   if (job.conclusion === 'success' && !validSuccess(report)) return { ...row, outcome: 'incomplete' };
   const first = report.attempts[0];
-  if (first?.deviceAttempt === 1 && first.invocation === 1 &&
-      Number.isSafeInteger(first.driverOpenToStatusMs) && first.driverOpenToStatusMs >= 0) {
-    row.driverOpenToStatusMs = first.driverOpenToStatusMs;
+  if (first?.deviceAttempt === 1 && first.invocation === 1) {
+    for (const field of ['driverOpenToServerStartMs', 'driverOpenToStatusMs']) {
+      if (Number.isSafeInteger(first[field]) && first[field] >= 0) row[field] = first[field];
+    }
   }
   if (['setup', 'build', 'boot', 'install', 'driver', 'transport', 'connection', 'fixture', 'auth', 'navigation',
     'app_crash', 'assertion', 'passed', 'unknown'].includes(first?.category)) row.firstOutcome = first.category;

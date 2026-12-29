@@ -122,12 +122,14 @@ test('keep host warm-up, first console output and XCTest status latency separate
   assert.equal(row.firstOutputMs, 3400);
   assert.doesNotMatch(JSON.stringify(row), /private/);
   for (const value of [-1, 1.5, true, 'private', undefined]) {
-    const bad = { ...report, attempts: [{ ...pass, driverOpenToStatusMs: value }] };
+    const bad = { ...report, attempts: [{ ...pass, driverOpenToStatusMs: value, driverOpenToServerStartMs: value }] };
     assert.equal(measure(sha, job, bad, '').driverOpenToStatusMs, null);
+    assert.equal(measure(sha, job, bad, '').driverOpenToServerStartMs, null);
   }
   const retry = { ...report, firstPass: false, attempts: [
-    { deviceAttempt: 1, invocation: 1, category: 'driver', junit: 'missing', exitCode: 1 },
+    { deviceAttempt: 1, invocation: 1, driverOpenToServerStartMs: 259792, category: 'driver', junit: 'missing', exitCode: 1 },
     { ...pass, deviceAttempt: 2, driverOpenToStatusMs: 3000 },
   ] };
+  assert.equal(measure(sha, job, retry, log).driverOpenToServerStartMs, 259792);
   assert.equal(measure(sha, job, retry, log).driverOpenToStatusMs, null);
 });
