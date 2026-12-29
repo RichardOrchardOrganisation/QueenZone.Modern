@@ -1,5 +1,6 @@
 appId: org.queenzone.mobile
 ---
+- runFlow: open-smoke-auth.yaml
 # Published article 1003 already has ForumTopicId. No publish in this flow (#1073).
 - tapOn:
     id: tab-news

@@ -7,15 +7,12 @@
  * block YAML, so indentation is enough to find a command's own keys.
  *
  *   start-state       a flow listed in a gating suite starts with launchApp,
- *                     openLink, or a setup subflow (common/*, open-*)
+ *                     openLink, or a recognized launch helper
  *   bounded-wait      every extendedWaitUntil has timeout <= 60000
  *   no-optional       suite flows never mark a step optional: true
  *   retry-justified   retry: has maxRetries <= 1 and a comment just above it
  *   retry-block       keep recovery commands in plain block YAML in this file
  *   no-retried-assertion  assert* commands stay outside recovery
- *
- * Existing violations live in config/maestro-flow-baseline.json. A listed
- * violation that no longer occurs fails the check, so the list only shrinks.
  *
  *   node scripts/check-maestro-flows.mjs
  */
@@ -24,7 +21,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const MAESTRO_DIR = 'src/QueenZone.Mobile/maestro';
-export const BASELINE_PATH = 'config/maestro-flow-baseline.json';
 /** Suites that gate a workflow outcome. Screenshot/video suites are tooling. */
 export const GATING_SUITES = ['smoke.yaml', 'journeys.yaml', 'release.yaml'];
 export const MAX_WAIT_MS = 60000;
@@ -106,7 +102,7 @@ export function ownsStartState(text) {
   const first = firstCommand(text);
   if (!first) return false;
   if (first.name === 'launchApp' || first.name === 'openLink') return true;
-  return first.name === 'runFlow' && (first.value.startsWith('common/') || first.value.startsWith('open-'));
+  return first.name === 'runFlow' && ['common/launch-home.yaml', 'open-smoke-auth.yaml'].includes(first.value);
 }
 
 function checkWait(lines, i) {
@@ -176,7 +172,7 @@ export function checkFlowText(text, { suiteFlow = false } = {}) {
     for (const [rule, message, index = i] of checkLine(lines, i, start, suiteFlow)) add(rule, index + 1, message);
   }
   if (suiteFlow && !ownsStartState(text)) {
-    add('start-state', 1, 'suite flow must start with launchApp, openLink, or a common/* or open-* setup subflow');
+    add('start-state', 1, 'suite flow must start with launchApp, openLink, or a recognized launch helper');
   }
   return findings;
 }
@@ -193,7 +189,7 @@ function yamlFiles(dir) {
 
 /**
  * Checks every Maestro YAML under `maestroDir`. Returns violations keyed
- * `rule:relative/path.yaml` so the baseline can match them.
+ * `rule:relative/path.yaml` for diagnostics.
  */
 export function collectViolations(maestroDir) {
   const suiteSet = new Set();
@@ -213,31 +209,16 @@ export function collectViolations(maestroDir) {
   return violations;
 }
 
-export function compareToBaseline(violations, baseline) {
-  const allowed = new Set(baseline);
-  const found = new Set(violations.map(v => v.key));
-  return {
-    newViolations: violations.filter(v => !allowed.has(v.key)),
-    stale: [...allowed].filter(key => !found.has(key)).sort((a, b) => a.localeCompare(b)),
-  };
-}
-
 export function main(root = process.cwd()) {
-  const maestroDir = path.join(root, MAESTRO_DIR);
-  const baselineFile = path.join(root, BASELINE_PATH);
-  const baseline = existsSync(baselineFile) ? JSON.parse(readFileSync(baselineFile, 'utf8')).allowed ?? [] : [];
-  const { newViolations, stale } = compareToBaseline(collectViolations(maestroDir), baseline);
-  for (const v of newViolations) {
+  const violations = collectViolations(path.join(root, MAESTRO_DIR));
+  for (const v of violations) {
     console.error(`${MAESTRO_DIR}/${v.file}:${v.line} [${v.rule}] ${v.message}`);
   }
-  for (const key of stale) {
-    console.error(`${BASELINE_PATH}: "${key}" no longer occurs; remove it so the baseline only shrinks.`);
-  }
-  if (newViolations.length || stale.length) {
+  if (violations.length) {
     console.error('See docs/architecture/testing-policy.md, "Writing device flows that fail only for real reasons".');
     return 1;
   }
-  console.log(`Maestro flow rules passed (${baseline.length} baselined violation(s) remain).`);
+  console.log('Maestro flow rules passed without exceptions.');
   return 0;
 }
 

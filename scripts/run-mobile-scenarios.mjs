@@ -32,17 +32,24 @@ export function plan(suite, selection) {
   return [chosen];
 }
 
+// Reverse only the direct calls. Refuse to drop new suite-level commands.
+export function reverseSmoke(source) {
+  const lines = source.split('\n');
+  const start = lines.findIndex(line => line.trim() === '---');
+  const calls = lines.slice(start + 1).filter(line => line.trim() && !line.trim().startsWith('#'));
+  const expected = plan('smoke', 'all').map(({ file }) => '- runFlow: ' + file);
+  if (start < 0 || calls.length !== expected.length ||
+      expected.some(call => !calls.some(line => line.trimEnd() === call))) {
+    throw new Error('Manual reversal requires the complete, plain runFlow smoke suite.');
+  }
+  return lines.map((line, i) => i > start && line.trim() && !line.trim().startsWith('#') ? calls.pop() : line).join('\n');
+}
+
 export function writeEntry(directory, { file, id }) {
   const prefix = relative(directory, maestro).split(sep).join('/');
-  const calls = [];
-  // 10 owns its launch and must retain the app-private attachment that the
-  // journeys harness copied after clearing the container. 31/32 launch too.
-  if (!['01', '10', '31', '32'].includes(id)) calls.push('flows/01-launch.yaml');
-  if (['09', '11', '33'].includes(id)) calls.push('flows/common/home-top.yaml');
-  if (id === '11') calls.push('flows/open-smoke-auth.yaml');
-  calls.push(file);
-  const body = calls.map(flow => '- runFlow: ' + JSON.stringify(prefix + '/' + flow));
-  const text = ['appId: org.queenzone.mobile', 'name: Isolated scenario ' + id, '---', ...body, ''].join('\n');
+  // A scenario must supply its own launch and authentication.
+  const body = '- runFlow: ' + JSON.stringify(prefix + '/' + file);
+  const text = ['appId: org.queenzone.mobile', 'name: Isolated scenario ' + id, '---', body, ''].join('\n');
   writeFileSync(join(directory, 'scenario.yaml'), text, { flag: 'wx' });
   return text;
 }
@@ -138,7 +145,12 @@ export function runCases(platform, suite, selection, skipBuild, destination, inv
 }
 
 if (import.meta.main === undefined) throw new Error('The scenario runner requires Node 24 LTS with import.meta.main.');
-if (import.meta.main) {
+if (import.meta.main && process.argv[2] === '--reverse-smoke') {
+  const prefix = relative(process.argv[3], maestro).split(sep).join('/');
+  const reversed = reverseSmoke(readFileSync(join(maestro, 'smoke.yaml'), 'utf8'));
+  process.stdout.write(reversed.replace(/^- runFlow: (flows\/[\w-]+\.yaml)/gm,
+    (_, file) => '- runFlow: ' + JSON.stringify(prefix + '/' + file)));
+} else if (import.meta.main) {
   const [platform, suite, selection, option, ...rest] = process.argv.slice(2);
   if (rest.length || (option && option !== '--skip-build')) throw new Error('Only --skip-build is supported.');
   process.exitCode = runCases(platform, suite, selection, option === '--skip-build',

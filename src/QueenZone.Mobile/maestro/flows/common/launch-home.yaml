@@ -1,0 +1,9 @@
+appId: org.queenzone.mobile
+---
+# A new process drops the in-memory smoke session and navigation stack.
+# Keep preferences and any app-private files seeded by the journeys harness.
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 45000

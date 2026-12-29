@@ -1,5 +1,10 @@
 appId: org.queenzone.mobile
 ---
+- runFlow: common/launch-home.yaml
+- scrollUntilVisible:
+    element:
+      id: home-hero
+    direction: DOWN
 - tapOn:
     id: home-hero
 - extendedWaitUntil:

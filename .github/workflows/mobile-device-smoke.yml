@@ -37,6 +37,11 @@ on:
           - android
           - ios
         default: both
+      reverse_smoke:
+        description: "Manual isolation check (smoke only). Run the same nine flows in reverse."
+        required: false
+        type: boolean
+        default: false
       prove_failure:
         description: "Run the forced-assertion flow to prove failure artifacts (smoke only)"
         required: false
@@ -83,6 +88,7 @@ env:
   SMOKE_PORT: "5098"
   # Only workflow retry steps may restart an eligible pre-flow failure.
   QZ_DEVICE_RECOVERY: workflow
+  QZ_REVERSE_SMOKE: ${{ github.event_name == 'workflow_dispatch' && inputs.suite == 'smoke' && inputs.reverse_smoke && !inputs.prove_failure }}
   # Android smoke (#1454) uses the self-hosted Mac + isolated AVD/port.
   # Hosted ubuntu-latest qemu still dies intermittently (transport_death /
   # emulator-gone, not OOM). Journeys stay on that hosted path. P0 release
