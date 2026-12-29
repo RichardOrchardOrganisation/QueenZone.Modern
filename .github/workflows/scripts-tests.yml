@@ -47,6 +47,11 @@ jobs:
       - name: Check Maestro flow rules
         run: node scripts/check-maestro-flows.mjs
 
+      - name: Reject longer Maestro waits and extra retries
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: node scripts/check-maestro-budgets.mjs "$BASE_SHA" "$GITHUB_SHA"
+
       # Harness-only PRs skip mobile-js. This contract uses only Node built-ins.
       - name: Check Maestro device harness and workflow contracts
         run: node --test src/QueenZone.Mobile/src/config/maestroDeviceFlows.test.ts
