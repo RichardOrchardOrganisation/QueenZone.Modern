@@ -105,6 +105,35 @@ test('a fresh device failure is classified without stale workflow retry markers'
   }
 });
 
+test('only an explicit hosted iOS smoke comparison can boot before the Release build', () => {
+  const input = smoke.split('      hosted_ios_boot:')[1]?.split('  schedule:')[0];
+  assert.ok(input?.includes('default: standard'));
+  assert.ok(input.includes('- after-build') && input.includes('- before-build'));
+  const setup = step(iosSmoke, 'Install Maestro for boot comparison');
+  for (const guard of ["github.event_name == 'workflow_dispatch'", "runner.environment == 'github-hosted'",
+    "inputs.platform == 'ios'", "inputs.suite == 'smoke'", 'inputs.force_hosted_ios',
+    '!inputs.prove_failure', '!inputs.reverse_smoke', "(inputs.hosted_ios_boot == 'after-build' || inputs.hosted_ios_boot == 'before-build')"]) {
+    assert.ok(setup.includes(guard), guard);
+  }
+  const early = step(iosSmoke, 'Boot comparison simulator before build');
+  const build = step(iosSmoke, 'Build iOS Simulator Release smoke app');
+  const normal = step(iosSmoke, 'Create job iPhone Simulator');
+  const install = step(iosSmoke, 'Install Maestro', { after: build });
+  const ordered = [setup, early, build, install, normal, step(iosSmoke, 'Run iOS device smoke')];
+  const positions = ordered.map(block => iosSmoke.indexOf(block));
+  assert.deepEqual(positions, [...positions].sort((a, b) => a - b));
+  assert.ok(early.includes("if: steps.comparison-maestro.outcome == 'success' && inputs.hosted_ios_boot == 'before-build'"));
+  assert.ok(install.includes("if: steps.comparison-maestro.outcome == 'skipped'"));
+  assert.ok(normal.includes("if: steps.early-boot.outcome == 'skipped'"));
+  for (const block of [setup, install]) assert.ok(block.includes('run: bash scripts/install-device-maestro.sh'));
+  for (const block of [early, normal]) assert.ok(block.includes('run: bash ./scripts/ios-ci-simulator.sh create'));
+  const cleanup = step(iosSmoke, 'Delete job iPhone Simulator');
+  assert.ok(cleanup.includes('if: always()') && cleanup.includes('ios-ci-simulator.sh cleanup'));
+  assert.ok(iosSmoke.includes("steps.early-boot.outcome == 'failure' && 'boot-simulator'"));
+  assert.ok(iosSmoke.includes("steps.comparison-maestro.outcome == 'failure' && 'install-maestro'"));
+  assert.doesNotMatch(iosJourneys, /hosted_ios_boot|early-boot/);
+});
+
 test('each iOS suite uses the runner and class from its own fresh chooser', () => {
   for (const [block, id] of [[iosSmoke, 'choose-ios-runner'], [iosJourneys, 'choose-ios-journeys-runner']]) {
     const probe = job(smoke, id);

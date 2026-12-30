@@ -62,6 +62,23 @@ Consider a limited follow-up only if both defect checks fail at the intended ass
 
 Use the sample order and budget declared on [issue 2684](https://github.com/RichardOrchardOrganisation/QueenZone.Modern/issues/2684) before dispatch. Collect each device job separately. Record its intended runner class and compare with the actual class. A fallback, cancellation or setup failure consumes budget even if no Maestro invocation completed.
 
+For the hosted boot comparison, dispatch `mobile-device-smoke.yml` twice
+in sequence at the same commit with `suite=smoke`, `platform=ios` and
+`force_hosted_ios=true`. Set `hosted_ios_boot=after-build` for the control
+and `hosted_ios_boot=before-build` for the candidate. Leave reverse order and
+forced failures off. Both install the pinned Maestro tools before either
+step so the notification utility is available. Only the candidate boots
+before the unsigned Release build. The default `standard` keeps the usual
+build, tool installation and boot order. Other suites and schedules are
+unchanged.
+
+Verify the comparison installer ran and exactly one initial simulator
+creation step succeeded in the intended order. Check notification setup
+and cleanup. Record runner image, build duration, time from first boot
+status to first invocation, driver response, positive JUnit, any recovery
+and total job duration. A replacement simulator starts after the build in
+either arm. Keep it separate. Two jobs can show feasibility only.
+
 Export the individual Actions job metadata, download the matching `device-result-<run>-<attempt>-mobile-ios-smoke` artifact, and obtain the timestamped job log from the Actions jobs API. Keep raw logs private and temporary. Run from the repository root with the predeclared full SHA and those local files.
 
 ```sh
