@@ -64,6 +64,14 @@ on:
         required: false
         type: boolean
         default: false
+      hosted_ios_boot:
+        description: "Simulator boot comparison (#2684). Requires iOS-only smoke and force_hosted_ios."
+        type: choice
+        default: standard
+        options:
+          - standard
+          - after-build
+          - before-build
   schedule:
     # Weekly Android-only navigation stress, outside the weekday sample.
     - cron: "0 8 * * 6"
@@ -582,6 +590,26 @@ jobs:
           unset ConnectionStrings__SqlServerTest || true
           dotnet build tests/QueenZone.TestHost/QueenZone.TestHost.csproj --configuration Release
 
+      # Both comparison arms need Maestro's applesimutils before creating the
+      # simulator. Keep the normal install order outside this manual pair.
+      - name: Install Maestro for boot comparison
+        id: comparison-maestro
+        if: >-
+          github.event_name == 'workflow_dispatch' && runner.environment == 'github-hosted' &&
+          inputs.platform == 'ios' && inputs.suite == 'smoke' && inputs.force_hosted_ios &&
+          !inputs.prove_failure && !inputs.reverse_smoke &&
+          (inputs.hosted_ios_boot == 'after-build' || inputs.hosted_ios_boot == 'before-build')
+        working-directory: .
+        timeout-minutes: 8
+        run: bash scripts/install-device-maestro.sh
+
+      - name: Boot comparison simulator before build
+        id: early-boot
+        if: steps.comparison-maestro.outcome == 'success' && inputs.hosted_ios_boot == 'before-build'
+        working-directory: .
+        timeout-minutes: 20
+        run: bash ./scripts/ios-ci-simulator.sh create
+
       - name: Build iOS Simulator Release smoke app
         id: build-app
         env:
@@ -611,6 +639,7 @@ jobs:
 
       - name: Install Maestro
         id: install-maestro
+        if: steps.comparison-maestro.outcome == 'skipped'
         working-directory: .
         timeout-minutes: 8
         run: bash scripts/install-device-maestro.sh
@@ -622,6 +651,7 @@ jobs:
 
       - name: Create job iPhone Simulator
         id: boot-simulator
+        if: steps.early-boot.outcome == 'skipped'
         working-directory: .
         timeout-minutes: 20
         run: bash ./scripts/ios-ci-simulator.sh create
@@ -835,6 +865,8 @@ jobs:
             ${{ steps.dependencies.outcome == 'failure' && 'dependencies' ||
                 steps.build-host.outcome == 'failure' && 'build-host' ||
                 steps.build-app.outcome == 'failure' && 'build-app' ||
+                steps.comparison-maestro.outcome == 'failure' && 'install-maestro' ||
+                steps.early-boot.outcome == 'failure' && 'boot-simulator' ||
                 steps.install-maestro.outcome == 'failure' && 'install-maestro' ||
                 steps.boot-simulator.outcome == 'failure' && 'boot-simulator' ||
                 steps.reboot-simulator.outcome == 'failure' && 'reboot-simulator' ||
