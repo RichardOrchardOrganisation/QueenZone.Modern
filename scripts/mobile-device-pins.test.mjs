@@ -57,7 +57,17 @@ test('a tampered Maestro download cannot be extracted or added to PATH', t => {
 
 test('all device jobs install the verified CLI and use the pinned native selectors', () => {
   const workflow = readFileSync('.github/workflows/mobile-device-smoke.yml', 'utf8');
-  assert.equal(workflow.match(/install-device-maestro\.sh/g)?.length, 5);
+  // Count the installer paths per job. The two iOS smoke steps are mutually
+  // exclusive, as checked in mobile-device-smoke-workflow.test.mjs.
+  const installers = {};
+  assert.equal(workflow.match(/install-device-maestro\.sh/g)?.length, 6);
+  for (const block of workflow.split('\n  mobile-').slice(1)) {
+    const name = block.split(':', 1)[0];
+    installers[name] = block.split('run: bash scripts/install-device-maestro.sh').length - 1;
+  }
+  assert.deepEqual(installers, {
+    'android-smoke': 1, 'ios-smoke': 2, 'android-journeys': 1, 'android-release': 1, 'ios-journeys': 1,
+  });
   assert.equal(workflow.match(/select-ios-ci-xcode\.sh --device/g)?.length, 2);
   assert.equal(workflow.match(/check-android-device-sdk\.sh/g)?.length, 5);
   assert.doesNotMatch(workflow, /get\.maestro\.mobile\.dev/);
