@@ -3,10 +3,15 @@
 import { globSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-const screens = ['home-screen', 'news-screen', 'news-story-screen', 'forum-screen', 'photos-screen'];
+const screens = ['home-screen', 'news-screen', 'news-story-screen', 'forum-screen', 'photos-screen', 'search-screen'];
 const masthead = ['home-profile', 'home-messages'];
 const markers = new Set([...screens, ...masthead]);
-const actions = new Set(['home-hero', 'tab-news', 'news-story-1003', 'news-story-back']);
+const storySources = new Map([
+  ['home-hero', 'home-screen'],
+  ['news-story-1003', 'news-screen'],
+  ['search-result-news-1003', 'search-screen'],
+]);
+const actions = new Set([...storySources.keys(), 'tab-news', 'news-story-back']);
 const labels = new Set(['Loading article…', 'Unable to load', 'QueenZone is taking too long to respond. Check your connection and try again.']);
 
 function visibleMarkers(root) {
@@ -66,8 +71,7 @@ export function diagnose(records, loadHierarchy) {
     } else if (seen.has('Unable to load')) {
       result.symptom = 'error-visible';
     } else if (target === 'news-story-screen' && visible.length === 1 &&
-      ((id === 'news-story-1003' && visible[0] === 'news-screen') ||
-       (id === 'home-hero' && visible[0] === 'home-screen'))) {
+      storySources.get(id) === visible[0]) {
       result.symptom = 'source-still-visible';
     }
   }

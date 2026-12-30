@@ -25,6 +25,27 @@ test('a completed action leaving its source visible differs from loading, timeou
   assert.equal(diagnose([tap], () => tree('')), null);
 });
 
+test('a completed news result tap identifies Search without copying the query or unrelated IDs', () => {
+  const searchTap = structuredClone(tap);
+  searchTap.command.tapOnElement.selector.idRegex = 'search-result-news-1003';
+  const hierarchy = (...ids) => ({ children: ids.map(id => ({
+    attributes: { 'resource-id': id, text: 'private search text' },
+  })) });
+  const search = hierarchy('search-screen', 'search-result-news-1003', 'search-result-news-9876');
+  assert.deepEqual(diagnose([searchTap, failed], () => search), {
+    expected: 'news-story-screen', lastTap: 'search-result-news-1003',
+    visible: ['search-screen'], symptom: 'source-still-visible',
+  });
+  const mixed = hierarchy('news-story-screen', 'search-screen');
+  assert.equal(diagnose([searchTap, failed], () => mixed).symptom, 'missing-element');
+  assert.equal(diagnose([tap, failed], () => search).symptom, 'missing-element');
+  searchTap.command.tapOnElement.selector.idRegex = 'search-result-news-9876';
+  const other = diagnose([searchTap, failed], () => search);
+  assert.equal(other.lastTap, null);
+  assert.equal(other.symptom, 'missing-element');
+  assert.doesNotMatch(JSON.stringify(other), /9876|private/);
+});
+
 test('never follows a path outside the failure hierarchy or reports an arbitrary selector', () => {
   const attempt = structuredClone(failed);
   attempt.metadata.artifacts[0].path = '../fixture.json';
