@@ -62,6 +62,14 @@ There are none of these: `NOSONAR`, `@ts-ignore` / `@ts-expect-error`, `HACK` / 
 | `src/QueenZone.Mobile/package.json` `overrides` for `react-dom` / `react-test-renderer` 19.2.3 | 2 | Keeps peer React packages on the exact `react` version Expo SDK 57 ships. Move them with `react`. |
 | Exact mobile versions such as `@react-native-async-storage/async-storage` 2.2.0 and `react-native-svg` 15.15.4 | — | These are the SDK 57 bundled versions written by `npx expo install`. Expo Doctor enforces them. |
 
+### .NET 11 dependency alignment (#2796)
+
+Keep the direct `Microsoft.Bcl.Cryptography` 11.0.1 reference in
+`QueenZone.Data` while SqlClient 8.0.0 otherwise resolves vulnerable 10.0.15.
+Remove this direct reference once the SQL client dependency graph supplies a
+patched version without it. The .NET 11 upgrade also removes the project-local
+Pkcs 10.0.15 overrides; remaining Pkcs references use the central 11.0.1 version.
+
 ## Keeping this current
 
 - `config/suppression-baseline.json` holds the per-file count of **unlinked** suppressions. `node scripts/check-suppressions.mjs` runs in the `Suppression check` workflow and fails when:

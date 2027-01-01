@@ -19,6 +19,8 @@ pinned SQLPackage tool; a private installation must contain both runtimes.
 3. Coordinate the approved runtime apply with application deployment. The
    automatic DEV application deployment can arrive before the approval-gated
    infrastructure apply; its runtime prerequisite check deliberately stops it.
+   Use `OpenTofu apply` manual dispatch with `root: dev` to validate DEV first;
+   leave the automatic production apply awaiting approval until DEV is verified.
    After applying the reviewed DEV plan, rerun the DEV deployment for the same
    merged commit and verify health, login, archive pages and `/api/v1` contracts.
 4. Prepare the production release package before changing production's runtime.
@@ -48,6 +50,9 @@ this PR. Infrastructure approval remains in the existing apply workflow.
 - A decimal test fixture now parses an invariant decimal string instead of
   converting a binary floating-point approximation. The expected value and
   exact equality assertion are unchanged.
+- Sample gallery images use row span fills instead of per-pixel branches,
+  avoiding millions of coverage-instrumented operations per test host while
+  preserving the four color quadrants and crop dimensions.
 - `Microsoft.Bcl.Cryptography` is explicitly aligned to 11.0.1 because
   SqlClient 8.0.0 otherwise resolves vulnerable 10.0.15 in non-web projects.
 
