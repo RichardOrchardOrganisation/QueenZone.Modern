@@ -6,7 +6,7 @@ Issue: [#619](https://github.com/RichardOrchardOrganisation/QueenZone.Modern/iss
 
 The separate dev root and first-use setup are described in the [dev provisioning runbook](opentofu-dev-environment.md).
 
-The production root is [`infra/environments/production/`](../../infra/environments/production/). It pins OpenTofu **1.12.5**, AzureRM **5.0.1**, and Cloudflare **5.23.0**. The dependency lock file contains official checksums for Linux AMD64, Windows AMD64, macOS AMD64, and macOS ARM64.
+The production root is [`infra/environments/production/`](../../infra/environments/production/). It pins OpenTofu **1.12.5**, AzureRM **5.15.0**, and Cloudflare **5.23.0**. The dependency lock file contains official checksums for Linux AMD64, Windows AMD64, macOS AMD64, and macOS ARM64.
 
 Issue #619 declared no managed resources. The current adoption state is:
 
