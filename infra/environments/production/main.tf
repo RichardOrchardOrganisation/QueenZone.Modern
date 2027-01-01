@@ -68,7 +68,7 @@ module "azure_web_target" {
   web_app_name                 = "queenzone-prod"
   log_analytics_workspace_name = "queenzone-prod-law"
   application_insights_name    = "queenzone-prod-ai"
-  log_analytics_daily_quota_gb = 0.25
+  log_analytics_daily_quota_gb = 1
   sku_name                     = var.app_service_sku
   worker_count                 = var.app_service_worker_count
   environment_name             = "production"
