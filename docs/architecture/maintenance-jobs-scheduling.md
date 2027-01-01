@@ -54,6 +54,8 @@ Configuration comes from `appsettings.json`, then `appsettings.Local.json` (git-
 
 `scripts/Run-MaintenanceJobs.ps1 -Schedule <selector>` loads `ConnectionStrings__QueenZoneLegacyCanadaEast` and `ConnectionStrings__BlobStorageCanadaEast` from the `Queenzone Development` Bitwarden project on every run (`Import-NewsAgentProductionConnection.ps1 -IncludeBlobStorage`). It checks that they target `queenzone-prod-sql` / `queenzone-db` and the `queenzoneprod` storage account. It fails before starting the worker if Bitwarden is unavailable or a secret is wrong. Use `-SampleData` for a local smoke test without Bitwarden.
 
+Each run writes a transcript to `%LOCALAPPDATA%\QueenZone\Logs\Maintenance` for the scheduled-task account, starting before secret loading. It captures worker stdout/stderr and records the git commit, schedule and exit code, including startup failures. Maintenance transcripts older than 30 days are pruned on subsequent runs.
+
 Smoke-test first:
 
 ```powershell
