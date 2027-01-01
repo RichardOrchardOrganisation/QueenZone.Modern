@@ -48,14 +48,13 @@ Decisions: [`docs/decisions/0011-mobile-project-location-and-build-tooling.md`](
 
 ## Local Development
 
-The app targets .NET 10. Use the latest serviced .NET 10 SDK (10.0.402 or
-newer in the 10.0.4xx series). Its runtime includes the fix for the
-[intermittent Razor compilation failure](https://github.com/dotnet/roslyn/issues/85656#issuecomment-6969645202)
-tracked in #2741. Run `dotnet --info` from the checkout and check the SDK
-base path and host runtime (10.0.13 or newer). If several installations exist,
-put the updated one first on PATH in the shell where you run the tests.
-The [user-local SDK installer](scripts/Install-DotnetSdkUserLocal.ps1) can
-install the current release without changing the machine-wide PATH.
+The app targets .NET 11. Install SDK 11.0.101 or a newer stable .NET 11
+feature band; `global.json` keeps builds on .NET 11. Run `dotnet --info`
+from the checkout to confirm the selected SDK and runtime.
+The [user-local SDK installer](scripts/Install-DotnetSdkUserLocal.ps1) installs
+.NET 11 without changing the machine-wide PATH. SQLPackage still needs the
+serviced .NET 10 runtime alongside .NET 11; install both into the same directory
+when using a private SDK installation.
 
 The planned React Native client uses Node 24 LTS, JDK 17, and Android API 36.
 See the [mobile development environment guide](docs/mobile-development-environment.md)

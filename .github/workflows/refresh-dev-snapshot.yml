@@ -50,7 +50,9 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: |
+            10.0.x
+            11.0.x
           cache: true
           cache-dependency-path: |
             **/*.csproj
@@ -175,7 +177,7 @@ jobs:
         run: |
           dotnet restore tests/QueenZone.Web.E2E/QueenZone.Web.E2E.csproj
           dotnet build tests/QueenZone.Web.E2E/QueenZone.Web.E2E.csproj --configuration Release --no-restore
-          ./tests/QueenZone.Web.E2E/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
+          ./tests/QueenZone.Web.E2E/bin/Release/net11.0/playwright.ps1 install --with-deps chromium
 
       - name: Real browser and API journey
         env:

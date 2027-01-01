@@ -26,7 +26,7 @@ const playwrightInstallJob = `jobs:
     name: Install Chromium
     runs-on: ubuntu-latest
     steps:
-      - run: ./tests/QueenZone.Web.E2E/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
+      - run: ./tests/QueenZone.Web.E2E/bin/Release/net11.0/playwright.ps1 install --with-deps chromium
 `;
 
 test('listWorkflowJobs splits top-level jobs including multiline if blocks', () => {

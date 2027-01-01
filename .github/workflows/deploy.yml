@@ -222,7 +222,9 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: |
+            10.0.x
+            11.0.x
       - name: Publish exact checkout
         run: |
           CHECKOUT_SHA=$(git rev-parse 'HEAD^{commit}')
@@ -295,7 +297,9 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: |
+            10.0.x
+            11.0.x
           # Release builds never restore caches another workflow could have written.
           cache: false
 
@@ -415,6 +419,15 @@ jobs:
       # unconditionally would pay a 90s settle wait (see below) on every
       # deploy forever. Only write, and only wait, when the live settings
       # actually differ from the desired ones.
+      - name: Verify .NET 11 hosting prerequisite
+        shell: bash
+        run: |
+          runtime=$(az webapp config show --name queenzone-prod --resource-group Queenzone-RG --query linuxFxVersion -o tsv)
+          case "${runtime^^}" in
+            'DOTNETCORE|11.0'|'DOTNET|11'|'DOTNET|11.0') ;;
+            *) echo "::error::Apply the reviewed .NET 11 OpenTofu runtime change before deploying this release. Current runtime: $runtime"; exit 1 ;;
+          esac
+
       - name: Check and set required application settings via ARM
         id: apply-settings
         env:

@@ -48,12 +48,12 @@ public sealed class ArticleOrderingSqlServerTests : IAsyncLifetime
             """);
         dbContext = new QueenZoneDbContext(new DbContextOptionsBuilder<QueenZoneDbContext>()
             .UseSqlServer(ConnectionString).Options);
-        await dbContext.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO dbo.MemberAccounts (Id, DisplayName) VALUES ({AuthorId}, {"Article Author"})");
+        await dbContext.Database.ExecuteSqlAsync($"INSERT INTO dbo.MemberAccounts (Id, DisplayName) VALUES ({AuthorId}, {"Article Author"})");
         await InsertArticleAsync(OldId, "old", new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
         await InsertArticleAsync(TieFirstId, "tie-first", new DateTimeOffset(2026, 2, 1, 0, 0, 0, TimeSpan.Zero));
         await InsertArticleAsync(TieSecondId, "tie-second", new DateTimeOffset(2026, 2, 1, 0, 0, 0, TimeSpan.Zero));
         await InsertArticleAsync(NewId, "new", new DateTimeOffset(2026, 3, 1, 0, 0, 0, TimeSpan.Zero));
-        await dbContext.Database.ExecuteSqlInterpolatedAsync($"""
+        await dbContext.Database.ExecuteSqlAsync($"""
             INSERT INTO dbo.ArticleSubmissions
                 (Id, AuthorMemberId, Title, Slug, Body, WordCount, Tags, Status, PublishedAt)
             VALUES ({DraftId}, {AuthorId}, {"draft"}, {"draft"}, {"body"}, {1}, {"queen"}, {ArticleSubmissionStatus.Draft},
@@ -100,7 +100,7 @@ public sealed class ArticleOrderingSqlServerTests : IAsyncLifetime
     }
 
     private async Task InsertArticleAsync(Guid id, string slug, DateTimeOffset publishedAt) =>
-        await dbContext.Database.ExecuteSqlInterpolatedAsync($"""
+        await dbContext.Database.ExecuteSqlAsync($"""
             INSERT INTO dbo.ArticleSubmissions
                 (Id, AuthorMemberId, Title, Slug, Body, WordCount, Tags, Status, PublishedAt)
             VALUES ({id}, {AuthorId}, {slug}, {slug}, {"body"}, {1}, {"queen"}, {ArticleSubmissionStatus.Published},

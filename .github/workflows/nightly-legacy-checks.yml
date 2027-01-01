@@ -127,8 +127,11 @@ jobs:
       # 10.0.12 (#2560). Install the current 10.0 GA SDK into a user-writable
       # directory so later sqlpackage bumps keep working when a newer 10.0
       # runtime ships.
-      - name: Install .NET 10 SDK (user-local)
-        run: ./scripts/Install-DotnetSdkUserLocal.ps1 -Channel 10.0 -Quality GA
+      - name: Install .NET SDKs (application and SQLPackage)
+        run: |
+          $sdkDir = Join-Path $env:RUNNER_TEMP "queenzone-dotnet"
+          ./scripts/Install-DotnetSdkUserLocal.ps1 -Channel 10.0 -Quality GA -InstallDir $sdkDir
+          ./scripts/Install-DotnetSdkUserLocal.ps1 -Channel 11.0 -Quality GA -InstallDir $sdkDir
 
       - name: Restore local dotnet tools (sqlpackage)
         run: dotnet tool restore
@@ -192,8 +195,15 @@ jobs:
         id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Verify .NET SDK
-        run: dotnet --version
+      - name: Install .NET 11 SDK (Windows user-local)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: ./scripts/Install-DotnetSdkUserLocal.ps1 -Channel 11.0 -Quality GA
+
+      - name: Install .NET 11 SDK (macOS user-local)
+        if: runner.os == 'macOS'
+        shell: pwsh
+        run: ./scripts/Install-DotnetSdkUserLocal.ps1 -Channel 11.0 -Quality GA
 
       - name: Restore
         run: dotnet restore tests/QueenZone.Web.Tests/QueenZone.Web.Tests.csproj
@@ -389,8 +399,15 @@ jobs:
         id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Verify .NET SDK
-        run: dotnet --version
+      - name: Install .NET 11 SDK (Windows user-local)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: ./scripts/Install-DotnetSdkUserLocal.ps1 -Channel 11.0 -Quality GA
+
+      - name: Install .NET 11 SDK (macOS user-local)
+        if: runner.os == 'macOS'
+        shell: pwsh
+        run: ./scripts/Install-DotnetSdkUserLocal.ps1 -Channel 11.0 -Quality GA
 
       # The Mac has no Integrated Security path to the Windows box, so it
       # needs the queenzone_probe SQL login's password (same secret the

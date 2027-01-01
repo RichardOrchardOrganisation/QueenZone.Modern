@@ -91,7 +91,7 @@ function Invoke-QueenZoneWebProof {
     param([string] $RepoRoot, $Entry, [string] $BaseUrl, [string] $ProofDir)
     $proof = New-QueenZoneWebProof -RepoRoot $RepoRoot -Entry $Entry -BaseUrl $BaseUrl
     $project = Join-Path $RepoRoot "tests/QueenZone.Web.E2E/QueenZone.Web.E2E.csproj"
-    $playwright = Join-Path $RepoRoot "tests/QueenZone.Web.E2E/bin/Release/net10.0/playwright.ps1"
+    $playwright = Join-Path $RepoRoot "tests/QueenZone.Web.E2E/bin/Release/net11.0/playwright.ps1"
     $isAdmin = $Entry.PSObject.Properties.Name -contains 'signIn' -and $Entry.signIn -eq 'admin'
     try {
         if ($isAdmin) { Assert-QueenZoneAdminProofHost -BaseUrl $BaseUrl -Environment $proof.environment }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using QueenZone.Data;
@@ -21,7 +22,7 @@ public sealed class NewsTriageServiceTests
         }
         """,
         NewsCandidateStatus.NeedsReview,
-        0.93)]
+        "0.93")]
     [InlineData(
         """
         {
@@ -39,7 +40,7 @@ public sealed class NewsTriageServiceTests
     public async Task TriageCandidateAsync_maps_ai_verdict_to_expected_status(
         string aiResponseJson,
         NewsCandidateStatus expectedStatus,
-        double? expectedRelevanceScore)
+        string? expectedRelevanceScore)
     {
         var repository = new InMemoryNewsDiscoveryRepository(new SharedNewsDiscoveryStore());
         var candidateId = await NewsDiscoveryTestSeeder.SeedDiscoveredCandidateAsync(repository);
@@ -55,7 +56,7 @@ public sealed class NewsTriageServiceTests
         Assert.Equal(expectedStatus, updated.Status);
         if (expectedRelevanceScore is not null)
         {
-            Assert.Equal((decimal)expectedRelevanceScore.Value, updated.RelevanceScore);
+            Assert.Equal(decimal.Parse(expectedRelevanceScore, CultureInfo.InvariantCulture), updated.RelevanceScore);
         }
     }
 

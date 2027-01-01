@@ -86,31 +86,31 @@ public sealed class MemberPublicActivitySqlServerTests : IAsyncLifetime
         var otherId = Guid.NewGuid();
         var baseTime = new DateTimeOffset(2026, 9, 20, 12, 0, 0, TimeSpan.Zero);
 
-        await dbContext.Database.ExecuteSqlInterpolatedAsync(
+        await dbContext.Database.ExecuteSqlAsync(
             $"INSERT INTO dbo.MemberAccounts (Id, DisplayName) VALUES ({memberId}, {"Activity Author"}), ({otherId}, {"Other Author"})");
-        await dbContext.Database.ExecuteSqlInterpolatedAsync(
+        await dbContext.Database.ExecuteSqlAsync(
             $"INSERT INTO dbo.ModernForumThread (Id, Title) VALUES ({1L}, {"Forum topic"})");
-        await dbContext.Database.ExecuteSqlInterpolatedAsync($"""
+        await dbContext.Database.ExecuteSqlAsync($"""
             INSERT INTO dbo.ModernForumPost
                 (Id, ThreadId, AuthorMemberId, IsHidden, PostedAt, LegacyPostId, LegacyThreadTopicId, AuthorDisplayName, BodyHtml)
             VALUES ({1L}, {1L}, {memberId}, {false}, {baseTime.UtcDateTime}, {101}, {201}, {"Activity Author"}, {"Forum body"})
             """);
-        await dbContext.Database.ExecuteSqlInterpolatedAsync($"""
+        await dbContext.Database.ExecuteSqlAsync($"""
             INSERT INTO dbo.ArticleSubmissions (Id, AuthorMemberId, Title, Excerpt, Slug, Status, PublishedAt)
             VALUES ({Guid.NewGuid()}, {memberId}, {"Article title"}, {"Article excerpt"}, {"article-title"},
                 {ArticleSubmissionStatus.Published}, {baseTime.AddHours(-1)})
             """);
-        await dbContext.Database.ExecuteSqlInterpolatedAsync($"""
+        await dbContext.Database.ExecuteSqlAsync($"""
             INSERT INTO dbo.NewsSuggestions (Id, SubmitterMemberId, Title, Notes, Status, SubmittedAt, ReviewedAt, PromotedNewsId)
             VALUES ({Guid.NewGuid()}, {otherId}, {"News title"}, {"News notes"}, {NewsSuggestionStatus.Promoted},
                 {baseTime.AddHours(-4)}, {baseTime.AddHours(-2)}, {301})
             """);
-        await dbContext.Database.ExecuteSqlInterpolatedAsync($"""
+        await dbContext.Database.ExecuteSqlAsync($"""
             INSERT INTO dbo.PhotoSubmissions (Id, SubmitterMemberId, Title, Description, ApprovedCategory, Status, SubmittedAt, ReviewedAt)
             VALUES ({Guid.NewGuid()}, {memberId}, {"Photo title"}, {"Photo description"}, {"Concerts"},
                 {PhotoSubmissionStatus.Approved}, {baseTime.AddHours(-5)}, {baseTime.AddHours(-3)})
             """);
-        await dbContext.Database.ExecuteSqlInterpolatedAsync($"""
+        await dbContext.Database.ExecuteSqlAsync($"""
             INSERT INTO dbo.ArticleSubmissions (Id, AuthorMemberId, Title, Slug, Status, PublishedAt)
             VALUES ({Guid.NewGuid()}, {memberId}, {"Private draft"}, {"private-draft"},
                 {ArticleSubmissionStatus.Draft}, {baseTime.AddHours(1)})
@@ -139,7 +139,7 @@ public sealed class MemberPublicActivitySqlServerTests : IAsyncLifetime
     {
         var memberId = Guid.NewGuid();
         const int legacyId = 7001;
-        await dbContext.Database.ExecuteSqlInterpolatedAsync(
+        await dbContext.Database.ExecuteSqlAsync(
             $"INSERT INTO dbo.MemberAccounts (Id, DisplayName) VALUES ({memberId}, {"Synthetic"})");
         // Each identity branch has a visible control, a hidden parent and a hidden post.
         // Row 7 carries both identities and must appear only once.
@@ -148,7 +148,7 @@ public sealed class MemberPublicActivitySqlServerTests : IAsyncLifetime
             Guid? authorId = id <= 3 || id == 7 ? memberId : null;
             int? authorLegacyId = id >= 4 ? legacyId : null;
             var time = new DateTime(2026, 1, id, 0, 0, 0, DateTimeKind.Utc);
-            await dbContext.Database.ExecuteSqlInterpolatedAsync($"""
+            await dbContext.Database.ExecuteSqlAsync($"""
                 INSERT INTO dbo.ModernForumThread (Id, Title, IsHidden)
                 VALUES ({(long)id}, {$"Synthetic topic {id}"}, {id == 2 || id == 5});
                 INSERT INTO dbo.ModernForumPost

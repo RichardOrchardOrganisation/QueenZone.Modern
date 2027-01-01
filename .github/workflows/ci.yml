@@ -532,7 +532,9 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: |
+            10.0.x
+            11.0.x
           cache: true
           cache-dependency-path: |
             **/*.csproj
@@ -616,7 +618,9 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: |
+            10.0.x
+            11.0.x
           cache: true
           cache-dependency-path: |
             **/*.csproj
@@ -707,7 +711,9 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: |
+            10.0.x
+            11.0.x
           cache: true
           cache-dependency-path: |
             **/*.csproj
@@ -736,7 +742,9 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: |
+            10.0.x
+            11.0.x
           cache: true
           cache-dependency-path: |
             **/*.csproj
@@ -767,7 +775,9 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: |
+            10.0.x
+            11.0.x
           cache: true
           cache-dependency-path: |
             **/*.csproj
@@ -823,7 +833,9 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: |
+            10.0.x
+            11.0.x
           cache: true
           cache-dependency-path: |
             **/*.csproj
@@ -904,7 +916,9 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: |
+            10.0.x
+            11.0.x
           cache: true
           cache-dependency-path: |
             **/*.csproj
@@ -1174,7 +1188,7 @@ jobs:
     # billed Actions minutes. GitHub queues to whichever matching runner
     # picks the job up first; there's no guaranteed preference between them,
     # so steps below branch on `runner.os` to cover both. Both runners need
-    # the .NET 10 SDK on PATH already (see "Verify .NET SDK" below); the
+    # a user-local .NET 11 SDK (see "Verify .NET SDK" below); the
     # macOS runner additionally needs PowerShell 7 (`pwsh`, e.g. via
     # `brew install --cask powershell`) because the job invokes
     # scripts/Run-E2E.ps1 (publish/start/test/stop + Playwright's generated
@@ -1220,11 +1234,17 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # actions/setup-dotnet tries to (re)install into a system path the
-      # runner service account cannot write to without elevation. Both
-      # machines already have the .NET 10 SDK installed and on PATH, so use
-      # that directly instead of running the action here.
-      - name: Verify .NET SDK
-        run: dotnet --version
+      # runner service account cannot write to without elevation. Install the
+      # project SDK into a user-writable directory on either runner OS.
+      - name: Install .NET 11 SDK (Windows user-local)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: ./scripts/Install-DotnetSdkUserLocal.ps1 -Channel 11.0 -Quality GA
+
+      - name: Install .NET 11 SDK (macOS user-local)
+        if: runner.os == 'macOS'
+        shell: pwsh
+        run: ./scripts/Install-DotnetSdkUserLocal.ps1 -Channel 11.0 -Quality GA
 
       # Publish → start → poll /health → Deterministic Playwright → stop lives in
       # scripts/Run-E2E.ps1 (issue #544) so local on-demand runs and CI share one

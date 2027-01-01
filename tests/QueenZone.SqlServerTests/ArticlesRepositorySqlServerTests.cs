@@ -93,7 +93,7 @@ public sealed class ArticlesRepositorySqlServerTests : IAsyncLifetime
     }
 
     private async Task InsertAsync(string title, string source, string body, byte categoryId, bool visible, DateTime createdAt) =>
-        await dbContext.Database.ExecuteSqlInterpolatedAsync($"""
+        await dbContext.Database.ExecuteSqlAsync($"""
             INSERT INTO dbo.Q_ARTICLE_T
                 (ARTICLE_NAME, SOURCE, ARTICLE_TEXT, Q_ARTICLE_CATEGORY_ID, DISPLAY, USER_ID, DATE_CREATED)
             VALUES ({title}, {source}, {body}, {categoryId}, {(visible ? (byte)1 : (byte)0)}, {1}, {createdAt})

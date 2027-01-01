@@ -58,7 +58,7 @@ public sealed class EfLiveActivityQueryServiceTests : IAsyncDisposable
     private void InsertPost(DateTime? postedAt, bool isHidden)
     {
         var id = nextLegacyId++;
-        dbContext.Database.ExecuteSqlInterpolated($"""
+        dbContext.Database.ExecuteSql($"""
             INSERT INTO ModernForumPost
                 (LegacyPostId, LegacyThreadTopicId, ThreadId, LegacyForumId, AuthorDisplayName,
                  BodyHtml, PostedAt, EditCount, LegacyDiscography, AttachCount, IsHidden,
