@@ -29,7 +29,7 @@ gh release upload vYYYY.MM.DD.N "newsagent-vYYYY.MM.DD.N.zip"
 
 ## One-time machine setup
 
-1. Install the **.NET 10** win-x64 runtime (framework-dependent publish, not self-contained).
+1. Install the **.NET 11** win-x64 runtime (framework-dependent publish, not self-contained). Install it so the scheduled-task account can use it before cutting the first .NET 11 prod tag; otherwise the updater will promote the new zip and the News Agent will stop processing jobs. Keep the **.NET 10** win-x64 runtime installed for previous releases and rollback.
 2. Install [GitHub CLI](https://cli.github.com/) (`gh`) on the scheduled-task account PATH. The wrapper can use the REST API instead, but `gh` is the preferred download path.
 3. Create a fine-grained PAT (or classic token) with **Contents: Read** on this repository. Store it as a user environment variable `GH_TOKEN` for the scheduled-task account, or as a Task Scheduler environment. Never commit it and never put it in the script. The wrapper reads the repo from `-Repository`, `GITHUB_REPOSITORY`, or `gh repo view`.
 4. Create the install root, for example `C:\QueenZone\NewsAgent`. Keep local config there, not inside a git worktree:
