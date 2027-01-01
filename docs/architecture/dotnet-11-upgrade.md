@@ -23,13 +23,20 @@ pinned SQLPackage tool; a private installation must contain both runtimes.
    leave the automatic production apply awaiting approval until DEV is verified.
    After applying the reviewed DEV plan, rerun the DEV deployment for the same
    merged commit and verify health, login, archive pages and `/api/v1` contracts.
-4. Prepare the production release package before changing production's runtime.
+4. Before cutting the first .NET 11 production `vYYYY.MM.DD.N` tag, install the
+   **.NET 11** win-x64 runtime on Glory11, available to the News Agent
+   scheduled-task account. The News Agent is published framework-dependent
+   (see [Glory11 News Agent](../ops/glory11-newsagent.md)). Without this runtime,
+   the updater will promote the new zip and the News Agent will stop processing
+   jobs. Keep the .NET 10 win-x64 runtime installed for previous releases and
+   rollback.
+5. Prepare the production release package before changing production's runtime.
    Apply the reviewed production runtime plan during the release window, then
    deploy the DEV-verified release tag through the existing production gates.
    The single-instance B1 plan has no deployment slot; allow for a restart and
    a possible interruption between runtime switching and package deployment.
    Do not assume the .NET 11 image can run the previous .NET 10 binary.
-5. Roll back the runtime configuration **and** application package together if
+6. Roll back the runtime configuration **and** application package together if
    needed. Use a reviewed revert/plan for infrastructure and the previous known
    good release package. Never use a resource replacement as rollback.
 

@@ -148,7 +148,7 @@ When you need a request waterfall or CPU profile rather than Lighthouse scores, 
 
 ```powershell
 dotnet build tests/QueenZone.Web.E2E/QueenZone.Web.E2E.csproj --configuration Release
-.\tests\QueenZone.Web.E2E\bin\Release\net10.0\playwright.ps1 install chromium
+.\tests\QueenZone.Web.E2E\bin\Release\net11.0\playwright.ps1 install chromium
 # Start the app, then in a Node/Playwright script or inspector:
 #   await page.goto(url); await page.context().tracing.stop({ path: 'trace.zip' })
 # Open with: npx playwright show-trace trace.zip
