@@ -92,7 +92,7 @@ jobs:
           pwsh -File ./scripts/Test-NewsAgentVersionSelect.ps1
 
   news-task-logging:
-    name: News task logging (Windows)
+    name: Windows PowerShell contracts
     runs-on: windows-latest
     timeout-minutes: 5
     steps:
@@ -102,10 +102,14 @@ jobs:
           persist-credentials: false
       - name: Test Windows PowerShell 5.1
         shell: powershell
-        run: ./scripts/Test-NewsAgentTaskLogging.ps1
+        run: |
+          ./scripts/Test-NewsAgentTaskLogging.ps1
+          ./scripts/Install-DotnetSdkUserLocal.ps1 -SelfTest
       - name: Test PowerShell 7
         shell: pwsh
-        run: ./scripts/Test-NewsAgentTaskLogging.ps1
+        run: |
+          ./scripts/Test-NewsAgentTaskLogging.ps1
+          ./scripts/Install-DotnetSdkUserLocal.ps1 -SelfTest
 
   bitwarden-contract:
     name: Bitwarden output contract (${{ matrix.case }})

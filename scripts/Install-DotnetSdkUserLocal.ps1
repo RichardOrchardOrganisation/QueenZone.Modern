@@ -354,7 +354,9 @@ function Invoke-InstallDotnetSdkUserLocalSelfTest {
         }
         $pathText = [System.IO.File]::ReadAllText($githubPath)
         $envText = [System.IO.File]::ReadAllText($githubEnv)
-        if ($pathText.StartsWith([char]0xFEFF) -or $envText.StartsWith([char]0xFEFF)) {
+        $pathBytes = [BitConverter]::ToString([IO.File]::ReadAllBytes($githubPath))
+        $envBytes = [BitConverter]::ToString([IO.File]::ReadAllBytes($githubEnv))
+        if ($pathBytes.StartsWith('EF-BB-BF') -or $envBytes.StartsWith('EF-BB-BF')) {
             throw "GITHUB_PATH or GITHUB_ENV was written with a UTF-8 BOM."
         }
         $pathLine = ($pathText -split "`r?`n")[0]
