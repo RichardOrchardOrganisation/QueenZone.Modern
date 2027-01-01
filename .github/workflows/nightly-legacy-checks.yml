@@ -195,8 +195,14 @@ jobs:
         id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Install .NET 11 SDK (user-local)
-        shell: ${{ runner.os == 'Windows' && 'powershell' || 'pwsh' }}
+      - name: Install .NET 11 SDK (Windows user-local)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: ./scripts/Install-DotnetSdkUserLocal.ps1 -Channel 11.0 -Quality GA
+
+      - name: Install .NET 11 SDK (macOS user-local)
+        if: runner.os == 'macOS'
+        shell: pwsh
         run: ./scripts/Install-DotnetSdkUserLocal.ps1 -Channel 11.0 -Quality GA
 
       - name: Restore
@@ -393,8 +399,14 @@ jobs:
         id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Install .NET 11 SDK (user-local)
-        shell: ${{ runner.os == 'Windows' && 'powershell' || 'pwsh' }}
+      - name: Install .NET 11 SDK (Windows user-local)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: ./scripts/Install-DotnetSdkUserLocal.ps1 -Channel 11.0 -Quality GA
+
+      - name: Install .NET 11 SDK (macOS user-local)
+        if: runner.os == 'macOS'
+        shell: pwsh
         run: ./scripts/Install-DotnetSdkUserLocal.ps1 -Channel 11.0 -Quality GA
 
       # The Mac has no Integrated Security path to the Windows box, so it

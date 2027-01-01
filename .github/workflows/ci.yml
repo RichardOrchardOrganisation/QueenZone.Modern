@@ -1236,8 +1236,14 @@ jobs:
       # actions/setup-dotnet tries to (re)install into a system path the
       # runner service account cannot write to without elevation. Install the
       # project SDK into a user-writable directory on either runner OS.
-      - name: Install .NET 11 SDK (user-local)
-        shell: ${{ runner.os == 'Windows' && 'powershell' || 'pwsh' }}
+      - name: Install .NET 11 SDK (Windows user-local)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: ./scripts/Install-DotnetSdkUserLocal.ps1 -Channel 11.0 -Quality GA
+
+      - name: Install .NET 11 SDK (macOS user-local)
+        if: runner.os == 'macOS'
+        shell: pwsh
         run: ./scripts/Install-DotnetSdkUserLocal.ps1 -Channel 11.0 -Quality GA
 
       # Publish → start → poll /health → Deterministic Playwright → stop lives in
