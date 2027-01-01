@@ -456,7 +456,7 @@ public sealed class MobileApiContractHostedService(
             "Mobile API contract host ready. baseUrl={BaseUrl} fixture={FixturePath}",
             fixture.BaseUrl,
             path);
-        await Console.Out.WriteLineAsync($"QUEENZONE_MOBILE_CONTRACT_READY {fixture.BaseUrl}");
+        await Console.Out.WriteLineAsync($"QUEENZONE_MOBILE_CONTRACT_READY {fixture.BaseUrl}", cancellationToken);
         await Console.Out.FlushAsync(cancellationToken);
     }
 

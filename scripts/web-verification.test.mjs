@@ -11,7 +11,7 @@ for (const scenario of ['pass', 'second-fails', 'zero', 'skipped', 'missing-repo
   test(`web proof: ${scenario}`, () => {
     const dir = mkdtempSync(join(tmpdir(), 'qz-proof-'));
     try {
-      const bin = join(dir, 'tests/QueenZone.Web.E2E/bin/Release/net10.0');
+      const bin = join(dir, 'tests/QueenZone.Web.E2E/bin/Release/net11.0');
       const proofDir = join(dir, 'proof');
       mkdirSync(bin, { recursive: true });
       mkdirSync(proofDir);
@@ -203,7 +203,7 @@ for (const scenario of [
   test(`admin web proof: ${scenario}`, () => {
     const dir = mkdtempSync(join(tmpdir(), 'qz-admin-proof-'));
     try {
-      const bin = join(dir, 'tests/QueenZone.Web.E2E/bin/Release/net10.0');
+      const bin = join(dir, 'tests/QueenZone.Web.E2E/bin/Release/net11.0');
       const proofDir = join(dir, 'proof');
       mkdirSync(bin, { recursive: true });
       mkdirSync(proofDir);

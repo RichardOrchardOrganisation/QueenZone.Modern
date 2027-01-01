@@ -39,6 +39,10 @@ mock_provider "azurerm" {
 run "production_defaults" {
   command = plan
   assert {
+    condition     = azurerm_linux_web_app.production.site_config[0].application_stack[0].dotnet_version == "11.0"
+    error_message = "The application requires the .NET 11 managed runtime."
+  }
+  assert {
     condition     = azurerm_linux_web_app.production.site_config[0].ip_restriction_default_action == "Deny" && azurerm_linux_web_app.production.site_config[0].scm_ip_restriction_default_action == "Deny" && !azurerm_linux_web_app.production.site_config[0].scm_use_main_ip_restriction && length(azurerm_app_service_custom_hostname_binding.production) == 2 && length(azurerm_app_service_managed_certificate.managed) == 0
     error_message = "Production must deny direct ingress and SCM by default, and keep both uploaded TLS bindings."
   }

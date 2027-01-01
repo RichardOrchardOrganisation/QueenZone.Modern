@@ -96,7 +96,7 @@ $logPath = Join-Path $repoRoot "e2e-app.log"
 $errPath = Join-Path $repoRoot "e2e-app.err.log"
 $appPidFile = Join-Path $repoRoot "e2e-app.pid"
 $cmdPidFile = Join-Path $repoRoot "e2e-app-cmd.pid"
-$playwrightScript = Join-Path $repoRoot "tests/QueenZone.Web.E2E/bin/$Configuration/net10.0/playwright.ps1"
+$playwrightScript = Join-Path $repoRoot "tests/QueenZone.Web.E2E/bin/$Configuration/net11.0/playwright.ps1"
 $artifactDirSetting = $env:E2E_ARTIFACT_DIR
 if ([string]::IsNullOrWhiteSpace($artifactDirSetting)) {
     $artifactDirSetting = "test-results/e2e"

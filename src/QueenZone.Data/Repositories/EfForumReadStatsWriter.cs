@@ -29,7 +29,7 @@ internal sealed class EfForumReadStatsWriter(QueenZoneDbContext dbContext) : IFo
         }
 
         var sitemapDelta = titleCountsForSitemap ? 1 : 0;
-        await dbContext.Database.ExecuteSqlInterpolatedAsync($"""
+        await dbContext.Database.ExecuteSqlAsync($"""
             IF OBJECT_ID(N'dbo.ModernForumThreadReadStats', N'U') IS NOT NULL
             BEGIN
                 INSERT INTO dbo.ModernForumThreadReadStats (ThreadId, LegacyTopicId, PostCount, UpdatedAt)
@@ -67,7 +67,7 @@ internal sealed class EfForumReadStatsWriter(QueenZoneDbContext dbContext) : IFo
             return;
         }
 
-        await dbContext.Database.ExecuteSqlInterpolatedAsync($"""
+        await dbContext.Database.ExecuteSqlAsync($"""
             IF OBJECT_ID(N'dbo.ModernForumThreadReadStats', N'U') IS NOT NULL
             BEGIN
                 UPDATE dbo.ModernForumThreadReadStats

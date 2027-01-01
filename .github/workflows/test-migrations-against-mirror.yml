@@ -48,8 +48,11 @@ jobs:
       # Same Glory11 runtime gap as nightly-legacy-checks.yml (#2560): this
       # job also runs sqlpackage via Sync-LegacyDbToSqlExpress.ps1 and cannot
       # use actions/setup-dotnet on the self-hosted Windows runner.
-      - name: Install .NET 10 SDK (user-local)
-        run: ./scripts/Install-DotnetSdkUserLocal.ps1 -Channel 10.0 -Quality GA
+      - name: Install .NET SDKs (application and SQLPackage)
+        run: |
+          $sdkDir = Join-Path $env:RUNNER_TEMP "queenzone-dotnet"
+          ./scripts/Install-DotnetSdkUserLocal.ps1 -Channel 10.0 -Quality GA -InstallDir $sdkDir
+          ./scripts/Install-DotnetSdkUserLocal.ps1 -Channel 11.0 -Quality GA -InstallDir $sdkDir
 
       - name: Restore local dotnet tools (sqlpackage)
         run: dotnet tool restore

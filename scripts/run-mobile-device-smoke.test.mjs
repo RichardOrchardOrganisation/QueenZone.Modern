@@ -355,7 +355,7 @@ start_host
 
 test('start_host does not fail-fast when --no-build and QueenZone.TestHost.dll exists', () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'qz-host-present-'));
-  const dllDir = path.join(dir, 'tests', 'QueenZone.TestHost', 'bin', 'Release', 'net10.0');
+  const dllDir = path.join(dir, 'tests', 'QueenZone.TestHost', 'bin', 'Release', 'net11.0');
   mkdirSync(dllDir, { recursive: true });
   writeFileSync(path.join(dllDir, 'QueenZone.TestHost.dll'), '');
   const fns = ['write_contract_host_start_failure', 'start_host'].map(extractFunction).join('\n');

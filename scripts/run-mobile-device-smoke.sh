@@ -1023,7 +1023,7 @@ start_host() {
   export ASPNETCORE_URLS="http://127.0.0.1:${port}"
 
   if [[ "$no_build_host" = true ]]; then
-    testhost_dll="$root/tests/QueenZone.TestHost/bin/Release/net10.0/QueenZone.TestHost.dll"
+    testhost_dll="$root/tests/QueenZone.TestHost/bin/Release/net11.0/QueenZone.TestHost.dll"
     if [[ ! -f "$testhost_dll" ]]; then
       echo "QueenZone.TestHost not built; run dotnet build tests/QueenZone.TestHost/QueenZone.TestHost.csproj -c Release" >&2
       write_contract_host_start_failure "missing-testhost-output"

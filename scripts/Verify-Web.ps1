@@ -33,7 +33,7 @@ try {
     }
     & dotnet build (Join-Path $repoRoot "tests/QueenZone.Web.E2E/QueenZone.Web.E2E.csproj") --configuration Release | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "E2E Release build failed." }
-    & pwsh -NoProfile -File (Join-Path $repoRoot "tests/QueenZone.Web.E2E/bin/Release/net10.0/playwright.ps1") install chromium | Out-Host
+    & pwsh -NoProfile -File (Join-Path $repoRoot "tests/QueenZone.Web.E2E/bin/Release/net11.0/playwright.ps1") install chromium | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "Playwright Chromium installation failed." }
     $ownsHost = $true
     & $control launch -Port $Port | Out-Host

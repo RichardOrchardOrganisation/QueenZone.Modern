@@ -82,8 +82,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Verify .NET SDK
-        run: dotnet --version
+      - name: Install .NET 11 SDK (user-local)
+        shell: pwsh
+        run: ./scripts/Install-DotnetSdkUserLocal.ps1 -Channel 11.0 -Quality GA
 
       - name: Wait for production /warmup
         shell: pwsh

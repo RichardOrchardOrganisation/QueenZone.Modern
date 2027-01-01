@@ -86,7 +86,7 @@ public sealed class EfForumPostMemberIdCountContractTests : ForumPostMemberIdCou
                 CreatedAt = postedAt.UtcDateTime,
             });
         await dbContext.SaveChangesAsync();
-        await dbContext.Database.ExecuteSqlInterpolatedAsync($"""
+        await dbContext.Database.ExecuteSqlAsync($"""
             INSERT INTO ModernForumPost (AuthorMemberId, AuthorDisplayName, PostedAt, IsHidden)
             VALUES ({memberId}, 'Former Name', {postedAt.UtcDateTime}, 0);
             """);

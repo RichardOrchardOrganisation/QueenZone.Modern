@@ -138,7 +138,9 @@ jobs:
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         timeout-minutes: 5
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: |
+            10.0.x
+            11.0.x
           # Persistent self-hosted ~/.nuget/packages is already on disk.
           # GitHub cache save of that folder (~2.5GB) hung Post Setup .NET
           # until the 90m job timeout (run 47258592885, #2620). Step timeout
@@ -532,7 +534,9 @@ jobs:
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         timeout-minutes: 5
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: |
+            10.0.x
+            11.0.x
           # Hosted macos-26 still caches NuGet. Self-hosted ~/.nuget/packages
           # is already on disk and must not upload in the post-step (#2622).
           cache: ${{ runner.environment != 'self-hosted' }}
@@ -900,7 +904,9 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: |
+            10.0.x
+            11.0.x
           cache: true
           cache-dependency-path: |
             **/*.csproj
@@ -1278,7 +1284,9 @@ jobs:
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         timeout-minutes: 5
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: |
+            10.0.x
+            11.0.x
           # Same self-hosted Mac as Android smoke (#2620): do not upload
           # ~/.nuget/packages through the setup-dotnet post-step.
           cache: false
@@ -1466,7 +1474,9 @@ jobs:
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         timeout-minutes: 5
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: |
+            10.0.x
+            11.0.x
           # Hosted macos-26 still caches NuGet. Self-hosted ~/.nuget/packages
           # is already on disk and must not upload in the post-step (#2622).
           cache: ${{ runner.environment != 'self-hosted' }}

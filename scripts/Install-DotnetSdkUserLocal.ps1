@@ -22,7 +22,7 @@
 
 [CmdletBinding()]
 param(
-    [string]$Channel = '10.0',
+    [string]$Channel = '11.0',
     [ValidateSet('GA', 'preview', 'daily')]
     [string]$Quality = 'GA',
     [string]$InstallDir,

@@ -106,7 +106,7 @@ internal static class SuggestStreamingLinksCommand
                 }
                 catch (HttpRequestException ex)
                 {
-                    await log.WriteLineAsync($"{client.Provider.DisplayName()} lookup failed for album {album.AlbumId} ({album.Name}): {ex.Message}");
+                    await log.WriteLineAsync($"{client.Provider.DisplayName()} lookup failed for album {album.AlbumId} ({album.Name}): {ex.Message}", cancellationToken);
                     rows.Add(new StreamingLinkSuggestion(album.AlbumId, null, album.Name, client.Provider, null, null, null, [ErrorFlag], Existing(album.StreamingLinks, client.Provider)));
                 }
             }

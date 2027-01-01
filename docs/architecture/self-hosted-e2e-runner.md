@@ -95,7 +95,7 @@ device workflow, both hosted acquisition and capacity annotations are required.
 
 The runner executes the same steps as the workflow locally, so this machine needs:
 
-- **.NET 10 SDK** (`dotnet --version` should report `10.0.x`) available on the runner service's `PATH`.
+- **.NET 11 SDK** (`dotnet --version` should report `11.0.x`) available on the runner service's `PATH`.
 - **PowerShell 7 on macOS** (`pwsh`; for example, `brew install --cask powershell`) so the workflow can invoke Playwright's generated installer script.
 - **Playwright browser binaries** — the workflow installs Chromium itself on each run. No manual browser install is needed, but the first run after a Playwright package bump downloads it again.
 - **Outbound internet access** to `github.com`, `actions.githubusercontent.com`, and `cdn.playwright.dev` (for the runner itself and for browser downloads).

@@ -10,7 +10,7 @@ const script = fileURLToPath(new URL("./Export-SitemapEvidence.ps1", import.meta
 function report(t, input) {
   const dir = mkdtempSync(join(tmpdir(), "sitemap-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  if (input) writeFileSync(join(dir, "e2e-LiveSite_net10.0.trx"), input);
+  if (input) writeFileSync(join(dir, "e2e-LiveSite_net11.0.trx"), input);
   writeFileSync(join(dir, "e2e-RealData.trx"), "<broken>");
   const path = join(dir, "report.json");
   const log = execFileSync("pwsh", ["-NoProfile", "-File", script, "-Results", dir, "-OutputPath", path], { encoding: "utf8" });

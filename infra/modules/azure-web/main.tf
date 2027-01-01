@@ -164,7 +164,7 @@ resource "azurerm_linux_web_app" "production" {
     worker_count                      = var.worker_count
 
     application_stack {
-      dotnet_version = "10.0"
+      dotnet_version = "11.0"
     }
 
     dynamic "ip_restriction" {

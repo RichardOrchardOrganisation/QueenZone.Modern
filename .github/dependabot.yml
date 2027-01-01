@@ -16,7 +16,7 @@ updates:
     labels:
       - "dependencies"
     ignore:
-      # .NET 11 major bumps stay ignored until the app and hosting upgrade (closed #2541).
+      # Future framework major upgrades require coordinated application and hosting changes.
       - dependency-name: "Microsoft.AspNetCore.*"
         update-types:
           - "version-update:semver-major"
