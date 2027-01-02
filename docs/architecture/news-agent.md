@@ -223,6 +223,30 @@ Each `discover-news` run emits a structured **`NewsAgentRunCompleted`** log even
 
 Search application logs for `NewsAgentRunCompleted` or `EventId=4100` when monitoring scheduled runs.
 
+## Checking for candidates missing their initial evidence
+
+Candidate creation writes the candidate and its first evidence row in one EF save. Earlier runs could have committed a candidate alone. A repeated fetch may skip its canonical URL, so a successful fetch does not rule out old gaps.
+
+Run this read-only query on the approved SQL Express mirror. It reports missing original provenance even if a different source supplied later evidence. Keep the results in the authorised review workspace.
+
+```sql
+SELECT c.Id, c.SourceId, c.DiscoveredAt, c.Status, c.PromotedNewsId,
+       CASE WHEN EXISTS (SELECT 1 FROM dbo.NewsCandidateEvidence AS e WHERE e.CandidateId = c.Id)
+            THEN 'Check original evidence' ELSE 'No evidence' END AS Finding
+FROM dbo.NewsCandidates AS c
+WHERE NOT EXISTS (
+    SELECT 1 FROM dbo.NewsCandidateEvidence AS e
+    WHERE e.CandidateId = c.Id AND e.CanonicalUrl = c.CanonicalUrl
+      AND e.FetchedAt = c.DiscoveredAt
+)
+ORDER BY c.DiscoveredAt, c.Id;
+```
+
+1. Have an editor and a maintainer review each result, including later evidence, source history, drafts, AI runs, review notes and promoted news. Older imports may legitimately have different timestamps. Record false positives separately.
+2. Recover the original source snapshot from retained fetch records or a backup and verify the URL, title, excerpt, content hash, trust tier and fetch time. Leave uncertain cases flagged for editorial verification. A new fetch can only establish evidence at the new fetch time.
+3. For verified gaps, prepare a separate repair for review with the candidate IDs, evidence, expected counts and rollback steps. Rehearse on the mirror. Recheck for existing evidence inside the repair transaction and append only the missing evidence to the same candidate. Preserve all editorial state. Never delete or recreate candidates, republish, or rerun triage automatically.
+4. Obtain approval before applying the repair. Rerun the query and reconcile the before and after lists with the approved changes. Confirm unrelated evidence and editorial records are unchanged.
+
 ## Test matrix
 
 | Layer | Default CI | Opt-in manual |
