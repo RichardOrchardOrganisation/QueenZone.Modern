@@ -362,6 +362,33 @@ public class CommunitySubmissionWorkflowTests : RealDataPageTest
     /// <c>MemberAuthenticationService</c>/repositories, so a bare <c>X-Test-Member-Id</c> claim with no
     /// backing row is not enough) and points the browser context's impersonation headers at it.
     /// </summary>
+    [Test]
+    public async Task CleanupAfterControlledFailure_RemovesOnlyOwnedRows()
+    {
+        var sibling = await CreateMemberAsync("sibling");
+        var failed = await CreateMemberAsync("controlled-failure");
+        try
+        {
+            try
+            {
+                throw new InvalidOperationException("Controlled interruption");
+            }
+            finally
+            {
+                await CleanupCreatedRowsAsync([failed.Marker]);
+            }
+        }
+        catch (InvalidOperationException ex) when (ex.Message == "Controlled interruption")
+        {
+            await using var db = RealDataDb.CreateContext();
+            Assert.That(await db.MemberAccounts.AnyAsync(m => m.Id == failed.Id), Is.False);
+            Assert.That(await db.MemberAccounts.AnyAsync(m => m.Id == sibling.Id), Is.True);
+        }
+        await RealDataCleanupAsync();
+        await using var check = RealDataDb.CreateContext();
+        Assert.That(await check.MemberAccounts.AnyAsync(m => m.Id == sibling.Id || m.Id == failed.Id), Is.False);
+    }
+
     private async Task<MemberContext> CreateMemberAsync(string fixtureSlug)
     {
         var marker = NextMarker(fixtureSlug);

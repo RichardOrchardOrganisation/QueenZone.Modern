@@ -542,6 +542,7 @@ switch ($Mode) {
 }
 
 if (-not [string]::IsNullOrWhiteSpace($CategoryFilter)) {
+    if ($CategoryFilter -notmatch "^[a-zA-Z0-9_.]+$") { throw "Expected a test name substring." }
     $testFilter = "$testFilter&FullyQualifiedName~$CategoryFilter"
 }
 
@@ -634,10 +635,13 @@ try {
     $env:E2E_ARTIFACT_DIR = $artifactDir
     Write-Information -InformationAction Continue "E2E artifact directory: $artifactDir"
 
+    $verifySelection = $Mode -in @("RealData", "LiveSite")
+    $trxName = "e2e-$Mode-$([Guid]::NewGuid().ToString('N')).trx"
+    $logger = if ($verifySelection) { "trx;LogFileName=$trxName" } else { "trx;LogFilePrefix=e2e-$Mode" }
     $testArgs = @(
         "test", $e2eProject,
         "--configuration", $Configuration,
-        "--logger", "trx;LogFilePrefix=e2e-$Mode",
+        "--logger", $logger,
         "--results-directory", (Join-Path $repoRoot "test-results/local-trx/e2e"),
         "--filter", $testFilter
     )
@@ -667,6 +671,11 @@ try {
     $testExitCode = $LASTEXITCODE
     if ($testExitCode -ne 0) {
         throw "dotnet test failed with exit code $testExitCode"
+    }
+    if ($verifySelection) {
+        $assembly = Join-Path (Split-Path $playwrightScript) "QueenZone.Web.E2E.dll"
+        $trx = Join-Path $repoRoot "test-results/local-trx/e2e/$trxName"
+        & (Join-Path $PSScriptRoot "Assert-E2ESelection.ps1") -Assembly $assembly -Filter $testFilter -Trx $trx -Subset:([bool]$CategoryFilter)
     }
 
     Write-Information -InformationAction Continue "Run-E2E completed successfully (mode=$Mode)."

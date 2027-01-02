@@ -147,14 +147,13 @@ The `ui-e2e-realdata` job in `nightly-legacy-checks.yml` has a 45-minute timeout
 3. Compare the two OS shards: if only the Windows (i3) shard is slow, it's likely just weaker hardware, not a regression — the Mac timing out too is the stronger signal something changed (a new slow test, a mirror-side data growth, or a network issue reaching the mirror over the LAN).
 4. If the budget is consistently too tight as the suite grows, raise `timeout-minutes` on the `ui-e2e-realdata` job rather than trimming test coverage to fit.
 
-### Reproducing a nightly failure locally from a downloaded trace
+### Verifying nightly selection and cleanup
 
-The `ui-e2e-realdata` job uploads `test-results/e2e/`, `e2e-app.log`, and `e2e-app.err.log` as a build artifact (`e2e-realdata-<os>-<run-id>`, 1-day retention) whenever it fails. To investigate on this machine:
+The Windows and macOS jobs share the migrated SQL Express mirror and run serially. Each job compares a fresh TRX with filtered NUnit discovery using `Assert-E2ESelection.ps1`. Empty, missing, ignored, skipped and unexpected cases fail the run. A filter narrows both discovery and execution and the summary labels the result as a subset. The deterministic guard also checks every feature map `realDataCases` reference against the compiled suite.
 
-1. Download the artifact from the failed run's **Actions** page (or `gh run download <run-id> -n e2e-realdata-<os>-<run-id>`).
-2. Open the relevant `.zip` trace with `npx playwright show-trace <path>.zip` — this replays the DOM, network, and console state at the point of failure without needing the mirror or a running app.
-3. Read `e2e-app.log` / `e2e-app.err.log` from the artifact for server-side errors (stack traces, SQL exceptions) that happened around the same timestamp as the test failure.
-4. To re-run the same test against a fresh local mirror instead of just replaying the trace, sync a mirror copy (`scripts/Sync-LegacyDbToSqlExpress.ps1`, or reuse an existing one) and run `Run-E2E.ps1 -Mode RealData -CategoryFilter "<TestClassName>"` to scope the run to the failing fixture. Mirror data drifts daily, so a failure that reproduces against a same-day sync is a code issue; one that only reproduced against the original (now-stale) nightly mirror may just be transient real-data shape drift.
+Use the per-OS safe reports and residue job summary in Actions. Raw traces and app logs stay local because they can contain SQL data. For local diagnosis, configure the guarded mirror as above and run `pwsh -File scripts/Run-E2E.ps1 -Mode RealData -CategoryFilter CleanupAfterControlledFailure`. This exercises teardown after an interrupted test and checks isolation between markers. Omit the filter for full coverage. Run the global residue scan only after all mirror writers finish.
+
+[Scheduled baseline](https://github.com/RichardOrchardOrganisation/QueenZone.Modern/actions/runs/53127649830) passed migration, both UI jobs and residue checks before the coverage expansion. Repeat the full nightly run after the new fixtures merge.
 
 Locator-only RealData fixes are not covered by the PR-gate Deterministic suite (in-memory Testing has no compose recipient, so the Message textarea never sits next to the masthead **Messages** icon). After merging such a change, dispatch **Nightly legacy DB checks** with `skip_sync=true` and `category_filter` set to the fixture name instead of waiting for the 03:00 UTC schedule. Playwright accessible-name matching is substring-based unless `Exact = true` — see `docs/architecture/testing-policy.md` ("Selector conventions").
 

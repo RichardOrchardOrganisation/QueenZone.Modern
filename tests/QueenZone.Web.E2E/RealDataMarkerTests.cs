@@ -9,6 +9,17 @@ namespace QueenZone.Web.E2E;
 public class RealDataMarkerTests
 {
     [Test]
+    public void ConcurrentRunnerMarkersAreDisjoint()
+    {
+        var markers = new[] { "Windows", "macOS" }.AsParallel().SelectMany(runner =>
+        {
+            var id = RealDataMarkers.ResolveRunId(key => key == "RUNNER_NAME" ? runner : "1234");
+            return Enumerable.Range(1, 100).Select(n => RealDataMarkers.Format(id, "submission", n));
+        }).ToArray();
+        Assert.That(markers.Distinct().Count(), Is.EqualTo(200));
+    }
+
+    [Test]
     public void Format_FollowsUie2eConvention()
     {
         var marker = RealDataMarkers.Format("987654321", "photo-submit", 2);
