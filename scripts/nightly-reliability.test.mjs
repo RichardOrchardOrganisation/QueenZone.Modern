@@ -50,7 +50,7 @@ for (const [probe, flag] of probes) {
 
 test('E2E forwards TRX options before NUnit settings without starting a host', () => {
   const source = readFileSync(new URL('./Run-E2E.ps1', import.meta.url), 'utf8');
-  const start = source.indexOf('    $testArgs = @(');
+  const start = source.indexOf('    $verifySelection = ');
   const end = source.indexOf('    & dotnet @testArgs', start);
   assert.ok(start > 0 && end > start);
   const result = spawnPwsh(['-Command', `
@@ -63,7 +63,8 @@ test('E2E forwards TRX options before NUnit settings without starting a host', (
   assert.equal(result.error, undefined);
   assert.equal(result.status, 0, result.stderr);
   const args = JSON.parse(result.stdout.split(/\r?\n/).find((line) => line.startsWith('CAPTURE=')).slice(8));
-  assert.equal(args[args.indexOf('--logger') + 1], 'trx;LogFilePrefix=e2e-RealData');
+  assert.match(args[args.indexOf('--logger') + 1], /^trx;LogFileName=e2e-RealData-[a-f0-9]{32}\.trx$/);
+  assert.match(source, /Assert-E2ESelection\.ps1.*-Filter \$testFilter -Trx \$trx/);
   assert.equal(path.normalize(args[args.indexOf('--results-directory') + 1]), path.join('offline-root', 'test-results/local-trx/e2e'));
   assert.notEqual(args[args.indexOf('--results-directory') + 1], 'test-results/e2e');
   assert.ok(args.indexOf('--logger') < args.indexOf('--'));
@@ -171,14 +172,14 @@ test('safe report shell selection uses only contexts allowed by Actions', () => 
 
 test('raw E2E TRX stays outside existing browser-failure artifact uploads', () => {
   const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
-  for (const source of [workflow, ci]) {
-    const uploads = [...source.matchAll(/- name: Upload Playwright failure artifacts[\s\S]*?retention-days: 1/g)];
-    assert.ok(uploads.length > 0);
-    for (const [block] of uploads) {
-      assert.match(block, /test-results\/e2e\//);
-      assert.doesNotMatch(block, /local-trx|legacy-probes|test-results\/\*|path: test-results\s/);
-    }
+  const uploads = [...ci.matchAll(/- name: Upload Playwright failure artifacts[\s\S]*?retention-days: 1/g)];
+  assert.ok(uploads.length > 0);
+  for (const [block] of uploads) {
+    assert.match(block, /test-results\/e2e\//);
+    assert.doesNotMatch(block, /local-trx|legacy-probes|test-results\/\*|path: test-results\s/);
   }
   const ui = workflow.split('  ui-e2e-realdata:')[1].split('  residue-check:')[0];
+  assert.doesNotMatch(ui, /Upload Playwright failure artifacts|e2e-app.*\.log|path: test-results\/e2e/);
+  assert.match(ui, /path: test-results\/safe-reports\/results\.json/);
   assert.equal((ui.match(/-ResultsDirectory test-results\/local-trx\/e2e/g) ?? []).length, 2);
 });
