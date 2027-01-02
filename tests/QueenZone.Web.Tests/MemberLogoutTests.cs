@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace QueenZone.Web.Tests;
@@ -15,6 +16,28 @@ public sealed partial class MemberLogoutTests : IClassFixture<ExternalCookieWebA
     public MemberLogoutTests(ExternalCookieWebApplicationFactory factory)
     {
         this.factory = factory;
+    }
+
+    [Theory]
+    [InlineData("E2E", false, true)]
+    [InlineData("Testing", true, true)]
+    [InlineData("Testing", false, false)]
+    public async Task Browser_hosts_register_the_external_signout_cookie_without_replacing_factory_handlers(
+        string environment, bool browserFixture, bool expected)
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["MemberBrowserFixture:Enabled"] = browserFixture.ToString(),
+        }).Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddQueenZoneAuth(config, new FakeHostEnvironment(environment));
+        using var provider = services.BuildServiceProvider();
+        var scheme = await provider.GetRequiredService<IAuthenticationSchemeProvider>()
+            .GetSchemeAsync(MemberAuthenticationSchemes.ExternalCookie);
+        Assert.Equal(expected, scheme is not null);
+        if (expected)
+            Assert.True(typeof(IAuthenticationSignOutHandler).IsAssignableFrom(scheme!.HandlerType));
     }
 
     [Fact]
