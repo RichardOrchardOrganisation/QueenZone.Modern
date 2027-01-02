@@ -14,6 +14,10 @@ public interface IArticlesRepository
         IReadOnlyCollection<int> ids,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<ArticleItem>> GetPublishedDetailsByIdsAsync(
+        IReadOnlyCollection<int> ids,
+        CancellationToken cancellationToken = default);
+
     Task<ArticleItem?> GetByIdAsync(int id, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<SitemapContentEntry>> GetPublishedSitemapEntriesAsync(CancellationToken cancellationToken = default);

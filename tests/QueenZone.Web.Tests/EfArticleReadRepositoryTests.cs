@@ -247,7 +247,7 @@ public sealed class EfArticleReadRepositoryTests : IAsyncDisposable
                 "overlay",
                 null,
                 "editors/admin/015.webp",
-                DateTimeOffset.Parse("2026-09-01T00:00:00Z")),
+                DateTimeOffset.Parse("2020-01-16T00:00:00Z")),
             "admin");
         await editorial.SetStatusAsync(overlay.Id, EditorialArticleStatus.Published, "admin");
 

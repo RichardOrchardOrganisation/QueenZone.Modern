@@ -15,9 +15,10 @@ public sealed class EfArticlesRepositoryLegacyProbeTests
             return;
         }
 
+        var counter = new QueryCounter();
         await using var dbContext = new QueenZoneDbContext(new DbContextOptionsBuilder<QueenZoneDbContext>()
-            .UseSqlServer(connectionString).Options);
-        var repository = new EfArticlesRepository(dbContext, null!);
+            .UseSqlServer(connectionString).AddInterceptors(counter).Options);
+        var repository = new EfArticlesRepository(dbContext, new EfEditorialArticleRepository(dbContext, TimeProvider.System));
 
         var count = await repository.GetPublishedCountAsync();
         var latest = await repository.GetLatestAsync(5);
@@ -28,6 +29,14 @@ public sealed class EfArticlesRepositoryLegacyProbeTests
         Assert.NotEmpty(latest);
         Assert.Equal(latest.Select(item => item.Id), first.Select(item => item.Id));
         Assert.Equal(count, sitemap.Count);
+
+        var keys = await repository.GetPublishedFeedKeysAsync();
+        Assert.Equal(count, keys.Count);
+        Assert.Equal(first.Select(x => x.Id), keys.Take(5).Select(x => x.ArchiveId));
+        counter.Reset();
+        var details = await repository.GetPublishedDetailsByIdsAsync(first.Select(x => x.Id).ToArray());
+        Assert.Equal(2, counter.ReaderCount);
+        Assert.Equal(first.Select(x => x.Id).Order(), details.Select(x => x.Id).Order());
 
         var detail = await repository.GetByIdAsync(latest[0].Id);
         Assert.NotNull(detail);

@@ -4,7 +4,8 @@ internal static class EditorialArticleOverlay
 {
     public static IReadOnlyList<ArticleItem> Apply(
         IEnumerable<ArticleItem> items,
-        IReadOnlyDictionary<int, EditorialArticle> overlays)
+        IReadOnlyDictionary<int, EditorialArticle> overlays,
+        bool includeBody)
     {
         var result = new List<ArticleItem>();
         foreach (var item in items)
@@ -24,7 +25,7 @@ internal static class EditorialArticleOverlay
             {
                 Title = edit.Title,
                 Excerpt = edit.Excerpt,
-                Body = string.IsNullOrEmpty(item.Body) ? string.Empty : edit.Body,
+                Body = includeBody ? edit.Body : string.Empty,
                 PublishedAt = edit.PublishedAt.UtcDateTime,
                 Source = edit.Source,
                 CategoryName = edit.Category,

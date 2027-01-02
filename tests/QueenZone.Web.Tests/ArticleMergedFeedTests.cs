@@ -227,6 +227,10 @@ public sealed class ArticleMergedFeedTests
             return Task.FromResult<IReadOnlyList<ArticleItem>>(items.Where(item => set.Contains(item.Id)).ToList());
         }
 
+        public Task<IReadOnlyList<ArticleItem>> GetPublishedDetailsByIdsAsync(
+            IReadOnlyCollection<int> ids, CancellationToken cancellationToken = default) =>
+            GetPublishedByIdsAsync(ids, cancellationToken);
+
         public Task<ArticleItem?> GetByIdAsync(int id, CancellationToken cancellationToken = default) =>
             Task.FromResult(items.SingleOrDefault(item => item.Id == id));
 

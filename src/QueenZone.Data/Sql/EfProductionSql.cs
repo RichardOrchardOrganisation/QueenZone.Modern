@@ -35,8 +35,16 @@ internal static class EfProductionSql
             FROM Q_ARTICLE_T a
             LEFT JOIN Q_ARTICLE_CATEGORY_T c
                 ON c.Q_ARTICLE_CAT_ID = a.Q_ARTICLE_CATEGORY_ID
-            WHERE a.DISPLAY = 1
             """;
+
+        // Only live snapshots can hide or move an archive row. Draft-only edits have no public effect.
+        const string visible = $"""
+            LEFT JOIN EditorialArticles e ON e.LegacyArticleId = a.Q_ARTICLE_ID AND e.LiveTitle IS NOT NULL
+            WHERE a.DISPLAY = 1 AND (e.LegacyArticleId IS NULL OR e.Status <> N'{EditorialArticleStatus.Unpublished}')
+            """;
+        const string date = "COALESCE(CONVERT(datetime2, SWITCHOFFSET(e.LivePublishedAt, '+00:00')), a.DATE_CREATED)";
+        var ordered = $"{listSelect} {visible} ORDER BY {date} DESC, a.Q_ARTICLE_ID DESC";
+        listSelect += " WHERE a.DISPLAY = 1";
 
         const string detailSelect = """
             SELECT
@@ -54,21 +62,9 @@ internal static class EfProductionSql
             """;
 
         return (
-            listSelect + """
-
-                ORDER BY a.DATE_CREATED DESC, a.Q_ARTICLE_ID DESC
-                OFFSET 0 ROWS FETCH NEXT {0} ROWS ONLY
-                """,
-            """
-            SELECT COUNT(*) AS Value
-            FROM Q_ARTICLE_T
-            WHERE DISPLAY = 1
-            """,
-            listSelect + """
-
-                ORDER BY a.DATE_CREATED DESC, a.Q_ARTICLE_ID DESC
-                OFFSET {0} ROWS FETCH NEXT {1} ROWS ONLY
-                """,
+            ordered + " OFFSET 0 ROWS FETCH NEXT {0} ROWS ONLY",
+            $"SELECT COUNT(*) AS Value FROM Q_ARTICLE_T a {visible}",
+            ordered + " OFFSET {0} ROWS FETCH NEXT {1} ROWS ONLY",
             detailSelect + """
 
                   AND a.Q_ARTICLE_ID = {0}
@@ -83,14 +79,7 @@ internal static class EfProductionSql
             WHERE a.DISPLAY = 1
             ORDER BY a.DATE_CREATED DESC, a.Q_ARTICLE_ID DESC
             """,
-            """
-            SELECT
-                CAST(Q_ARTICLE_ID AS int) AS Id,
-                DATE_CREATED AS PublishedAt
-            FROM Q_ARTICLE_T
-            WHERE DISPLAY = 1
-            ORDER BY DATE_CREATED DESC, Q_ARTICLE_ID DESC
-            """,
+            $"SELECT CAST(a.Q_ARTICLE_ID AS int) AS Id, {date} AS PublishedAt FROM Q_ARTICLE_T a {visible} ORDER BY PublishedAt DESC, a.Q_ARTICLE_ID DESC",
             listSelect + """
 
                   AND a.Q_ARTICLE_ID = {0}

@@ -2015,6 +2015,10 @@ public sealed class CountingArticlesRepository : IArticlesRepository
             ids.Contains(article.Id) ? [article] : []);
     }
 
+    public Task<IReadOnlyList<ArticleItem>> GetPublishedDetailsByIdsAsync(
+        IReadOnlyCollection<int> ids, CancellationToken cancellationToken = default) =>
+        GetPublishedByIdsAsync(ids, cancellationToken);
+
     public Task<ArticleItem?> GetByIdAsync(int id, CancellationToken cancellationToken = default) =>
         Task.FromResult<ArticleItem?>(id == article.Id ? article : null);
 

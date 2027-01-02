@@ -108,20 +108,12 @@ public sealed class SearchReindexBuilder(
 
     public async Task ReindexLegacyArticlesAsync(CancellationToken cancellationToken = default)
     {
-        var totalCount = await articlesRepository.GetPublishedCountAsync(cancellationToken);
-        var documents = new List<SearchDocumentEntity>();
-
-        for (var page = 1; (page - 1) * ArchivePageSize < totalCount; page++)
+        var keys = await articlesRepository.GetPublishedFeedKeysAsync(cancellationToken);
+        var documents = new List<SearchDocumentEntity>(keys.Count);
+        foreach (var ids in keys.Select(key => key.ArchiveId).Chunk(ArchivePageSize))
         {
-            var items = await articlesRepository.GetArchivePageAsync(page, ArchivePageSize, cancellationToken);
-            foreach (var item in items)
-            {
-                var detail = await articlesRepository.GetByIdAsync(item.Id, cancellationToken);
-                if (detail is not null)
-                {
-                    documents.Add(MapLegacyArticle(detail));
-                }
-            }
+            var details = await articlesRepository.GetPublishedDetailsByIdsAsync(ids, cancellationToken);
+            documents.AddRange(details.Select(MapLegacyArticle));
         }
 
         await searchIndexService.ReplaceContentTypeAsync(SiteSearchContentType.LegacyArticle, documents, cancellationToken);
