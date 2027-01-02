@@ -12,6 +12,7 @@
         "src/QueenZone.Web/Pages/Shared/_AccountMessagePrivacySettings.cshtml"
       ],
       "specs": [
+        "tests/QueenZone.Web.E2E/AdminAccessMatrixTests.cs",
         "tests/QueenZone.Web.E2E/AccountSettingsAvatarTests.cs"
       ],
       "selectors": [],

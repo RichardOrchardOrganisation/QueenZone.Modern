@@ -65,6 +65,7 @@ public class E2ECategoryGuardTests
             nameof(AccountAuthenticationTests),
             nameof(AccountDeletionTests),
             nameof(AccountSettingsAvatarTests),
+            nameof(AdminAccessMatrixTests),
             nameof(AdminApprovalQueueProofTests),
             nameof(AdminCrosswordTests),
             nameof(AdminEditReloadDiagnosticsTests),

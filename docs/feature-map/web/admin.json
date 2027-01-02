@@ -245,6 +245,7 @@
         "src/QueenZone.Web/Pages/Admin/Forum/Moderation/Index.cshtml.cs"
       ],
       "specs": [
+        "tests/QueenZone.Web.E2E/AdminAccessMatrixTests.cs",
         "tests/QueenZone.Web.E2E/AdminTriageProofTests.cs"
       ],
       "selectors": [
@@ -419,6 +420,7 @@
         "src/QueenZone.Web/Pages/Admin/Members/Detail.cshtml.cs"
       ],
       "specs": [
+        "tests/QueenZone.Web.E2E/AdminAccessMatrixTests.cs",
         "tests/QueenZone.Web.E2E/AdminMembersProofTests.cs"
       ],
       "selectors": [],
@@ -591,6 +593,7 @@
         "src/QueenZone.Web/Pages/Admin/Search/Index.cshtml.cs"
       ],
       "specs": [
+        "tests/QueenZone.Web.E2E/AdminAccessMatrixTests.cs",
         "tests/QueenZone.Web.E2E/AdminRootProofTests.cs"
       ],
       "selectors": [
@@ -714,6 +717,7 @@
         "src/QueenZone.Web/Pages/Admin/NewsSuggestions/Index.cshtml.cs"
       ],
       "specs": [
+        "tests/QueenZone.Web.E2E/AdminAccessMatrixTests.cs",
         "tests/QueenZone.Web.E2E/AdminApprovalQueueProofTests.cs"
       ],
       "selectors": [
@@ -740,6 +744,7 @@
         "src/QueenZone.Web/Pages/Admin/NewsSuggestions/Detail.cshtml.cs"
       ],
       "specs": [
+        "tests/QueenZone.Web.E2E/AdminAccessMatrixTests.cs",
         "tests/QueenZone.Web.E2E/AdminApprovalQueueProofTests.cs"
       ],
       "selectors": [

@@ -44,6 +44,7 @@
         "src/QueenZone.Web/Pages/Messages/Conversation.cshtml"
       ],
       "specs": [
+        "tests/QueenZone.Web.E2E/AdminAccessMatrixTests.cs",
         "tests/QueenZone.Web.E2E/PrivateMessageConversationTests.cs"
       ],
       "selectors": [],
@@ -61,7 +62,9 @@
       "sources": [
         "src/QueenZone.Web/Pages/Messages/Compose.cshtml"
       ],
-      "specs": [],
+      "specs": [
+        "tests/QueenZone.Web.E2E/AdminAccessMatrixTests.cs"
+      ],
       "selectors": [
         "#recipient-query"
       ],
