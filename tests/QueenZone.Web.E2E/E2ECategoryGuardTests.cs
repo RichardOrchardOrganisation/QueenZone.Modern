@@ -130,6 +130,7 @@ public class E2ECategoryGuardTests
         {
             nameof(AdminModerationWorkflowTests),
             nameof(CommunitySubmissionWorkflowTests),
+            nameof(ContactResolutionWorkflowTests),
             nameof(ContentListsLiveSiteContentApiTests),
             nameof(DiscoveryLiveSiteContentApiTests),
             nameof(ForumBlockWorkflowTests),
