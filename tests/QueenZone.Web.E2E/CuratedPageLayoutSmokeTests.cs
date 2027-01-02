@@ -30,6 +30,40 @@ public class CuratedPageLayoutSmokeTests : E2EPageTest
         await AssertCuratedPageAsync(browserPage, page);
     }
 
+    [TestCase(CuratedLayoutPages.SmallPhone)]
+    [TestCase(CuratedLayoutPages.Tablet)]
+    public async Task TouchAndKeyboard_SearchAndFanPlaybackEntry(int width)
+    {
+        var page = await (await CreateExtraContextAsync(CuratedLayoutPages.Touch(BaseUrl, width))).NewPageAsync();
+        await page.GotoAsync("/search");
+        var open = page.Locator("[data-menu-open]");
+        await open.TapAsync();
+        await Expect(page.Locator("button[data-menu-close]")).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Escape");
+        await Expect(open).ToBeFocusedAsync();
+        var query = page.GetByLabel("Search query");
+        await query.FillAsync("archive");
+        await query.PressAsync("Enter");
+        var filters = page.GetByRole(AriaRole.Navigation, new() { Name = "Filter search results by content type" });
+        await filters.GetByRole(AriaRole.Link, new() { Name = "News", Exact = true }).TapAsync();
+        var pager = page.GetByRole(AriaRole.Navigation, new() { Name = "Search results pagination" });
+        await pager.GetByRole(AriaRole.Link, new() { Name = "Next", Exact = true }).PressAsync("Enter");
+        await Expect(pager.Locator("[aria-current=page]")).ToHaveTextAsync("2");
+        await Expect(query).ToHaveValueAsync("archive");
+        await AssertShapeAsync(page);
+        await page.GotoAsync("/fan-performances");
+        await AssertShapeAsync(page);
+        await page.GetByRole(AriaRole.Link, new() { Name = "Sign in to play Reaching Out" }).TapAsync();
+        await Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(@"/account/login\?"));
+        Assert.That(Uri.UnescapeDataString(page.Url), Does.Contain("/fan-performances"));
+    }
+
+    internal static async Task AssertShapeAsync(IPage page)
+    {
+        await PageShapeAssertions.AssertNoHorizontalOverflowAsync(page, page.Url);
+        await PageShapeAssertions.AssertNoEncodingArtifactsAsync(page);
+    }
+
     private async Task<IPage> OpenPhonePageAsync(bool member)
     {
         var options = new BrowserNewContextOptions

@@ -12,6 +12,16 @@ public sealed record CuratedLayoutPage(string Path, string Heading)
 
 internal static class CuratedLayoutPages
 {
+    public const int SmallPhone = 360;
+    public const int Tablet = 768;
+
+    public static Microsoft.Playwright.BrowserNewContextOptions Touch(string url, int width) => new()
+    {
+        BaseURL = url,
+        HasTouch = true,
+        ViewportSize = new() { Width = width, Height = width == SmallPhone ? 740 : 1024 },
+    };
+
     public const int PhoneWidth = 390;
     public const int PhoneHeight = 844;
 
@@ -21,6 +31,8 @@ internal static class CuratedLayoutPages
         new("/", "QueenZone: Queen news, community and archive"),
         new("/news", "News"),
         new("/news/1003/queenzone-modernisation-begins", "QueenZone modernisation begins"),
+        new("/search", "Search"),
+        new("/fan-performances", "Fan Performances"),
         new("/forum", "Forum"),
         new("/forum/topic/1002/ranking-every-studio-album", "Ranking every studio album"),
     ];
