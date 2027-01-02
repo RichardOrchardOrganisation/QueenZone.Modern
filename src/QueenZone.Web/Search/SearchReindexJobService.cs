@@ -33,7 +33,7 @@ public sealed class SearchReindexJobService(
     TimeProvider timeProvider,
     ILogger<SearchReindexJobService> logger)
 {
-    private readonly object gate = new();
+    private readonly Lock gate = new();
     private int isRunning;
     private Task currentRun = Task.CompletedTask;
     private SearchReindexJobSnapshot snapshot = new(

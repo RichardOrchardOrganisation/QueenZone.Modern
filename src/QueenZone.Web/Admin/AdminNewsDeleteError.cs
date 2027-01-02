@@ -7,7 +7,7 @@ internal static class AdminNewsDeleteError
 {
     private static readonly Func<Exception?, bool> DefaultForeignKeyViolationClassifier =
         inner => inner is SqlException { Number: 547 };
-    private static readonly object ClassifierLock = new();
+    private static readonly Lock ClassifierLock = new();
     private static Func<Exception?, bool> foreignKeyViolationClassifier = DefaultForeignKeyViolationClassifier;
 
     internal static bool IsForeignKeyViolation(DbUpdateException exception) =>

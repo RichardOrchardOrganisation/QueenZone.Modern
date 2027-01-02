@@ -5,7 +5,7 @@ namespace QueenZone.Data;
 public sealed class InMemoryPrivateMessageRepository
     : IPrivateMessageRepository, IPrivateMessageModerationRepository
 {
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private readonly List<PrivateConversationEntity> conversations = [];
     private readonly List<PrivateConversationParticipantEntity> participants = [];
     private readonly List<PrivateMessageEntity> messages = [];

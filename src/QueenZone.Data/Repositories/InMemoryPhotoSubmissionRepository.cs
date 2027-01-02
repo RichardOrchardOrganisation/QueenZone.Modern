@@ -4,7 +4,7 @@ namespace QueenZone.Data;
 
 public sealed class InMemoryPhotoSubmissionRepository : IPhotoSubmissionRepository
 {
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private readonly List<PhotoSubmissionEntity> submissions = [];
     private readonly List<PhotoSubmissionAuditLogEntity> auditLogs = [];
     private readonly Func<Guid, MemberAccount?>? resolveMember;

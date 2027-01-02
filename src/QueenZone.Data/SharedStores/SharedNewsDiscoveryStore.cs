@@ -4,7 +4,7 @@ namespace QueenZone.Data;
 
 public sealed class SharedNewsDiscoveryStore
 {
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private readonly List<NewsDiscoverySourceEntity> sources = [];
     private readonly List<NewsCandidateEntity> candidates = [];
     private readonly List<NewsCandidateEvidenceEntity> evidence = [];

@@ -4,7 +4,7 @@ namespace QueenZone.Data;
 
 public sealed class InMemoryTriviaFactSubmissionRepository : ITriviaFactSubmissionRepository
 {
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private readonly List<TriviaFactSubmissionEntity> submissions = [];
     private readonly List<TriviaFactSubmissionAuditLogEntity> auditLogs = [];
     private readonly Func<Guid, MemberAccount?>? resolveMember;

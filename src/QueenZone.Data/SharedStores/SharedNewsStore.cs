@@ -2,7 +2,7 @@ namespace QueenZone.Data;
 
 public sealed class SharedNewsStore
 {
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private readonly List<AdminNewsArticle> articles = [];
     private readonly List<NewsAuditEntry> auditEntries = [];
     private int nextAuditId = 1;

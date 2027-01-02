@@ -4,7 +4,7 @@ namespace QueenZone.Data;
 
 public sealed class InMemoryNewsSuggestionRepository : INewsSuggestionRepository
 {
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private readonly List<NewsSuggestionEntity> suggestions = [];
     private readonly Func<Guid, MemberAccount?>? resolveMember;
 

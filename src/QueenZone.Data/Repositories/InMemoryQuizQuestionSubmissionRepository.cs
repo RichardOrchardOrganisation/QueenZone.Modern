@@ -4,7 +4,7 @@ namespace QueenZone.Data;
 
 public sealed class InMemoryQuizQuestionSubmissionRepository : IQuizQuestionSubmissionRepository
 {
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private readonly List<QuizQuestionSubmissionEntity> submissions = [];
     private readonly List<QuizQuestionSubmissionAuditLogEntity> auditLogs = [];
     private readonly Func<Guid, MemberAccount?>? resolveMember;

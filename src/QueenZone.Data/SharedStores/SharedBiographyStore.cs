@@ -2,7 +2,7 @@ namespace QueenZone.Data;
 
 public sealed class SharedBiographyStore
 {
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private readonly List<BiographyChapterItem> chapters = [];
     private int nextId = 1;
 

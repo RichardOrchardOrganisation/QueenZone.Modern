@@ -2,7 +2,7 @@ namespace QueenZone.Data;
 
 public sealed class SharedQuoteStore
 {
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private readonly List<QuoteItem> quotes = [];
     private int nextId = 1;
 

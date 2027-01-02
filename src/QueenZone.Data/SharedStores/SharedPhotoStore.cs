@@ -2,7 +2,7 @@ namespace QueenZone.Data;
 
 public sealed class SharedPhotoStore
 {
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private readonly List<AdminPhotoCategory> categories = [];
     private readonly List<MutablePhoto> photos = [];
     private readonly List<AdminPhotoAuditEntry> auditEntries = [];

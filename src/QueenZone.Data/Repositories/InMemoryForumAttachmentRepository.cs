@@ -2,7 +2,7 @@ namespace QueenZone.Data;
 
 public sealed class InMemoryForumAttachmentRepository : IForumAttachmentRepository
 {
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private readonly List<StoredForumAttachment> attachments = [];
     private readonly Dictionary<int, LegacyForumAttachmentLookup> legacyByPostId = new();
 

@@ -5,7 +5,7 @@ namespace QueenZone.Data;
 /// <summary>In-memory equivalent of the <c>SearchDocument</c> table, keyed by <c>SourceKey</c>.</summary>
 public sealed class SharedSearchIndexStore
 {
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private readonly Dictionary<string, SearchDocumentEntity> documentsBySourceKey = [];
 
     public void Upsert(SearchDocumentEntity document)

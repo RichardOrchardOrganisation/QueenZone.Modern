@@ -5,7 +5,7 @@ namespace QueenZone.Data;
 public sealed class InMemoryForumPollRepository(TimeProvider? timeProvider = null) : IForumPollRepository
 {
     private readonly TimeProvider timeProvider = timeProvider ?? TimeProvider.System;
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private readonly List<ForumPollEntity> polls = [];
     private readonly List<ForumPollVoteEntity> votes = [];
     private readonly Dictionary<int, long> topicToThreadId = new();

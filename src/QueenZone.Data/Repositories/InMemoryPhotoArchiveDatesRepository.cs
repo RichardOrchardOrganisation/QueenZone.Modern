@@ -2,7 +2,7 @@ namespace QueenZone.Data;
 
 public sealed class InMemoryPhotoArchiveDatesRepository(SharedPhotoStore store) : IPhotoArchiveDatesRepository
 {
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private readonly Dictionary<int, PhotoArchiveDates> stored = [];
 
     public Task<PhotoArchiveDates> GetAsync(int picId, CancellationToken cancellationToken = default)

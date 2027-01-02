@@ -5,7 +5,7 @@ namespace QueenZone.Data;
 public sealed class InMemoryPhotoCorrectionRepository(Func<Guid, MemberAccount?>? resolveMember = null)
     : IPhotoCorrectionRepository
 {
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private readonly List<PhotoCorrectionProposalEntity> proposals = [];
     private readonly List<PhotoCorrectionAuditLogEntity> auditLogs = [];
     private long nextAuditId = 1;

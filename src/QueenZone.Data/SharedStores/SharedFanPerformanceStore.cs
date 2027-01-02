@@ -2,7 +2,7 @@ namespace QueenZone.Data;
 
 public sealed class SharedFanPerformanceStore
 {
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private readonly List<MutablePerformance> performances = [];
     private int nextId = 1;
 

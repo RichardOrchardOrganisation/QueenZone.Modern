@@ -507,7 +507,8 @@ public sealed class PublicQueryCacheCoordinationTests
     private static object[] GetRetainedLoadGates(IEnumerable<string> keys)
     {
         var flags = BindingFlags.Static | BindingFlags.NonPublic;
-        var sync = typeof(PublicQueryCacheStore).GetField("LoadGatesSync", flags)!.GetValue(null)!;
+        // Locking a reflected object as object would take a different monitor from the store.
+        var sync = Assert.IsType<Lock>(typeof(PublicQueryCacheStore).GetField("LoadGatesSync", flags)!.GetValue(null));
         lock (sync)
         {
             var gates = (IDictionary)typeof(PublicQueryCacheStore).GetField("LoadGates", flags)!.GetValue(null)!;

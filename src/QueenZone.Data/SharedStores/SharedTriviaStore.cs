@@ -2,7 +2,7 @@ namespace QueenZone.Data;
 
 public sealed class SharedTriviaStore
 {
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private readonly List<TriviaFactItem> facts = [];
     private int nextId = 1;
 

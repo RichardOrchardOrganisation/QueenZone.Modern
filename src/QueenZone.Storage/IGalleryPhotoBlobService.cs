@@ -48,7 +48,7 @@ public sealed class NullGalleryPhotoBlobService : IGalleryPhotoBlobService
 {
     private readonly Dictionary<string, byte[]> blobs = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, DateTimeOffset> lastModified = new(StringComparer.OrdinalIgnoreCase);
-    private readonly object sync = new();
+    private readonly Lock sync = new();
 
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
 
