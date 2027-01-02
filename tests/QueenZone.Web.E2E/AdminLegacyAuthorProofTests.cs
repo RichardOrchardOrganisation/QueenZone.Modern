@@ -22,6 +22,9 @@ public class AdminLegacyAuthorProofTests : AdminMemberContentProofTest
         await Expect(Page.Locator("input[name=DisplayName]")).ToHaveValueAsync(name);
         await ProveCancelAsync("form[action='/admin/members/forum-author/Hide']", "legacy-hide-confirmation");
         await Expect(Page.GetByText("1 posts and 1 started threads", new() { Exact = false })).ToBeVisibleAsync();
+        await Page.ReloadAsync();
+        await Expect(Page.Locator("form[action$='/Hide'] [data-confirm-dialog-open]")).ToBeVisibleAsync();
+        await Expect(Page.Locator("form[action$='/Unhide']")).ToHaveCountAsync(0);
         await topic.ReloadAsync();
         await Expect(topic.Locator(".qz-forum-post").Filter(new() { HasText = name })).ToBeVisibleAsync();
     }

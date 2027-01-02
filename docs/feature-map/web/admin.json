@@ -782,6 +782,63 @@
       "aliases": []
     },
     {
+      "sources": [
+        "src/QueenZone.Web/Pages/Admin/ReviewerAccounts/Index.cshtml",
+        "src/QueenZone.Web/Pages/Admin/ReviewerAccounts/Index.cshtml.cs"
+      ],
+      "specs": [
+        "tests/QueenZone.Web.E2E/AdminMembersProofTests.cs"
+      ],
+      "selectors": [],
+      "selectorsReason": "Use the page heading and named controls on the local Testing host.",
+      "signIn": "admin",
+      "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "id": "web.admin.reviewers.list",
+      "name": "Reviewer password accounts",
+      "page": "Pages/Admin/ReviewerAccounts/Index.cshtml",
+      "url": "/admin/reviewer-accounts",
+      "entry": "Open /admin/reviewer-accounts with local admin test authentication.",
+      "admin": {
+        "actions": [
+          "Post"
+        ],
+        "verification": "confirm-only",
+        "externalEffects": [],
+        "getWrites": false,
+        "notes": "Only submit invalid mismatched fields in a private untraced context."
+      },
+      "aliases": []
+    },
+    {
+      "sources": [
+        "src/QueenZone.Web/Pages/Admin/ReviewerAccounts/Edit.cshtml",
+        "src/QueenZone.Web/Pages/Admin/ReviewerAccounts/Edit.cshtml.cs"
+      ],
+      "specs": [
+        "tests/QueenZone.Web.E2E/AdminMembersProofTests.cs"
+      ],
+      "selectors": [],
+      "selectorsReason": "Use the page heading and named controls on the local Testing host.",
+      "signIn": "admin",
+      "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "id": "web.admin.reviewers.edit",
+      "name": "Review password sign-in",
+      "page": "Pages/Admin/ReviewerAccounts/Edit.cshtml",
+      "url": "/admin/reviewer-accounts/{id:guid}",
+      "entry": "Edit the AuthenticationOwner fixture from /admin/reviewer-accounts.",
+      "admin": {
+        "actions": [
+          "Post",
+          "Delete"
+        ],
+        "verification": "confirm-only",
+        "externalEffects": [],
+        "getWrites": false,
+        "notes": "Cancel removal. Never submit a matching password."
+      },
+      "aliases": []
+    },
+    {
       "aliases": [
         "admin search index"
       ],
