@@ -365,6 +365,11 @@ public sealed class EfArticleRepositoryTests : IDisposable
             .Take(12)
             .ToQueryString();
 
+        var searchSql = new EfArticleRepository(sqlServerContext)
+            .PublishedListQuery(includeBody: true)
+            .ToQueryString();
+        Assert.Contains("[Body]", searchSql, StringComparison.Ordinal);
+        Assert.Contains("[LiveBody]", searchSql, StringComparison.Ordinal);
         Assert.DoesNotContain("Body", sql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("UNION ALL", sql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("OFFSET", sql, StringComparison.OrdinalIgnoreCase);

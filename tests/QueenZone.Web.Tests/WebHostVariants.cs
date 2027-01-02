@@ -2233,7 +2233,7 @@ internal sealed class MutableCommunityArticleRepository : IArticleRepository
     }
 
     public Task<IReadOnlyList<PublishedArticleSubmission>> GetPublishedByIdsAsync(
-        IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default)
+        IReadOnlyCollection<Guid> ids, bool includeBody = false, CancellationToken cancellationToken = default)
     {
         var set = ids.ToHashSet();
         return Task.FromResult<IReadOnlyList<PublishedArticleSubmission>>(
@@ -2285,7 +2285,7 @@ internal sealed class SqlFailingCommunityArticleRepository : IArticleRepository
         throw SqlExceptionFactory.Create(208, "Invalid object name 'ArticleSubmissions'.");
 
     public Task<IReadOnlyList<PublishedArticleSubmission>> GetPublishedByIdsAsync(
-        IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default) =>
+        IReadOnlyCollection<Guid> ids, bool includeBody = false, CancellationToken cancellationToken = default) =>
         throw SqlExceptionFactory.Create(208, "Invalid object name 'ArticleSubmissions'.");
 
     public Task<IReadOnlyList<PublishedArticleSubmission>> GetPageAsync(

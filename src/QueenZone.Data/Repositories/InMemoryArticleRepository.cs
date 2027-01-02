@@ -21,7 +21,7 @@ public sealed class InMemoryArticleRepository(IArticleSubmissionRepository submi
     }
 
     public async Task<IReadOnlyList<PublishedArticleSubmission>> GetPublishedByIdsAsync(
-        IReadOnlyCollection<Guid> ids, CancellationToken ct = default)
+        IReadOnlyCollection<Guid> ids, bool includeBody = false, CancellationToken ct = default)
     {
         if (ids.Count == 0)
         {
@@ -30,7 +30,9 @@ public sealed class InMemoryArticleRepository(IArticleSubmissionRepository submi
 
         var set = ids.ToHashSet();
         var all = await GetAllAsync(ct);
-        return all.Where(a => set.Contains(a.Id)).ToList();
+        return all.Where(a => set.Contains(a.Id))
+            .Select(a => includeBody ? a : a with { Body = string.Empty })
+            .ToList();
     }
 
     public async Task<IReadOnlyList<PublishedArticleSubmission>> GetPageAsync(

@@ -11,6 +11,23 @@ Operational guide for the standalone worker that keeps the unified `/search` `Se
 
 Content with no immediate-hook trigger at all (legacy articles, biography, discography, timeline, fan performances) relies entirely on a batch job actually running. Nothing did that against the real SQL Server-backed environment until this worker.
 
+## Validate community article rebuilds
+
+Before replacing a live index, rehearse on a disposable database with the same publication states.
+Capture the expected published slugs and one body-only term per fixture from detail reads.
+Include more than 200 stories, standalone and promoted editorials, a draft, and a withdrawn story.
+Run the following contract tests to compare both repository implementations with the incremental mapper.
+
+```powershell
+dotnet test tests/QueenZone.Web.Tests -c Release --filter FullyQualifiedName~ArticleRepositoryContractTests.Rebuild
+```
+
+On the disposable copy, run the worker against stable input. Compare the exact set of
+`article:{slug}` keys before and after, allowing only the expected publication changes.
+Check stored plain text, then search for the body-only terms after full-text change tracking catches up.
+Investigate missing keys, duplicate promoted sources, empty bodies or unexpected losses before rollout.
+After deployment, verify the next scheduled rebuild using the same comparisons on approved public samples.
+
 ## Worker entry point
 
 ```powershell

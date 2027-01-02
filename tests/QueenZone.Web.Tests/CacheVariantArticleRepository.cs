@@ -28,7 +28,7 @@ internal sealed class CacheVariantArticleRepository : IArticleRepository
             Filter(tag).Select(article => ArticleFeedKey.Community(article.Id, article.PublishedAt.UtcDateTime)).ToList());
 
     public Task<IReadOnlyList<PublishedArticleSubmission>> GetPublishedByIdsAsync(
-        IReadOnlyCollection<Guid> ids, CancellationToken ct = default)
+        IReadOnlyCollection<Guid> ids, bool includeBody = false, CancellationToken ct = default)
     {
         var set = ids.ToHashSet();
         return Task.FromResult<IReadOnlyList<PublishedArticleSubmission>>(
