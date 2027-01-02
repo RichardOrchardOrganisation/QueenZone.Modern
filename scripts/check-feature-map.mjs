@@ -11,6 +11,7 @@
  *   node scripts/check-feature-map.mjs --resolve mobile.photos.viewer
  *   node scripts/check-feature-map.mjs --flows mobile.photos.viewer
  */
+import { validateBrowserRoutes } from './lib/feature-map/browser-routes.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { asList } from './lib/feature-map/files.mjs';
@@ -54,7 +55,9 @@ function parseArgs(argv) {
   const args = { write: false, resolve: null, flows: null };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
-    if (arg === '--write') {
+    if (arg === '--routes') {
+      args.routes = true;
+    } else if (arg === '--write') {
       args.write = true;
     } else if (arg === '--resolve') {
       args.resolve = argv[i + 1] ?? '';
@@ -91,10 +94,15 @@ export function main(argv = process.argv.slice(2), { root = repoRootFrom(), stdo
     return 0;
   }
   const result = checkFeatureMap({ root, write: args.write });
+  if (args.routes) {
+    const gaps = validateBrowserRoutes(root, result.map, result.errors);
+    stdout(gaps.length + ' browser coverage exceptions:');
+    gaps.forEach(gap => stdout(gap));
+  }
   for (const warning of result.warnings) {
     stderr(`Warning: ${warning}`);
   }
-  if (!result.ok) {
+  if (result.errors.length) {
     stderr(result.errors.join('\n'));
     return 1;
   }

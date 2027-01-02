@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using QueenZone.Data;
 
 namespace QueenZone.Web.Tests;
 
@@ -22,6 +23,29 @@ public sealed class HomePageRoutesTests :
     private static readonly Regex HomepageHeading = new(
         @"<h1\b[^>]*>\s*QueenZone: Queen news, community and archive\s*</h1>",
         RegexOptions.CultureInvariant | RegexOptions.Singleline);
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task QuoteWidgetEscapesPublishedTextAndOmitsEmptyRotation(bool published)
+    {
+        var item = new QuoteItem(1, "Studio <notes> & memories", "Writer & Editor", DateTime.UtcNow, published);
+        using var host = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            services.AddSingleton<IQuoteRepository>(new InMemoryQuoteRepository(new[] { item }))));
+        using var client = host.CreateClient();
+        var html = await client.GetStringAsync("/");
+        Assert.Contains("home-onthisday-heading", html);
+        if (published)
+        {
+            Assert.Contains("Studio &lt;notes&gt; &amp; memories", html);
+            Assert.Contains("Writer &amp; Editor", html);
+        }
+        else
+        {
+            Assert.DoesNotContain("home-quotes-heading", html);
+            Assert.DoesNotContain("Studio &lt;notes&gt;", html);
+        }
+    }
 
     [Fact]
     public async Task Home_returns_200_with_a_single_homepage_heading()
