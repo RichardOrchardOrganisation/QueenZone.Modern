@@ -2,6 +2,12 @@ import { getAppConfig } from '../config';
 
 let sequence = 0;
 
+function smokeRoute(url: string) {
+  const path = url.split('?')[0];
+  if (path.endsWith('/content/news')) return 'news-list';
+  return /\/content\/news\/\d+$/.test(path) ? 'news-story' : 'content';
+}
+
 // Limit traces to a smoke embed calling the deterministic Testing host.
 // Keep route values, query strings, bodies and exception messages out of logs.
 export function beginSmokeRead(method: string, url: string) {
@@ -13,9 +19,7 @@ export function beginSmokeRead(method: string, url: string) {
 
   const started = Date.now();
   const id = `qz-${started}-${++sequence}`;
-  const path = url.split('?')[0];
-  const route = path.endsWith('/content/news') ? 'news-list'
-    : /\/content\/news\/\d+$/.test(path) ? 'news-story' : 'content';
+  const route = smokeRoute(url);
   console.info(`smoke_client id=${id} route=${route} phase=start`);
   return {
     id,

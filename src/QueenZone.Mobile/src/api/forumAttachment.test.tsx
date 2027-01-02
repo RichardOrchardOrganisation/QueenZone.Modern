@@ -173,9 +173,10 @@ describe('cacheForumAttachment', () => {
       attempt += 1;
       return attempt === 1 ? Promise.reject(new Error('The network connection was lost.')) : succeed(call);
     };
-    await expect(
-      cacheForumAttachment('/api/v1/forum/attachments/legacy/4', 'tok', 'notes.txt'),
-    ).resolves.toMatchObject({ contentType: 'text/plain' });
+    const url = '/api/v1/forum/attachments/legacy/4';
+    const result = await cacheForumAttachment(url, 'tok', 'notes.txt');
+    expect(result.contentType).toBe('text/plain');
+    expect(await cacheForumAttachment(url, 'tok', 'notes.txt')).toEqual(result);
     expect(taskCalls).toHaveLength(2);
   });
 

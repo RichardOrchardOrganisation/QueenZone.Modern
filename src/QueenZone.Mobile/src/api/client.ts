@@ -370,6 +370,32 @@ async function readResponse<T>(response: Response, input: RequestInput): Promise
   }
 }
 
+function traceFailure(signal: AbortSignal | undefined, deadline: DeadlineHandle) {
+  if (signal?.aborted) return 'cancelled';
+  return deadline.timedOut() ? 'timeout' : 'fault';
+}
+
+async function requestAttempt<T>(input: RequestInput, attemptMs: number): Promise<T> {
+  const deadline = composeDeadline(input.signal, attemptMs);
+  const trace = beginSmokeRead(input.method, input.url);
+  let status = 0;
+  try {
+    const requestInput = trace
+      ? { ...input, headers: { ...input.headers, 'X-QZ-Smoke': trace.id } }
+      : input;
+    const response = await fetchResponse(requestInput, deadline);
+    status = response.status;
+    const value = await readResponse<T>(response, input);
+    trace?.finish('completed', status);
+    return value;
+  } catch (err) {
+    trace?.finish(traceFailure(input.signal, deadline), status);
+    throw err;
+  } finally {
+    deadline.dispose();
+  }
+}
+
 async function request<T>(input: RequestInput): Promise<T> {
   const startedAt = Date.now();
   let lastError: unknown;
@@ -384,28 +410,15 @@ async function request<T>(input: RequestInput): Promise<T> {
       reportTerminal(error, input.method, input.path);
       throw error;
     }
-    const deadline = composeDeadline(input.signal, attemptMs);
-    const trace = beginSmokeRead(input.method, input.url);
-    let status = 0;
     try {
-      const requestInput = trace
-        ? { ...input, headers: { ...input.headers, 'X-QZ-Smoke': trace.id } }
-        : input;
-      const response = await fetchResponse(requestInput, deadline);
-      status = response.status;
-      const value = await readResponse<T>(response, input);
-      trace?.finish('completed', status);
-      return value;
+      return await requestAttempt<T>(input, attemptMs);
     } catch (err) {
-      trace?.finish(input.signal?.aborted ? 'cancelled' : deadline.timedOut() ? 'timeout' : 'fault', status);
       lastError = err;
       if (attempt < input.policy.maxAttempts - 1 && shouldRetryGet(err)) {
         continue;
       }
       reportTerminal(err, input.method, input.path);
       throw err;
-    } finally {
-      deadline.dispose();
     }
   }
   reportTerminal(lastError, input.method, input.path);
