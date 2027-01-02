@@ -58,6 +58,27 @@ public sealed class MemberBrowserFixtureTests
         Assert.False(production.GetValue<bool>("MemberBrowserFixture:Enabled"));
     }
 
+    [Fact]
+    public async Task Editorial_browser_fixture_keeps_the_promotion_candidate_and_seeds_guidance_history()
+    {
+        using var services = new ServiceCollection().AddQueenZoneInMemoryData().BuildServiceProvider();
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["MemberBrowserFixture:Enabled"] = "true",
+        }).Build();
+        await new TestingHostSupport().SeedAsync(new Host("Testing"), config, services);
+        var discovery = services.GetRequiredService<INewsDiscoveryRepository>();
+        var candidates = await discovery.GetCandidatesAsync(NewsCandidateStatus.Drafted);
+        Assert.Contains(candidates, c => c.SourceTitle == SampleNewsDiscoveryData.DraftedCandidateSourceTitle);
+        var review = Assert.Single(candidates, c => c.SourceTitle == "Fixture discovery source");
+        Assert.Single(await discovery.GetCandidateEvidenceAsync(review.Id), e => e.FetchedTitle == "Fixture evidence");
+        Assert.Empty(await discovery.GetAiRunsForCandidateAsync(review.Id));
+        var guidance = services.GetRequiredService<INewsAgentGuidanceRepository>();
+        Assert.Equal("Current guidance", (await guidance.GetPublishedAsync(NewsAgentGuidanceType.Triage))?.Content);
+        Assert.Equal("Proposed guidance", (await guidance.GetDraftAsync(NewsAgentGuidanceType.Triage))?.Content);
+        Assert.Null(await guidance.GetDraftAsync(NewsAgentGuidanceType.Draft));
+    }
+
     private sealed class Host(string name) : IHostEnvironment
     {
         public string EnvironmentName { get; set; } = name;

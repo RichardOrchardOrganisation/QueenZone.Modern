@@ -5,7 +5,6 @@
     "Pages/Admin/Crosswords/Import.cshtml",
     "Pages/Admin/Discography/**",
     "Pages/Admin/News/**",
-    "Pages/Admin/NewsDiscovery/**",
     "Pages/Admin/Photos/**",
     "Pages/Admin/Polls/**",
     "Pages/Admin/Quizzes/**",

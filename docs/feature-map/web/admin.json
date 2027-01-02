@@ -796,6 +796,155 @@
     },
     {
       "sources": [
+        "src/QueenZone.Web/Pages/Admin/NewsDiscovery/Index.cshtml",
+        "src/QueenZone.Web/Pages/Admin/NewsDiscovery/Index.cshtml.cs"
+      ],
+      "specs": [
+        "tests/QueenZone.Web.E2E/AdminDiscoveryReviewTests.cs"
+      ],
+      "selectors": [],
+      "selectorsReason": "Use the page heading and named controls on the local Testing host.",
+      "signIn": "admin",
+      "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "id": "web.admin.discovery.queue",
+      "name": "News discovery queue",
+      "page": "Pages/Admin/NewsDiscovery/Index.cshtml",
+      "url": "/admin/news-discovery",
+      "entry": "Open /admin/news-discovery with local admin test authentication.",
+      "admin": {
+        "actions": [
+          "QueueRun",
+          "QueueUrlIngestion",
+          "Ignore",
+          "IgnoreListed"
+        ],
+        "verification": "confirm-only",
+        "externalEffects": [],
+        "getWrites": false,
+        "notes": "Testing only. Never dispatch ingestion or editorial writes."
+      },
+      "aliases": []
+    },
+    {
+      "sources": [
+        "src/QueenZone.Web/Pages/Admin/NewsDiscovery/Review.cshtml",
+        "src/QueenZone.Web/Pages/Admin/NewsDiscovery/Review.cshtml.cs"
+      ],
+      "specs": [
+        "tests/QueenZone.Web.E2E/AdminDiscoveryReviewTests.cs"
+      ],
+      "selectors": [],
+      "selectorsReason": "Use the page heading and named controls on the local Testing host.",
+      "signIn": "admin",
+      "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "id": "web.admin.discovery.review",
+      "name": "Review a discovery candidate",
+      "page": "Pages/Admin/NewsDiscovery/Review.cshtml",
+      "url": "/admin/news-discovery/{id:int}",
+      "entry": "Open /admin/news-discovery/{id:int} with local admin test authentication.",
+      "admin": {
+        "actions": [],
+        "verification": "confirm-only",
+        "externalEffects": [],
+        "getWrites": false,
+        "notes": "Testing only. Never dispatch ingestion or editorial writes."
+      },
+      "aliases": []
+    },
+    {
+      "sources": [
+        "src/QueenZone.Web/Pages/Admin/NewsDiscovery/EditDraft.cshtml",
+        "src/QueenZone.Web/Pages/Admin/NewsDiscovery/EditDraft.cshtml.cs"
+      ],
+      "specs": [
+        "tests/QueenZone.Web.E2E/AdminDiscoveryReviewTests.cs"
+      ],
+      "selectors": [],
+      "selectorsReason": "Use the page heading and named controls on the local Testing host.",
+      "signIn": "admin",
+      "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "id": "web.admin.discovery.edit",
+      "name": "Inspect generated draft",
+      "page": "Pages/Admin/NewsDiscovery/EditDraft.cshtml",
+      "url": "/admin/news-discovery/{id:int}/edit-draft",
+      "entry": "Open /admin/news-discovery/{id:int}/edit-draft with local admin test authentication.",
+      "admin": {
+        "actions": [
+          "Post"
+        ],
+        "verification": "confirm-only",
+        "externalEffects": [],
+        "getWrites": false,
+        "notes": "Testing only. Never dispatch ingestion or editorial writes."
+      },
+      "aliases": []
+    },
+    {
+      "sources": [
+        "src/QueenZone.Web/Pages/Admin/NewsDiscovery/Action.cshtml",
+        "src/QueenZone.Web/Pages/Admin/NewsDiscovery/Action.cshtml.cs"
+      ],
+      "specs": [
+        "tests/QueenZone.Web.E2E/AdminDiscoveryReviewTests.cs"
+      ],
+      "selectors": [],
+      "selectorsReason": "Use the page heading and named controls on the local Testing host.",
+      "signIn": "admin",
+      "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "id": "web.admin.discovery.action",
+      "name": "Discovery review actions",
+      "page": "Pages/Admin/NewsDiscovery/Action.cshtml",
+      "url": "/admin/news-discovery",
+      "entry": "Open /admin/news-discovery with local admin test authentication.",
+      "admin": {
+        "actions": [
+          "Reject",
+          "IgnoreDuplicate",
+          "Promote",
+          "RegenerateDraft"
+        ],
+        "verification": "confirm-only",
+        "externalEffects": [],
+        "getWrites": false,
+        "notes": "Testing only. Never dispatch ingestion or editorial writes."
+      },
+      "aliases": [],
+      "kind": "handler",
+      "handlerUrl": "/admin/news-discovery/{id:int}/{handler}"
+    },
+    {
+      "sources": [
+        "src/QueenZone.Web/Pages/Admin/NewsDiscovery/PromptSettings.cshtml",
+        "src/QueenZone.Web/Pages/Admin/NewsDiscovery/PromptSettings.cshtml.cs"
+      ],
+      "specs": [
+        "tests/QueenZone.Web.E2E/AdminDiscoveryReviewTests.cs"
+      ],
+      "selectors": [],
+      "selectorsReason": "Use the page heading and named controls on the local Testing host.",
+      "signIn": "admin",
+      "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "id": "web.admin.discovery.guidance",
+      "name": "News agent editorial guidance",
+      "page": "Pages/Admin/NewsDiscovery/PromptSettings.cshtml",
+      "url": "/admin/news-discovery/prompt-settings",
+      "entry": "Open /admin/news-discovery/prompt-settings with local admin test authentication.",
+      "admin": {
+        "actions": [
+          "SaveDraft",
+          "Publish",
+          "Rollback",
+          "RestoreDefault"
+        ],
+        "verification": "confirm-only",
+        "externalEffects": [],
+        "getWrites": false,
+        "notes": "Testing only. Never dispatch ingestion or editorial writes."
+      },
+      "aliases": []
+    },
+    {
+      "sources": [
         "src/QueenZone.Web/Pages/Admin/NewsSuggestions/Index.cshtml",
         "src/QueenZone.Web/Pages/Admin/NewsSuggestions/Index.cshtml.cs"
       ],
