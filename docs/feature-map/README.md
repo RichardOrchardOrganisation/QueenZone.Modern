@@ -244,6 +244,8 @@ The following pages require confirm-only verification:
 - `web.admin.forumReports.action` — Admin forum reports action (Pages/Admin/ForumReports/Action.cshtml — /admin/forum-reports/{id:guid})
 - `web.admin.forumReports.detail` — Admin forum reports detail (Pages/Admin/ForumReports/Detail.cshtml — /admin/forum-reports/{id:guid})
 - `web.admin.forumReports.index` — Admin forum reports index (Pages/Admin/ForumReports/Index.cshtml — /admin/forum-reports)
+- `web.admin.freddieTributes.action` — Admin tribute moderation (Pages/Admin/FreddieTributes/Action.cshtml — /admin/freddie-tributes)
+- `web.admin.freddieTributes.index` — Admin Freddie tributes (Pages/Admin/FreddieTributes/Index.cshtml — /admin/freddie-tributes)
 - `web.admin.helpRequests.action` — Admin help requests action (Pages/Admin/HelpRequests/Action.cshtml — /admin/help/{id:guid})
 - `web.admin.helpRequests.detail` — Admin help requests detail (Pages/Admin/HelpRequests/Detail.cshtml — /admin/help/{id:guid})
 - `web.admin.helpRequests.index` — Admin help requests index (Pages/Admin/HelpRequests/Index.cshtml — /admin/help)
@@ -282,7 +284,6 @@ _None._
 - `Pages/Admin/Biography/**`
 - `Pages/Admin/Crosswords/Import.cshtml`
 - `Pages/Admin/Discography/**`
-- `Pages/Admin/FreddieTributes/**`
 - `Pages/Admin/News/**`
 - `Pages/Admin/NewsDiscovery/**`
 - `Pages/Admin/Photos/**`

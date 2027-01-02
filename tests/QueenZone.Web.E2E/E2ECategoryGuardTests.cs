@@ -68,6 +68,7 @@ public class E2ECategoryGuardTests
             nameof(AdminApprovalQueueProofTests),
             nameof(AdminCrosswordTests),
             nameof(AdminEditReloadDiagnosticsTests),
+            nameof(AdminFreddieTributeTests),
             nameof(AdminLegacyAuthorProofTests),
             nameof(AdminMembersProofTests),
             nameof(AdminRootProofTests),
@@ -129,6 +130,7 @@ public class E2ECategoryGuardTests
         var expected = new[]
         {
             nameof(AdminModerationWorkflowTests),
+            nameof(ArchiveEditorialMirrorTests),
             nameof(CommunitySubmissionWorkflowTests),
             nameof(ContentListsLiveSiteContentApiTests),
             nameof(DiscoveryLiveSiteContentApiTests),
