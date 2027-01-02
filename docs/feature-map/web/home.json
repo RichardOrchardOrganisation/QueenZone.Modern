@@ -43,6 +43,8 @@
       ],
       "signIn": "none",
       "recipe": ".cursor/skills/verify-queenzone/features/homepage.md",
+      "realDataCases": ["ArchiveEditorialMirrorTests.HomeWidgetsOpenCurrentDestinations", "ArchiveEditorialMirrorTests.QuoteDraftKeepsEditedTextAndAttribution"],
+      "realDataPages": ["Pages/Admin/Quotes/Index.cshtml","Pages/Admin/Quotes/New.cshtml","Pages/Admin/Quotes/Edit.cshtml","Pages/Admin/Quotes/EditPost.cshtml"],
       "id": "web.home.index",
       "name": "Homepage",
       "page": "Pages/Index.cshtml",

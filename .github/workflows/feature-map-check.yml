@@ -23,7 +23,16 @@ jobs:
           node-version: 24
 
       - name: Check feature map
-        run: node scripts/check-feature-map.mjs
+        run: node scripts/check-feature-map.mjs --routes
 
       - name: Test feature map validator
-        run: node --test scripts/check-feature-map.test.mjs
+        run: node --test scripts/check-feature-map*.test.mjs
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Resolve mapped cases against NUnit discovery
+        env:
+          SIXLABORS_LICENSE_KEY: ${{ secrets.SIXLABORS_LICENSE_KEY }}
+        run: dotnet test tests/QueenZone.Web.E2E -c Release --filter FullyQualifiedName~BrowserRouteCoverageTests

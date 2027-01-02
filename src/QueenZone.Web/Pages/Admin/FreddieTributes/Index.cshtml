@@ -6,7 +6,7 @@
   var tributes = Model.Tributes;
 }
 
-<div class="admin-shell">
+<div class="admin-shell" data-testid="admin-freddie-tributes">
   <partial name="_Breadcrumbs" model="Model.Breadcrumbs" />
   <h1>Freddie tributes</h1>
   <p>
@@ -110,7 +110,7 @@
               <form method="post" action="/admin/freddie-tributes/@item.Id/delete" class="admin-inline-form">
                 <input type="hidden" name="@AdminFreddieTributesPageModel.AntiforgeryTokenFieldName" value="@antiforgeryToken" />
                 <input type="hidden" name="expectedIsVisible" value="@(item.IsVisible ? "true" : "false")" />
-                <button type="submit" class="admin-danger-action">Delete</button>
+                <partial name="_ConfirmDialog" model='@(new ConfirmDialogViewModel("Delete", $"Delete tribute #{item.Id}?", Detail: "Deletion is permanent. Hide the tribute instead if you might restore it later.", TriggerClass: "admin-danger-action"))' />
               </form>
             </td>
           </tr>

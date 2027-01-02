@@ -4,6 +4,72 @@
   "entries": [
     {
       "sources": [
+        "src/QueenZone.Web/Pages/Admin/FreddieTributes/Index.cshtml",
+        "src/QueenZone.Web/Pages/Admin/FreddieTributes/Index.cshtml.cs"
+      ],
+      "specs": [
+        "tests/QueenZone.Web.E2E/AdminFreddieTributeTests.cs"
+      ],
+      "selectors": [
+        "[data-testid=\"admin-freddie-tributes\"]"
+      ],
+      "signIn": "admin",
+      "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "id": "web.admin.freddieTributes.index",
+      "name": "Admin Freddie tributes",
+      "page": "Pages/Admin/FreddieTributes/Index.cshtml",
+      "url": "/admin/freddie-tributes",
+      "entry": "Open /admin/freddie-tributes with local admin test authentication.",
+      "admin": {
+        "actions": [],
+        "verification": "none",
+        "externalEffects": [],
+        "getWrites": false
+      },
+      "aliases": [],
+      "realDataCases": [
+        "ArchiveEditorialMirrorTests.TributeModerationPreservesTextAndArchiveNavigation"
+      ]
+    },
+    {
+      "sources": [
+        "src/QueenZone.Web/Pages/Admin/FreddieTributes/Action.cshtml",
+        "src/QueenZone.Web/Pages/Admin/FreddieTributes/Action.cshtml.cs"
+      ],
+      "specs": [
+        "tests/QueenZone.Web.E2E/AdminFreddieTributeTests.cs"
+      ],
+      "selectors": [],
+      "selectorsReason": "Use the page heading and named controls on the local Testing host.",
+      "signIn": "admin",
+      "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "id": "web.admin.freddieTributes.action",
+      "name": "Admin tribute moderation",
+      "page": "Pages/Admin/FreddieTributes/Action.cshtml",
+      "url": "/admin/freddie-tributes",
+      "entry": "Open /admin/freddie-tributes with local admin test authentication.",
+      "admin": {
+        "actions": [
+          "Hide",
+          "Show",
+          "Delete"
+        ],
+        "verification": "confirm-only",
+        "externalEffects": [
+          "public-content"
+        ],
+        "getWrites": false,
+        "notes": "Open and cancel deletion in Testing. Hide and restore only a marker-owned tribute on the SQL mirror."
+      },
+      "aliases": [],
+      "kind": "handler",
+      "handlerUrl": "/admin/freddie-tributes/{id:int}/{handler}",
+      "realDataCases": [
+        "ArchiveEditorialMirrorTests.TributeModerationPreservesTextAndArchiveNavigation"
+      ]
+    },
+    {
+      "sources": [
         "src/QueenZone.Web/Pages/Admin/FanPerformanceReports/Action.cshtml",
         "src/QueenZone.Web/Pages/Admin/FanPerformanceReports/Action.cshtml.cs"
       ],
@@ -13,6 +79,7 @@
       "selectors": [],
       "signIn": "admin",
       "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "realDataCases": ["CommunitySubmissionWorkflowTests.PerformanceReportChangesAccessOnlyWhenHidden"],
       "id": "web.admin.fanPerformanceReports.action",
       "name": "Admin fan performance reports action",
       "page": "Pages/Admin/FanPerformanceReports/Action.cshtml",
@@ -49,6 +116,7 @@
       ],
       "signIn": "admin",
       "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "realDataCases": ["CommunitySubmissionWorkflowTests.PerformanceReportChangesAccessOnlyWhenHidden"],
       "id": "web.admin.fanPerformanceReports.detail",
       "name": "Admin fan performance reports detail",
       "page": "Pages/Admin/FanPerformanceReports/Detail.cshtml",
@@ -75,6 +143,7 @@
       ],
       "signIn": "admin",
       "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "realDataCases": ["CommunitySubmissionWorkflowTests.PerformanceReportChangesAccessOnlyWhenHidden"],
       "id": "web.admin.fanPerformanceReports.index",
       "name": "Admin fan performance reports index",
       "page": "Pages/Admin/FanPerformanceReports/Index.cshtml",
@@ -99,6 +168,7 @@
       "selectors": [],
       "signIn": "admin",
       "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "realDataCases": ["ForumModerationWorkflowTests.MemberReportSurvivesAdminReview"],
       "id": "web.admin.forumReports.action",
       "name": "Admin forum reports action",
       "page": "Pages/Admin/ForumReports/Action.cshtml",
@@ -133,6 +203,7 @@
       ],
       "signIn": "admin",
       "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "realDataCases": ["ForumModerationWorkflowTests.MemberReportSurvivesAdminReview"],
       "id": "web.admin.forumReports.detail",
       "name": "Admin forum reports detail",
       "page": "Pages/Admin/ForumReports/Detail.cshtml",
@@ -161,6 +232,7 @@
       ],
       "signIn": "admin",
       "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "realDataCases": ["ForumModerationWorkflowTests.MemberReportSurvivesAdminReview"],
       "id": "web.admin.forumReports.index",
       "name": "Admin forum reports index",
       "page": "Pages/Admin/ForumReports/Index.cshtml",
@@ -185,6 +257,7 @@
       "selectors": [],
       "signIn": "admin",
       "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "realDataCases": ["ForumModerationWorkflowTests.OnlyApprovalMakesHeldTopicPublic"],
       "id": "web.admin.forumModeration.action",
       "name": "Admin forum moderation action",
       "page": "Pages/Admin/Forum/Moderation/Action.cshtml",
@@ -245,6 +318,7 @@
         "src/QueenZone.Web/Pages/Admin/Forum/Moderation/Index.cshtml.cs"
       ],
       "specs": [
+        "tests/QueenZone.Web.E2E/AdminAccessMatrixTests.cs",
         "tests/QueenZone.Web.E2E/AdminTriageProofTests.cs"
       ],
       "selectors": [
@@ -252,6 +326,7 @@
       ],
       "signIn": "admin",
       "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "realDataCases": ["ForumModerationWorkflowTests.OnlyApprovalMakesHeldTopicPublic"],
       "id": "web.admin.forumModeration.index",
       "name": "Admin forum moderation",
       "page": "Pages/Admin/Forum/Moderation/Index.cshtml",
@@ -276,6 +351,7 @@
       "selectors": [],
       "signIn": "admin",
       "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "realDataCases": ["ContactResolutionWorkflowTests.VisitorRequestReachesOnlyThePrivateHelpQueue"],
       "id": "web.admin.helpRequests.action",
       "name": "Admin help requests action",
       "page": "Pages/Admin/HelpRequests/Action.cshtml",
@@ -311,6 +387,7 @@
       ],
       "signIn": "admin",
       "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "realDataCases": ["ContactResolutionWorkflowTests.VisitorRequestReachesOnlyThePrivateHelpQueue"],
       "id": "web.admin.helpRequests.detail",
       "name": "Admin help requests detail",
       "page": "Pages/Admin/HelpRequests/Detail.cshtml",
@@ -337,6 +414,7 @@
       ],
       "signIn": "admin",
       "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "realDataCases": ["ContactResolutionWorkflowTests.VisitorRequestReachesOnlyThePrivateHelpQueue"],
       "id": "web.admin.helpRequests.index",
       "name": "Admin help requests index",
       "page": "Pages/Admin/HelpRequests/Index.cshtml",
@@ -419,6 +497,7 @@
         "src/QueenZone.Web/Pages/Admin/Members/Detail.cshtml.cs"
       ],
       "specs": [
+        "tests/QueenZone.Web.E2E/AdminAccessMatrixTests.cs",
         "tests/QueenZone.Web.E2E/AdminMembersProofTests.cs"
       ],
       "selectors": [],
@@ -507,6 +586,7 @@
       "selectors": [],
       "signIn": "admin",
       "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "realDataCases": ["PrivateMessagingWorkflowTests.ReportedReplyExposesOnlyTheModerationSnapshot"],
       "id": "web.admin.privateMessages.action",
       "name": "Admin private messages action",
       "page": "Pages/Admin/PrivateMessages/Action.cshtml",
@@ -541,6 +621,7 @@
       ],
       "signIn": "admin",
       "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "realDataCases": ["PrivateMessagingWorkflowTests.ReportedReplyExposesOnlyTheModerationSnapshot"],
       "id": "web.admin.privateMessages.detail",
       "name": "Admin private messages detail",
       "page": "Pages/Admin/PrivateMessages/Detail.cshtml",
@@ -569,6 +650,7 @@
       ],
       "signIn": "admin",
       "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "realDataCases": ["PrivateMessagingWorkflowTests.ReportedReplyExposesOnlyTheModerationSnapshot"],
       "id": "web.admin.privateMessages.index",
       "name": "Admin private messages index",
       "page": "Pages/Admin/PrivateMessages/Index.cshtml",
@@ -591,6 +673,7 @@
         "src/QueenZone.Web/Pages/Admin/Search/Index.cshtml.cs"
       ],
       "specs": [
+        "tests/QueenZone.Web.E2E/AdminAccessMatrixTests.cs",
         "tests/QueenZone.Web.E2E/AdminRootProofTests.cs"
       ],
       "selectors": [
@@ -631,6 +714,7 @@
       ],
       "signIn": "admin",
       "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "realDataCases": ["CommunitySubmissionWorkflowTests.ApprovedPerformancePlaysOnlyForMembers"],
       "id": "web.admin.fanPerformanceSubmissions.index",
       "name": "Admin fan performance submissions index",
       "page": "Pages/Admin/FanPerformanceSubmissions/Index.cshtml",
@@ -657,6 +741,7 @@
       ],
       "signIn": "admin",
       "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "realDataCases": ["CommunitySubmissionWorkflowTests.ApprovedPerformancePlaysOnlyForMembers"],
       "id": "web.admin.fanPerformanceSubmissions.detail",
       "name": "Admin fan performance submissions detail",
       "page": "Pages/Admin/FanPerformanceSubmissions/Detail.cshtml",
@@ -681,6 +766,7 @@
       "selectors": [],
       "signIn": "admin",
       "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "realDataCases": ["CommunitySubmissionWorkflowTests.ApprovedPerformancePlaysOnlyForMembers"],
       "id": "web.admin.fanPerformanceSubmissions.action",
       "name": "Admin fan performance submissions action",
       "page": "Pages/Admin/FanPerformanceSubmissions/Action.cshtml",
@@ -714,6 +800,7 @@
         "src/QueenZone.Web/Pages/Admin/NewsSuggestions/Index.cshtml.cs"
       ],
       "specs": [
+        "tests/QueenZone.Web.E2E/AdminAccessMatrixTests.cs",
         "tests/QueenZone.Web.E2E/AdminApprovalQueueProofTests.cs"
       ],
       "selectors": [
@@ -740,6 +827,7 @@
         "src/QueenZone.Web/Pages/Admin/NewsSuggestions/Detail.cshtml.cs"
       ],
       "specs": [
+        "tests/QueenZone.Web.E2E/AdminAccessMatrixTests.cs",
         "tests/QueenZone.Web.E2E/AdminApprovalQueueProofTests.cs"
       ],
       "selectors": [
@@ -1070,6 +1158,7 @@
       ],
       "signIn": "admin",
       "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "realDataCases": ["CommunitySubmissionWorkflowTests.TriviaApprovalIsIdempotentAndAdminCanEditANewFact"],
       "id": "web.admin.triviaSubmissions.index",
       "name": "Admin trivia submissions index",
       "page": "Pages/Admin/TriviaSubmissions/Index.cshtml",
@@ -1096,6 +1185,7 @@
       ],
       "signIn": "admin",
       "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "realDataCases": ["CommunitySubmissionWorkflowTests.TriviaApprovalIsIdempotentAndAdminCanEditANewFact"],
       "id": "web.admin.triviaSubmissions.detail",
       "name": "Admin trivia submissions detail",
       "page": "Pages/Admin/TriviaSubmissions/Detail.cshtml",
@@ -1120,6 +1210,7 @@
       "selectors": [],
       "signIn": "admin",
       "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "realDataCases": ["CommunitySubmissionWorkflowTests.TriviaApprovalIsIdempotentAndAdminCanEditANewFact"],
       "id": "web.admin.triviaSubmissions.action",
       "name": "Admin trivia submissions action",
       "page": "Pages/Admin/TriviaSubmissions/Action.cshtml",

@@ -458,18 +458,8 @@ jobs:
           $env:ConnectionStrings__QueenZoneLegacy = "Server=$env:SQLEXPRESS_LAN_ADDRESS;Database=queenzone_legacy_sync;User Id=queenzone_probe;Password=$env:SQLEXPRESS_PROBE_PASSWORD;TrustServerCertificate=True"
           ./scripts/Run-E2E.ps1 -Mode RealData -CategoryFilter "$env:CATEGORY_FILTER"
 
-      - name: Upload Playwright failure artifacts
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: e2e-realdata-${{ matrix.os }}-${{ github.run_id }}
-          path: |
-            test-results/e2e/
-            e2e-app.log
-            e2e-app.err.log
-          if-no-files-found: ignore
-          retention-days: 1
-
+      # Raw SQL-backed browser traces, screenshots and app logs can include private data.
+      # Publish only the sanitised outcomes and the aggregate selection summary.
       - name: Export safe test outcomes (Windows)
         id: safe-test-reports-windows
         if: always() && steps.checkout.outcome == 'success' && matrix.os == 'Windows'
@@ -488,7 +478,7 @@ jobs:
         with:
           name: legacy-test-reports-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: test-results/safe-reports/results.json
-          if-no-files-found: ignore
+          if-no-files-found: error
           retention-days: 14
 
   residue-check:
@@ -514,6 +504,7 @@ jobs:
         run: dotnet restore tests/QueenZone.Web.Tests/QueenZone.Web.Tests.csproj
 
       - name: Verify no probe or leaked web-test residue remains
+        id: clean
         env:
           RUN_LEGACY_PROBE_RESIDUE_CHECK: "true"
         run: |
@@ -523,6 +514,12 @@ jobs:
             --logger "trx;LogFilePrefix=residue" `
             --results-directory test-results/legacy-probes `
             --filter "FullyQualifiedName=QueenZone.Web.Tests.EfLegacyProbeResidueTests.Known_probe_and_web_test_markers_are_absent_when_check_enabled"
+
+      - name: Summarize residue check
+        if: always()
+        shell: powershell
+        run: |
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding UTF8 -Value "SQL Express residue check - ${{ steps.clean.outcome }}"
 
       - name: Export safe test outcomes
         id: safe-test-reports
@@ -536,7 +533,7 @@ jobs:
         with:
           name: legacy-test-reports-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: test-results/safe-reports/results.json
-          if-no-files-found: ignore
+          if-no-files-found: error
           retention-days: 14
 
   gate-proof:
