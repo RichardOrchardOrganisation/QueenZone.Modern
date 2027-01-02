@@ -54,12 +54,18 @@ export function nestedExpoModulesCoreKeys(packages = {}) {
     .sort((left, right) => left.localeCompare(right));
 }
 
+// Expo's stable channel uses numeric releases and exact, tilde or caret ranges.
+function parseRelease(value) {
+  const match = /^(\d+)\.(\d+)\.(\d+)(?:\+[\da-z-]+(?:\.[\da-z-]+)*)?$/i.exec(value);
+  if (!match) return null;
+  const parts = match.slice(1).map(Number);
+  if (!parts.every(Number.isSafeInteger) || parts.join('.') !== value.split('+', 1)[0]) return null;
+  const [major, minor, patch] = parts;
+  return { major, minor, patch };
+}
+
 export function parseSemver(value) {
-  const match = String(value || '').match(/(\d+)\.(\d+)\.(\d+)/);
-  if (!match) {
-    return null;
-  }
-  return { major: Number(match[1]), minor: Number(match[2]), patch: Number(match[3]) };
+  return parseRelease(String(value ?? '').trim().replace(/^[~^]/, ''));
 }
 
 export function compareSemver(left, right) {
@@ -72,17 +78,11 @@ export function compareSemver(left, right) {
 }
 
 export function versionSatisfiesRange(version, range) {
-  const resolved = typeof version === 'string' ? parseSemver(version) : version;
-  const text = String(range || '').trim();
-  if (!resolved || !text) {
-    return false;
-  }
-  const match = text.match(/^([~^])?(\d+)\.(\d+)\.(\d+)$/);
-  if (!match) {
-    return false;
-  }
-  const operator = match[1] || '';
-  const floor = { major: Number(match[2]), minor: Number(match[3]), patch: Number(match[4]) };
+  const resolved = typeof version === 'string' ? parseRelease(version) : version;
+  const text = String(range ?? '').trim();
+  const floor = parseSemver(text);
+  if (!resolved || !floor) return false;
+  const operator = text[0];
   if (compareSemver(resolved, floor) < 0) {
     return false;
   }
@@ -120,7 +120,7 @@ export function inspectPin({ packageJson, lockfile } = {}) {
     errors.push(
       `package-lock.json must record expo's declared expo-modules-core range at ${EXPO_LOCK_KEY} (found missing).`,
     );
-  } else if (resolved && !versionSatisfiesRange(resolved, declaredRange)) {
+  } else if (resolved && (typeof resolved !== 'string' || !versionSatisfiesRange(resolved, declaredRange))) {
     errors.push(
       `package-lock.json must resolve ${TOP_LEVEL_LOCK_KEY} to a version that satisfies expo's declared range ${declaredRange} (found ${resolved}).`,
     );
@@ -228,8 +228,6 @@ export function buildWeeklyPrBody({
     '',
     `No \`overrides\` pin on \`expo-modules-core\` (the pin was removed under ${PIN_ISSUE}); \`package-lock.json\` resolves a single top-level \`${TOP_LEVEL_LOCK_KEY}\` at ${pinReport.resolved ?? 'unknown'}${rangeNote}.`,
     '',
-  );
-  lines.push(
     '## Verification',
     '',
     'Routine proof (every weekly bump):',
@@ -269,59 +267,29 @@ export function parseArgs(argv) {
     doctorLog: null,
     checkJson: null,
   };
+  const paths = new Map([
+    ['--root', 'root'],
+    ['--out', 'out'],
+    ['--pin-json', 'pinJson'],
+    ['--before-package', 'beforePackage'],
+    ['--before-lock', 'beforeLock'],
+    ['--after-package', 'afterPackage'],
+    ['--after-lock', 'afterLock'],
+    ['--doctor-log', 'doctorLog'],
+    ['--check-json', 'checkJson'],
+  ]);
   for (let index = 3; index < argv.length; index += 1) {
     const flag = argv[index];
-    const next = argv[index + 1];
     if (flag === '--json') {
       args.json = true;
       continue;
     }
-    if (flag === '--root' && next) {
-      args.root = next;
-      index += 1;
-      continue;
-    }
-    if (flag === '--out' && next) {
-      args.out = next;
-      index += 1;
-      continue;
-    }
-    if (flag === '--pin-json' && next) {
-      args.pinJson = next;
-      index += 1;
-      continue;
-    }
-    if (flag === '--before-package' && next) {
-      args.beforePackage = next;
-      index += 1;
-      continue;
-    }
-    if (flag === '--before-lock' && next) {
-      args.beforeLock = next;
-      index += 1;
-      continue;
-    }
-    if (flag === '--after-package' && next) {
-      args.afterPackage = next;
-      index += 1;
-      continue;
-    }
-    if (flag === '--after-lock' && next) {
-      args.afterLock = next;
-      index += 1;
-      continue;
-    }
-    if (flag === '--doctor-log' && next) {
-      args.doctorLog = next;
-      index += 1;
-      continue;
-    }
-    if (flag === '--check-json' && next) {
-      args.checkJson = next;
-      index += 1;
-      continue;
-    }
-    throw new Error(`Unknown argument: ${flag}`);
+    const key = paths.get(flag);
+    if (!key) throw new Error(`Unknown argument: ${flag}`);
+    const value = argv[index + 1];
+    if (!value || value.startsWith('--')) throw new Error(`Missing value for ${flag}`);
+    args[key] = value;
+    index += 1;
   }
   return args;
 }

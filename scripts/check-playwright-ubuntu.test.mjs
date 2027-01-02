@@ -72,6 +72,27 @@ test('jobRunsOn reads a four-space runs-on line', () => {
   );
 });
 
+test('checks every runner label across comments and CRLF lines without reading later steps', () => {
+  const source = playwrightInstallJob.replace('runs-on: ubuntu-latest', [
+    'runs-on: # required labels',
+    '      - self-hosted',
+    '      # runner image',
+    '      - "ubuntu-latest" # inherited label',
+  ].join('\n')).replaceAll('\n', '\r\n');
+  const [job] = listWorkflowJobs(source);
+  assert.equal(jobRunsOn(job.body), 'self-hosted, "ubuntu-latest"');
+  assert.equal(findUbuntuLatestPlaywrightJobs(source).length, 1);
+  assert.equal(findUbuntuLatestPlaywrightJobs(source.replace('ubuntu-latest', 'ubuntu-24.04')).length, 0);
+  assert.equal(jobRunsOn('    runs-on:\n    steps:\n      - run: ubuntu-latest'), '');
+});
+
+test('matches complete quoted runner labels and ignores inline comments', () => {
+  assert.equal(usesUbuntuLatest("'ubuntu-latest'"), true);
+  assert.equal(usesUbuntuLatest('[self-hosted, "ubuntu-latest"] # image'), true);
+  assert.equal(usesUbuntuLatest('ubuntu-latest-custom'), false);
+  assert.equal(usesUbuntuLatest('ubuntu-24.04 # ubuntu-latest'), false);
+});
+
 test('findUbuntuLatestPlaywrightJobs flags ubuntu-latest Playwright installs', () => {
   assert.deepEqual(findUbuntuLatestPlaywrightJobs(playwrightInstallJob, 'ci.yml'), [
     { file: 'ci.yml', job: 'browser', runsOn: 'ubuntu-latest' },

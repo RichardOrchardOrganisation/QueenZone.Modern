@@ -12,9 +12,8 @@ import { pathToFileURL } from 'node:url';
 
 export const PIN_HINT = 'pin runs-on to ubuntu-24.04 (see #2518)';
 
-const JOB_HEADER = /^  ([A-Za-z0-9_-]+):\s*$/gm;
-const RUNS_ON_LINE = /^\s{4}runs-on:\s*(.+)$/m;
-const RUNS_ON_LIST = /^\s{4}runs-on:\s*\n((?:\s{6}.+\n?)+)/m;
+const JOB_HEADER = /^ {2}([\w-]+):[ \t]*$/gm;
+const RUNS_ON = '    runs-on:';
 
 export function listWorkflowJobs(source) {
   const jobsHeader = source.match(/^jobs:\s*$/m);
@@ -38,27 +37,33 @@ export function jobInstallsPlaywright(body) {
   return /\bplaywright\b/i.test(body) && /\binstall\b/i.test(body);
 }
 
+function runnerValue(line) {
+  return line.split('#', 1)[0].trim();
+}
+
 export function jobRunsOn(body) {
-  const line = body.match(RUNS_ON_LINE);
-  if (line) {
-    return line[1].trim();
-  }
+  const lines = body.split(/\r?\n/);
+  const index = lines.findIndex(line => line.startsWith(RUNS_ON));
+  if (index < 0) return '';
 
-  const list = body.match(RUNS_ON_LIST);
-  if (!list) {
-    return '';
-  }
+  const inline = runnerValue(lines[index].slice(RUNS_ON.length));
+  if (inline) return inline;
 
-  return list[1]
-    .split('\n')
-    .map((entry) => entry.replace(/^\s*-\s*/, '').trim())
-    .filter(Boolean)
-    .join(', ');
+  const labels = [];
+  for (const line of lines.slice(index + 1)) {
+    const entry = runnerValue(line);
+    if (!entry) continue;
+    if (!/^ {4,}-[ \t]/.test(line)) break;
+    labels.push(entry.slice(1).trim());
+  }
+  return labels.join(', ');
 }
 
 export function usesUbuntuLatest(runsOn) {
-  const value = String(runsOn || '').replace(/#.*$/, '').trim();
-  return /(^|[\[,]\s*)ubuntu-latest(\s*[,\]]|$)/.test(value);
+  const value = runnerValue(String(runsOn ?? ''));
+  const labels = value.startsWith('[') && value.endsWith(']') ? value.slice(1, -1) : value;
+  const names = ['ubuntu-latest', '"ubuntu-latest"', "'ubuntu-latest'"];
+  return labels.split(',').some(label => names.includes(label.trim()));
 }
 
 export function formatDiagnostic({ file, job, runsOn }) {
