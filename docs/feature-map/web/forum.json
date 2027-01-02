@@ -73,6 +73,7 @@
       ],
       "sources": [
         "src/QueenZone.Web/Pages/Forum/Topic.cshtml",
+        "src/QueenZone.Web/Pages/Forum/_ForumPoll.cshtml",
         "src/QueenZone.Web/Pages/Forum/_ForumStatusNotice.cshtml",
         "src/QueenZone.Web/Pages/Forum/_ForumVideoBody.cshtml",
         "src/QueenZone.Web/Pages/Forum/_ForumPostList.cshtml",

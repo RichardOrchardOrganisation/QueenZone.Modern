@@ -42,6 +42,15 @@ public sealed class QuizSprintProgressTests : E2EPageTest
         {
             await quiz.GetByRole(AriaRole.Button, new() { Name = "Publish", Exact = true }).ClickAsync();
             await Expect(quiz.GetByRole(AriaRole.Button, new() { Name = "Publish", Exact = true })).ToHaveCountAsync(0);
+            var quizId = await quiz.Locator("input[name=id]").First.InputValueAsync();
+            var visitor = await CreateExtraContextAsync();
+            var play = await visitor.NewPageAsync();
+            await play.GotoAsync($"/quizzes/{quizId}");
+            var answer = play.GetByRole(AriaRole.Radio, new() { Name = "Freddie Mercury", Exact = true }).First;
+            await answer.PressAsync("Space");
+            await Expect(answer).ToBeCheckedAsync();
+            await Expect(play.Locator("label svg[aria-hidden=true]")).ToHaveCountAsync(6);
+
             await Page.GotoAsync("/quizzes/sprint");
             await Page.GetByRole(AriaRole.Button, new() { Name = "Begin the sprint", Exact = true }).ClickAsync();
             var progress = Page.GetByRole(AriaRole.Progressbar, new() { Name = "Time remaining" });
