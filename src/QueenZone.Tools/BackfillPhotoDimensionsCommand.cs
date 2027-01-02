@@ -99,14 +99,14 @@ internal static class BackfillPhotoDimensionsCommand
             if (measured is null)
             {
                 failed++;
-                await Console.Error.WriteLineAsync($"  FAIL pic_id={row.PicId}: could not load/decode image");
+                await ToolArgs.WriteErrorAsync($"  FAIL pic_id={row.PicId}: could not load/decode image");
                 return new PhotoBackfillResult(0, 0, 0, 1, false);
             }
 
             if (measured.Width <= 0 || measured.Height <= 0)
             {
                 failed++;
-                await Console.Error.WriteLineAsync($"  FAIL pic_id={row.PicId}: measured non-positive size");
+                await ToolArgs.WriteErrorAsync($"  FAIL pic_id={row.PicId}: measured non-positive size");
                 return new PhotoBackfillResult(0, 0, 0, 1, false);
             }
 
@@ -114,7 +114,7 @@ internal static class BackfillPhotoDimensionsCommand
             if (measured.Width > short.MaxValue || measured.Height > short.MaxValue)
             {
                 failed++;
-                await Console.Error.WriteLineAsync(
+                await ToolArgs.WriteErrorAsync(
                     $"  FAIL pic_id={row.PicId}: measured {measured.Width}x{measured.Height} exceeds smallint");
                 return new PhotoBackfillResult(0, 0, 0, 1, false);
             }
@@ -138,7 +138,7 @@ internal static class BackfillPhotoDimensionsCommand
         catch (Exception ex)
         {
             failed++;
-            await Console.Error.WriteLineAsync($"  FAIL pic_id={row.PicId}: {ex.Message}");
+            await ToolArgs.WriteErrorAsync($"  FAIL pic_id={row.PicId}: {ex.Message}");
         }
 
         return new PhotoBackfillResult(wouldUpdate, updated, 0, failed, true);

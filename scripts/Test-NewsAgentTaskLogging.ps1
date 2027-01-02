@@ -150,6 +150,19 @@ exit "$QZ_TEST_WORKER_EXIT"
     }
     if ($content.Contains('Fixture-secret-value-never-log') -or $content.Contains('Fixture worker stdout')) { throw 'Maintenance leaked a secret or ran after startup failure' }
 
+    # A user calling the script from an existing shell runs it in a child scope.
+    Set-Content (Join-Path $scriptsDirectory 'Invoke-Maintenance.ps1') @'
+param([string]$LogDirectory)
+& (Join-Path $PSScriptRoot 'Run-MaintenanceJobs.ps1') -Schedule expired-token-purge -SampleData -LogDirectory $LogDirectory
+exit $LASTEXITCODE
+'@
+    foreach ($expectedExit in 0, 7) {
+        $env:QZ_TEST_WORKER_EXIT = [string]$expectedExit
+        if ((Invoke-FixtureTask 'Invoke-Maintenance.ps1' '') -ne $expectedExit) {
+            throw "Nested maintenance invocation lost exit code $expectedExit"
+        }
+    }
+
     $savedSql = $env:ConnectionStrings__QueenZoneLegacy
     $savedBlob = $env:ConnectionStrings__BlobStorage
     try {

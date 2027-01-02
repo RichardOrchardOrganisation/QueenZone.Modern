@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Microsoft.Playwright;
+using QueenZone.Data;
 
 namespace QueenZone.Web.E2E;
 
@@ -116,6 +117,22 @@ public class ForumPostingWorkflowTests : E2EPageTest
         await Expect(Page.GetByText("Eighties")).ToBeVisibleAsync();
         await Expect(Page.GetByText("Nineties")).ToBeVisibleAsync();
         await Expect(Page.GetByText("Now")).ToBeVisibleAsync();
+
+        // Vote as a second member with a cookie so GET and POST bind antiforgery to the same identity.
+        var voterContext = await CreateExtraContextAsync();
+        var voter = await voterContext.NewPageAsync();
+        var topicPath = new Uri(Page.Url).AbsolutePath;
+        await voter.GotoAsync("/account/login?returnUrl=" + Uri.EscapeDataString(topicPath));
+        await voter.GetByText("Other ways to sign in", new() { Exact = true }).ClickAsync();
+        await voter.GetByLabel("Email", new() { Exact = true }).FillAsync(BrowserFixtureMembers.AuthenticationOwner.Email);
+        await voter.GetByLabel("Password", new() { Exact = true }).FillAsync(BrowserFixtureMembers.AuthenticationPassword);
+        await voter.GetByRole(AriaRole.Button, new() { Name = "Sign in", Exact = true }).ClickAsync();
+        await Expect(voter).ToHaveURLAsync(BaseUrl + topicPath);
+        await voter.GetByRole(AriaRole.Radio, new() { Name = "Seventies", Exact = true }).PressAsync("Space");
+        var selected = voter.Locator("#poll li").Filter(new() { HasText = "Your vote" });
+        await Expect(selected).ToHaveCountAsync(1);
+        await Expect(selected).ToContainTextAsync("Seventies");
+        await Expect(selected.Locator("svg")).ToHaveAttributeAsync("aria-hidden", "true");
     }
 
     [Test]

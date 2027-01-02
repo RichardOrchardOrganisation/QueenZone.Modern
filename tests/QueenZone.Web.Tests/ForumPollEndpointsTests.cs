@@ -40,6 +40,17 @@ public sealed class ForumPollEndpointsTests : IClassFixture<ExternalCookieWebApp
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         Assert.Contains("#poll", response.Headers.Location!.OriginalString);
 
+        var parser = new AngleSharp.Html.Parser.HtmlParser();
+        using var before = parser.ParseDocument(topicPage);
+        var indicators = before.QuerySelectorAll("#poll label svg");
+        Assert.NotEmpty(indicators);
+        Assert.All(indicators, icon => Assert.Equal("true", icon.GetAttribute("aria-hidden")));
+
+        using var after = parser.ParseDocument(await client.GetStringAsync(response.Headers.Location));
+        var selected = Assert.Single(after.QuerySelectorAll("#poll li"), row => row.TextContent.Contains("Your vote", StringComparison.Ordinal));
+        Assert.Contains("Night at the Opera", selected.TextContent, StringComparison.Ordinal);
+        Assert.Equal("true", selected.QuerySelector("svg")?.GetAttribute("aria-hidden"));
+
         using var scope = factory.Services.CreateScope();
         var polls = scope.ServiceProvider.GetRequiredService<IForumPollRepository>();
         // Signed-in member id is created by external login callback — look up by vote counts.

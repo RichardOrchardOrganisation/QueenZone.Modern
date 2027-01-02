@@ -1,4 +1,3 @@
-using System.Data.Common;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -41,36 +40,7 @@ try
 }
 catch (Exception exception)
 {
-    Console.Error.WriteLine($"Maintenance worker failed: {RedactSecrets(exception.ToString())}");
+    var message = MaintenanceDiagnostics.RedactSecrets(exception.ToString(), Environment.GetEnvironmentVariable);
+    await Console.Error.WriteLineAsync($"Maintenance worker failed: {message}");
     return 1;
-}
-
-static string RedactSecrets(string text)
-{
-    var secrets = new List<string>();
-    foreach (var name in new[] { "ConnectionStrings__QueenZoneLegacy", "ConnectionStrings__BlobStorage", "BWS_ACCESS_TOKEN" })
-    {
-        var value = Environment.GetEnvironmentVariable(name);
-        if (string.IsNullOrEmpty(value)) continue;
-        secrets.Add(value);
-        if (name == "BWS_ACCESS_TOKEN") continue;
-
-        try
-        {
-            var connection = new DbConnectionStringBuilder { ConnectionString = value };
-            foreach (var key in new[] { "Password", "Pwd", "AccountKey" })
-            {
-                if (connection.TryGetValue(key, out var component) && component is string { Length: > 0 } secret)
-                    secrets.Add(secret);
-            }
-        }
-        catch (ArgumentException)
-        {
-            // Invalid configuration must not hide the original failure; redact its full value above.
-        }
-    }
-
-    foreach (var secret in secrets.OrderByDescending(value => value.Length))
-        text = text.Replace(secret, "[redacted]", StringComparison.Ordinal);
-    return text;
 }

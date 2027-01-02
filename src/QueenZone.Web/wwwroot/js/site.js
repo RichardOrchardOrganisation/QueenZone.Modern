@@ -290,7 +290,8 @@
 // vote" button, enabled once at least one checkbox is checked; both degrade
 // gracefully without JS (the radio/checkbox form still posts normally).
 (() => {
-  document.querySelectorAll(".qz-poll__options").forEach((list) => {
+  // Quiz answers reuse the option styling but submit together at the end.
+  document.querySelectorAll(".qz-forum-poll__vote-form .qz-poll__options").forEach((list) => {
     const form = list.closest("form");
     if (!form) {
       return;

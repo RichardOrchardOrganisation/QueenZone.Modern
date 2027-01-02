@@ -13,6 +13,34 @@ namespace QueenZone.Web.Tests;
 [Collection(MaintenanceJobActivityCollection.Name)]
 public sealed class MaintenanceJobsTests
 {
+    [Theory]
+    [InlineData("Password")]
+    [InlineData("Pwd")]
+    public void Startup_errors_hide_whole_settings_and_overlapping_credentials(string key)
+    {
+        var sql = $"Server=example;{key}=fixture";
+        var settings = new Dictionary<string, string>
+        {
+            ["ConnectionStrings__QueenZoneLegacy"] = sql,
+            ["ConnectionStrings__BlobStorage"] = "AccountKey=fixture-storage",
+            ["BWS_ACCESS_TOKEN"] = "fixture-token",
+        };
+
+        var result = MaintenanceDiagnostics.RedactSecrets(
+            $"Failed {sql} fixture fixture-storage fixture-token", name => settings.GetValueOrDefault(name));
+
+        Assert.Equal("Failed [redacted] [redacted] [redacted] [redacted]", result);
+    }
+
+    [Fact]
+    public void Malformed_settings_are_redacted_even_when_other_settings_are_missing()
+    {
+        var result = MaintenanceDiagnostics.RedactSecrets(
+            "Invalid broken-setting", name => name == "ConnectionStrings__BlobStorage" ? "broken-setting" : null);
+
+        Assert.Equal("Invalid [redacted]", result);
+    }
+
     private static readonly Type[] RetentionHostedServiceTypes =
     [
         typeof(MemberAccountDeletionHostedService),

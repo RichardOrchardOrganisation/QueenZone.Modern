@@ -43,7 +43,7 @@ internal static class ApplyStreamingLinksCommand
 
         if (!File.Exists(options.FilePath))
         {
-            await Console.Error.WriteLineAsync($"CSV file was not found: {options.FilePath}");
+            await ToolArgs.WriteErrorAsync($"CSV file was not found: {options.FilePath}");
             return 2;
         }
 
@@ -62,10 +62,10 @@ internal static class ApplyStreamingLinksCommand
         var plan = errors.Count == 0 ? await PlanAsync(rows, repository, options.OverwriteManual, errors, options.CancellationToken) : [];
         if (errors.Count > 0)
         {
-            await Console.Error.WriteLineAsync($"{errors.Count} problem(s) in approved rows. Nothing was written:");
+            await ToolArgs.WriteErrorAsync($"{errors.Count} problem(s) in approved rows. Nothing was written:");
             foreach (var error in errors)
             {
-                await Console.Error.WriteLineAsync($"  {error}");
+                await ToolArgs.WriteErrorAsync($"  {error}");
             }
 
             return 1;
