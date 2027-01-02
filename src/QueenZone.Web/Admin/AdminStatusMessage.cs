@@ -19,3 +19,10 @@ internal sealed class AdminStatusMessage(string messageKey, string kindKey)
 
     public string? ReadKind(ITempDataDictionary tempData) => tempData[kindKey] as string;
 }
+
+internal static class AdminMessageKind
+{
+    public const string Success = "success";
+    public const string Error = "error";
+    public const string Info = "info";
+}

@@ -42,7 +42,7 @@ public sealed class DetailModel(
 
     public string? StatusMessage { get; private set; }
 
-    public string StatusMessageKind { get; private set; } = "success";
+    public string StatusMessageKind { get; private set; } = AdminMessageKind.Success;
 
     public IReadOnlyList<BreadcrumbItem> Breadcrumbs { get; private set; } = [];
 
@@ -58,7 +58,7 @@ public sealed class DetailModel(
         FormattedBody = ugcHtml.FormatForDisplay(submission.Body);
 
         StatusMessage = AdminStatusMessage.Article.ReadMessage(TempData);
-        StatusMessageKind = AdminStatusMessage.Article.ReadKind(TempData) ?? "success";
+        StatusMessageKind = AdminStatusMessage.Article.ReadKind(TempData) ?? AdminMessageKind.Success;
 
         ViewData["Title"] = $"Review: {submission.Title}";
         Breadcrumbs = AdminBreadcrumbs.Page("Articles", "/admin/articles", "Review article submission");
@@ -77,7 +77,7 @@ public sealed class DetailModel(
             AdminStatusMessage.Article.Set(
                 TempData,
                 "This action could not be verified. Reload the page and try again.",
-                "error");
+                AdminMessageKind.Error);
             return Redirect($"/admin/articles/{id}");
         }
 
@@ -96,7 +96,7 @@ public sealed class DetailModel(
         catch (InvalidOperationException ex)
         {
             logger.LogWarning(ex, "Articles Prepare POST failed for submission {SubmissionId}: {Reason}", id, ex.Message);
-            AdminStatusMessage.Article.Set(TempData, ex.Message, "error");
+            AdminStatusMessage.Article.Set(TempData, ex.Message, AdminMessageKind.Error);
             return Redirect($"/admin/articles/{id}");
         }
     }

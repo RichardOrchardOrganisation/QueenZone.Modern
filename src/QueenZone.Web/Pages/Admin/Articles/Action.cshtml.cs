@@ -55,7 +55,7 @@ public sealed class ActionModel(
             AdminStatusMessage.Article.Set(
                 TempData,
                 "This action could not be verified. Reload the page and try again.",
-                "error");
+                AdminMessageKind.Error);
             return Redirect($"/admin/articles/{id}");
         }
 
@@ -101,7 +101,7 @@ public sealed class ActionModel(
                 cancellationToken);
             if (applied.Error is not null)
             {
-                AdminStatusMessage.Article.Set(TempData, applied.Error, "error");
+                AdminStatusMessage.Article.Set(TempData, applied.Error, AdminMessageKind.Error);
                 return Redirect($"/admin/articles/{id}");
             }
 
@@ -159,11 +159,11 @@ public sealed class ActionModel(
             await SyncSearchIndexAsync(updated, cancellationToken);
 
             statusApplied = true;
-            AdminStatusMessage.Article.Set(TempData, successMessage, "success");
+            AdminStatusMessage.Article.Set(TempData, successMessage, AdminMessageKind.Success);
         }
         catch (InvalidOperationException ex)
         {
-            AdminStatusMessage.Article.Set(TempData, ex.Message, "error");
+            AdminStatusMessage.Article.Set(TempData, ex.Message, AdminMessageKind.Error);
         }
 
         return Redirect($"/admin/articles/{id}");
@@ -206,7 +206,7 @@ public sealed class ActionModel(
     {
         if (string.IsNullOrWhiteSpace(RejectionReason))
         {
-            AdminStatusMessage.Article.Set(TempData, "A rejection reason is required.", "error");
+            AdminStatusMessage.Article.Set(TempData, "A rejection reason is required.", AdminMessageKind.Error);
             return Redirect($"/admin/articles/{id}");
         }
 

@@ -101,7 +101,7 @@ public sealed class IndexModel(
             result.WasCreated
                 ? "News gathering queued. The local Windows runner will fetch and triage it when next online."
                 : $"A news gathering run is already {result.Request.Status.ToString().ToLowerInvariant()}.",
-            result.WasCreated ? "success" : "info");
+            result.WasCreated ? AdminMessageKind.Success : AdminMessageKind.Info);
         return Redirect(BuildReturnUrl());
     }
 
@@ -110,7 +110,7 @@ public sealed class IndexModel(
         if (!OutboundUrlSafety.TryValidatePublicHttpUrl(ArticleUrl, out var error, out var normalizedUrl)
             || string.IsNullOrWhiteSpace(normalizedUrl))
         {
-            AdminStatusMessage.Discovery.Set(TempData, error, "error");
+            AdminStatusMessage.Discovery.Set(TempData, error, AdminMessageKind.Error);
             return Redirect(BuildReturnUrl());
         }
 
@@ -131,7 +131,7 @@ public sealed class IndexModel(
             result.WasCreated
                 ? queuedMessage
                 : $"URL request #{result.Request.Id} was already queued.",
-            "success");
+            AdminMessageKind.Success);
         return Redirect(BuildReturnUrl());
     }
 
@@ -145,7 +145,7 @@ public sealed class IndexModel(
 
         if (!NewsCandidateWorkflow.CanReject(candidate.Status))
         {
-            AdminStatusMessage.Discovery.Set(TempData, NewsCandidateWorkflow.GetRejectError(candidate.Status), "error");
+            AdminStatusMessage.Discovery.Set(TempData, NewsCandidateWorkflow.GetRejectError(candidate.Status), AdminMessageKind.Error);
             return Redirect(BuildReturnUrl());
         }
 
@@ -161,7 +161,7 @@ public sealed class IndexModel(
             ignored
                 ? $"Ignored candidate #{id}."
                 : $"Candidate #{id} could not be ignored.",
-            ignored ? "success" : "error");
+            ignored ? AdminMessageKind.Success : AdminMessageKind.Error);
         return Redirect(BuildReturnUrl());
     }
 
@@ -193,7 +193,7 @@ public sealed class IndexModel(
             ignored == 1
                 ? "Ignored 1 listed candidate."
                 : $"Ignored {ignored} listed candidates.",
-            ignored > 0 ? "success" : "info");
+            ignored > 0 ? AdminMessageKind.Success : AdminMessageKind.Info);
         return Redirect(BuildReturnUrl());
     }
 
