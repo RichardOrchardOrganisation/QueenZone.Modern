@@ -9,6 +9,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Compile Include="../../src/QueenZone.Web/Infrastructure/E2EConnectionGuard.cs" Link="E2EConnectionGuard.cs" />
     <PackageReference Include="coverlet.collector" />
     <PackageReference Include="Deque.AxeCore.Playwright" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
@@ -31,7 +33,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="..\..\src\QueenZone.Web\Infrastructure\E2EConnectionGuard.cs" Link="E2EConnectionGuard.cs" />
     <Using Include="NUnit.Framework" />
   </ItemGroup>
 

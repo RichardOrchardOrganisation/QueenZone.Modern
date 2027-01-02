@@ -357,11 +357,6 @@ public class CommunitySubmissionWorkflowTests : RealDataPageTest
         await Expect(Page.GetByText("File content is not recognized as audio")).ToBeVisibleAsync();
     }
 
-    /// <summary>
-    /// Seeds a real <c>MemberAccounts</c> row (submission forms look the member up via
-    /// <c>MemberAuthenticationService</c>/repositories, so a bare <c>X-Test-Member-Id</c> claim with no
-    /// backing row is not enough) and points the browser context's impersonation headers at it.
-    /// </summary>
     [Test]
     public async Task CleanupAfterControlledFailure_RemovesOnlyOwnedRows()
     {
@@ -389,6 +384,11 @@ public class CommunitySubmissionWorkflowTests : RealDataPageTest
         Assert.That(await check.MemberAccounts.AnyAsync(m => m.Id == sibling.Id || m.Id == failed.Id), Is.False);
     }
 
+    /// <summary>
+    /// Seeds a real <c>MemberAccounts</c> row (submission forms look the member up via
+    /// <c>MemberAuthenticationService</c>/repositories, so a bare <c>X-Test-Member-Id</c> claim with no
+    /// backing row is not enough) and points the browser context's impersonation headers at it.
+    /// </summary>
     private async Task<MemberContext> CreateMemberAsync(string fixtureSlug)
     {
         var marker = NextMarker(fixtureSlug);
