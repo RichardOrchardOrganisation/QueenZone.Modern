@@ -68,6 +68,7 @@ public class E2ECategoryGuardTests
             nameof(AdminApprovalQueueProofTests),
             nameof(AdminCrosswordTests),
             nameof(AdminEditReloadDiagnosticsTests),
+            nameof(AdminFreddieTributeTests),
             nameof(AdminLegacyAuthorProofTests),
             nameof(AdminMembersProofTests),
             nameof(AdminRootProofTests),
@@ -75,6 +76,7 @@ public class E2ECategoryGuardTests
             nameof(AdminSmokeTests),
             nameof(AdminTriageProofTests),
             nameof(AxeSeriousExceptionTests),
+            nameof(BrowserRouteCoverageTests),
             nameof(ContactFormOutcomeTests),
             nameof(CrosswordPlayTests),
             nameof(CrosswordReplayTests),
@@ -107,6 +109,7 @@ public class E2ECategoryGuardTests
             nameof(SitemapRouteParserTests),
             nameof(SmokeTests),
             nameof(SocialShareTests),
+            nameof(TriviaRotationTests),
         };
 
         Assert.That(deterministic, Is.EqualTo(expected));
@@ -128,15 +131,24 @@ public class E2ECategoryGuardTests
 
         var expected = new[]
         {
+            nameof(AccountLifecycleWorkflowTests),
             nameof(AdminModerationWorkflowTests),
+            nameof(ArchiveEditorialMirrorTests),
             nameof(CommunitySubmissionWorkflowTests),
+            nameof(ContactResolutionWorkflowTests),
             nameof(ContentListsLiveSiteContentApiTests),
+            nameof(DiscographyMirrorTests),
             nameof(DiscoveryLiveSiteContentApiTests),
+            nameof(FollowingMemberFeedWorkflowTests),
             nameof(ForumBlockWorkflowTests),
+            nameof(ForumModerationWorkflowTests),
             nameof(ForumTopicsLiveSiteContentApiTests),
+            nameof(ForumVoteWorkflowTests),
             nameof(LiveSiteMediaCdnTests),
+            nameof(MirrorSearchTests),
             nameof(PhotoGalleriesLiveSiteContentApiTests),
             nameof(PrivateMessagingWorkflowTests),
+            nameof(ProfileSettingsWorkflowTests),
             nameof(SitemapPublicRouteSweepTests),
             nameof(UnknownPathLiveSiteContentApiTests),
         };

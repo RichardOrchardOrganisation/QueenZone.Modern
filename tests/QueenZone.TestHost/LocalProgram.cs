@@ -14,6 +14,14 @@ public static class LocalProgram
                 Directory.SetCurrentDirectory(webRoot);
         }
         LocalHostSupport.Register(new TestingHostSupport());
+        // A deletion on the SQL mirror must never send email or contact Apple,
+        // even when the developer shell has real provider settings.
+        if (Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") == QueenZoneEnvironments.E2E)
+        {
+            args = [.. args, "--SmtpEmail:AppPassword=", "--Authentication:Apple:ClientId=",
+                "--Authentication:Apple:TeamId=", "--Authentication:Apple:KeyId=", "--Authentication:Apple:PrivateKey="];
+        }
+
         await Program.RunAsync(args);
     }
 }
