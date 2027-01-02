@@ -23,7 +23,7 @@ public sealed class MobileAuthService(
         var mobile = options.Value;
         if (!string.Equals(responseType, "code", StringComparison.Ordinal))
         {
-            return MobileAuthStartResult.Failed("invalid_request", "response_type must be code.");
+            return MobileAuthStartResult.Failed(MobileAuthErrors.InvalidRequest, "response_type must be code.");
         }
 
         if (!string.Equals(clientId, mobile.ClientId, StringComparison.Ordinal))
@@ -34,21 +34,21 @@ public sealed class MobileAuthService(
         if (!IsRegisteredRedirectUri(mobile, redirectUri))
         {
             return MobileAuthStartResult.Failed(
-                "invalid_request",
+                MobileAuthErrors.InvalidRequest,
                 "redirect_uri is not registered.",
                 redirectSafe: false);
         }
 
         if (string.IsNullOrWhiteSpace(state) || state.Length > 512)
         {
-            return MobileAuthStartResult.Failed("invalid_request", "state is required.", redirectUri, state);
+            return MobileAuthStartResult.Failed(MobileAuthErrors.InvalidRequest, "state is required.", redirectUri, state);
         }
 
         if (!string.Equals(codeChallengeMethod, MobileAuthPkce.MethodS256, StringComparison.Ordinal)
             || !MobileAuthPkce.IsValidCodeChallenge(codeChallenge))
         {
             return MobileAuthStartResult.Failed(
-                "invalid_request",
+                MobileAuthErrors.InvalidRequest,
                 "PKCE S256 code_challenge is required.",
                 redirectUri,
                 state);
@@ -57,7 +57,7 @@ public sealed class MobileAuthService(
         if (!grantProcessing.CanIssueTokens)
         {
             return MobileAuthStartResult.Failed(
-                "temporarily_unavailable",
+                MobileAuthErrors.TemporarilyUnavailable,
                 "Mobile auth is not configured.",
                 redirectUri,
                 state);
@@ -66,7 +66,7 @@ public sealed class MobileAuthService(
         var normalizedProvider = MemberAuthenticationSchemes.NormalizeExternalProvider(provider);
         if (normalizedProvider is null)
         {
-            return MobileAuthStartResult.Failed("invalid_request", "Unknown provider.", redirectUri, state);
+            return MobileAuthStartResult.Failed(MobileAuthErrors.InvalidRequest, "Unknown provider.", redirectUri, state);
         }
 
         var session = sessions.Create(
@@ -100,20 +100,20 @@ public sealed class MobileAuthService(
     {
         if (string.IsNullOrWhiteSpace(requestId))
         {
-            return MobileAuthCallbackResult.Failed("invalid_request", "Missing authorization request.");
+            return MobileAuthCallbackResult.Failed(MobileAuthErrors.InvalidRequest, "Missing authorization request.");
         }
 
         var session = sessions.Peek(requestId);
         if (session is null)
         {
-            return MobileAuthCallbackResult.Failed("invalid_request", "Authorization request expired.");
+            return MobileAuthCallbackResult.Failed(MobileAuthErrors.InvalidRequest, "Authorization request expired.");
         }
 
         if (!string.Equals(session.Provider, identity.Provider, StringComparison.OrdinalIgnoreCase))
         {
             sessions.Take(requestId);
             return MobileAuthCallbackResult.Failed(
-                "access_denied",
+                MobileAuthErrors.AccessDenied,
                 "Provider mismatch.",
                 session.RedirectUri,
                 session.State);
@@ -132,14 +132,14 @@ public sealed class MobileAuthService(
             case ExternalLoginStatus.Suspended:
                 sessions.Take(requestId);
                 return MobileAuthCallbackResult.Failed(
-                    "access_denied",
+                    MobileAuthErrors.AccessDenied,
                     "account_suspended",
                     session.RedirectUri,
                     session.State);
             case ExternalLoginStatus.SignupThrottled:
                 sessions.Take(requestId);
                 return MobileAuthCallbackResult.Failed(
-                    "temporarily_unavailable",
+                    MobileAuthErrors.TemporarilyUnavailable,
                     ExternalLoginMessages.SignupThrottled,
                     session.RedirectUri,
                     session.State);
@@ -149,7 +149,7 @@ public sealed class MobileAuthService(
             default:
                 sessions.Take(requestId);
                 return MobileAuthCallbackResult.Failed(
-                    "access_denied",
+                    MobileAuthErrors.AccessDenied,
                     ExternalLoginMessages.UnverifiedEmail,
                     session.RedirectUri,
                     session.State);
@@ -165,19 +165,19 @@ public sealed class MobileAuthService(
 
         if (string.IsNullOrWhiteSpace(requestId))
         {
-            return MobileAuthCallbackResult.Failed("invalid_request", "Missing authorization request.");
+            return MobileAuthCallbackResult.Failed(MobileAuthErrors.InvalidRequest, "Missing authorization request.");
         }
 
         var session = sessions.Take(requestId);
         if (session is null)
         {
-            return MobileAuthCallbackResult.Failed("invalid_request", "Authorization request expired.");
+            return MobileAuthCallbackResult.Failed(MobileAuthErrors.InvalidRequest, "Authorization request expired.");
         }
 
         if (account.IsSuspended)
         {
             return MobileAuthCallbackResult.Failed(
-                "access_denied",
+                MobileAuthErrors.AccessDenied,
                 "account_suspended",
                 session.RedirectUri,
                 session.State);
@@ -190,17 +190,17 @@ public sealed class MobileAuthService(
     {
         if (string.IsNullOrWhiteSpace(requestId))
         {
-            return MobileAuthCallbackResult.Failed("invalid_request", "Missing authorization request.");
+            return MobileAuthCallbackResult.Failed(MobileAuthErrors.InvalidRequest, "Missing authorization request.");
         }
 
         var session = sessions.Take(requestId);
         if (session is null)
         {
-            return MobileAuthCallbackResult.Failed("invalid_request", "Authorization request expired.");
+            return MobileAuthCallbackResult.Failed(MobileAuthErrors.InvalidRequest, "Authorization request expired.");
         }
 
         return MobileAuthCallbackResult.Failed(
-            "access_denied",
+            MobileAuthErrors.AccessDenied,
             "Sign-in was cancelled.",
             session.RedirectUri,
             session.State);
@@ -307,7 +307,7 @@ public sealed record MobileAuthTokenResult(
     public static MobileAuthTokenResult RateLimited() =>
         new(
             false,
-            "temporarily_unavailable",
+            MobileAuthErrors.TemporarilyUnavailable,
             MobileAuthAccountRateLimiter.ClientMessage,
             null,
             null,

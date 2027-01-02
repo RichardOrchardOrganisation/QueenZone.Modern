@@ -32,7 +32,7 @@ public sealed class ActionModel(
         var category = ApprovedCategory ?? submission.SuggestedCategory;
         if (string.IsNullOrWhiteSpace(category))
         {
-            return RedirectWithMessage(id, "A gallery category is required.", "error");
+            return RedirectWithMessage(id, "A gallery category is required.", AdminMessageKind.Error);
         }
 
         try
@@ -46,21 +46,20 @@ public sealed class ActionModel(
         }
         catch (InvalidOperationException ex)
         {
-            return RedirectWithMessage(id, ex.Message, "error");
+            return RedirectWithMessage(id, ex.Message, AdminMessageKind.Error);
         }
 
         await QueenZone.Web.Pages.Admin.Photos.ActionModel.InvalidatePublicPhotoCachesAsync(
             publicQueryCache, coreSitemapService, outputCacheStore, cancellationToken);
 
-        return RedirectWithMessage(id, "Photo approved and published to the gallery.", "success");
+        return RedirectWithMessage(id, "Photo approved and published to the gallery.", AdminMessageKind.Success);
     }
 
     public async Task<IActionResult> OnPostRejectAsync(Guid id, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(RejectionReason))
         {
-            TempData["PhotoSubmissionMessage"] = "A rejection reason is required.";
-            TempData["PhotoSubmissionMessageKind"] = "error";
+            AdminStatusMessage.PhotoSubmission.Set(TempData, "A rejection reason is required.", AdminMessageKind.Error);
             return Redirect($"/admin/photo-submissions/{id}");
         }
 
@@ -77,8 +76,7 @@ public sealed class ActionModel(
     {
         if (string.IsNullOrWhiteSpace(ReviewNotes))
         {
-            TempData["PhotoSubmissionMessage"] = "A note is required when requesting changes.";
-            TempData["PhotoSubmissionMessageKind"] = "error";
+            AdminStatusMessage.PhotoSubmission.Set(TempData, "A note is required when requesting changes.", AdminMessageKind.Error);
             return Redirect($"/admin/photo-submissions/{id}");
         }
 
@@ -126,13 +124,11 @@ public sealed class ActionModel(
                 return NotFound();
             }
 
-            TempData["PhotoSubmissionMessage"] = successMessage;
-            TempData["PhotoSubmissionMessageKind"] = "success";
+            AdminStatusMessage.PhotoSubmission.Set(TempData, successMessage, AdminMessageKind.Success);
         }
         catch (InvalidOperationException ex)
         {
-            TempData["PhotoSubmissionMessage"] = ex.Message;
-            TempData["PhotoSubmissionMessageKind"] = "error";
+            AdminStatusMessage.PhotoSubmission.Set(TempData, ex.Message, AdminMessageKind.Error);
         }
 
         return Redirect($"/admin/photo-submissions/{id}");
@@ -140,8 +136,7 @@ public sealed class ActionModel(
 
     private IActionResult RedirectWithMessage(Guid id, string message, string kind)
     {
-        TempData["PhotoSubmissionMessage"] = message;
-        TempData["PhotoSubmissionMessageKind"] = kind;
+        AdminStatusMessage.PhotoSubmission.Set(TempData, message, kind);
         return Redirect($"/admin/photo-submissions/{id}");
     }
 }

@@ -29,8 +29,8 @@ public sealed class DetailModel(
             Suggestion.UrlHash,
             cancellationToken);
 
-        StatusMessage = TempData["NewsSuggestionMessage"] as string;
-        StatusMessageKind = TempData["NewsSuggestionMessageKind"] as string;
+        StatusMessage = AdminStatusMessage.NewsSuggestion.ReadMessage(TempData);
+        StatusMessageKind = AdminStatusMessage.NewsSuggestion.ReadKind(TempData);
         ViewData["Title"] = $"Review suggestion — {Suggestion.Title ?? Suggestion.Url}";
         Breadcrumbs = AdminBreadcrumbs.Page("News suggestions", "/admin/news-suggestions", "Review news suggestion");
         return Page();

@@ -35,8 +35,8 @@ public sealed class ReviewModel(INewsDiscoveryRepository discoveryRepository) : 
             return NotFound();
         }
 
-        StatusMessage = TempData["DiscoveryMessage"] as string;
-        StatusMessageKind = TempData["DiscoveryMessageKind"] as string;
+        StatusMessage = AdminStatusMessage.Discovery.ReadMessage(TempData);
+        StatusMessageKind = AdminStatusMessage.Discovery.ReadKind(TempData);
 
         ViewData["Title"] = $"Review candidate #{id}";
         Breadcrumbs = AdminBreadcrumbs.Page("AI discovery", "/admin/news-discovery", ViewData["Title"]!.ToString()!);

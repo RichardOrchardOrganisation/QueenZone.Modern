@@ -59,7 +59,7 @@ public sealed class HelpRequestRateLimiterTests
     {
         return new HelpRequestRateLimiter(
             new MemoryCache(new MemoryCacheOptions()),
-            TimeProvider.System,
+            new FixedTimeProvider(DateTimeOffset.UnixEpoch),
             Options.Create(new HelpRequestOptions
             {
                 MaxAnonymousPerIpPerHour = maxPerHour,

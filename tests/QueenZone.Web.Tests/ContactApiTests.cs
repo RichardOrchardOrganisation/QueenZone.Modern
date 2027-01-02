@@ -156,6 +156,7 @@ public sealed class ContactApiTests :
         var limited = variants.Get(WebHostVariants.TestingHelpAnonymousRateLimit1);
         using var client = limited.CreateAnonymousClient();
         var stamp = await ReadFormStampAsync(client);
+        limited.Clock!.SetUtcNow(new DateTimeOffset(2027, 1, 2, 4, 59, 59, 950, TimeSpan.Zero));
 
         using var first = await client.PostAsJsonAsync(
             ContactApiEndpoints.Path,
@@ -171,6 +172,12 @@ public sealed class ContactApiTests :
         var problem = await second.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(StatusCodes.Status429TooManyRequests, problem.GetProperty("status").GetInt32());
         Assert.Contains("Too many", problem.GetProperty("detail").GetString(), StringComparison.OrdinalIgnoreCase);
+
+        limited.Clock.Advance(TimeSpan.FromMilliseconds(100));
+        using var nextHour = await client.PostAsJsonAsync(
+            ContactApiEndpoints.Path,
+            GuestBody(await ReadFormStampAsync(client), "First contact in the next hour"));
+        Assert.Equal(HttpStatusCode.OK, nextHour.StatusCode);
     }
 
     [Fact]
@@ -268,6 +275,7 @@ public sealed class ContactApiTests :
             message = "This is a valid message to the site administrator.",
             formStamp = stamp,
         };
+        limited.Clock!.SetUtcNow(new DateTimeOffset(2027, 1, 2, 4, 11, 59, 950, TimeSpan.Zero));
         using var first = await client.PostAsJsonAsync(ContactApiEndpoints.Path, request);
         using var second = await client.PostAsJsonAsync(ContactApiEndpoints.Path, request);
 
@@ -276,6 +284,10 @@ public sealed class ContactApiTests :
         var list = await limited.Services.GetRequiredService<IHelpRequestRepository>()
             .ListAsync(HelpRequestStatus.Open, 1, 20);
         Assert.Single(list.Items, item => item.MemberId == member.Id);
+
+        limited.Clock.Advance(TimeSpan.FromMilliseconds(100));
+        using var nextMinute = await client.PostAsJsonAsync(ContactApiEndpoints.Path, request);
+        Assert.Equal(HttpStatusCode.OK, nextMinute.StatusCode);
     }
 
     [Fact]

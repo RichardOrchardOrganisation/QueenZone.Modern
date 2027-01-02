@@ -43,18 +43,18 @@ public sealed class ActionModel(
 
         if (!NewsSuggestionStatus.IsActive(suggestion.Status))
         {
-            return RedirectWithMessage(id, "Only pending suggestions can be marked as duplicates.", "error");
+            return RedirectWithMessage(id, "Only pending suggestions can be marked as duplicates.", AdminMessageKind.Error);
         }
 
         if (DuplicateCandidateId is not int candidateId || candidateId <= 0)
         {
-            return RedirectWithMessage(id, "A valid discovery candidate ID is required.", "error");
+            return RedirectWithMessage(id, "A valid discovery candidate ID is required.", AdminMessageKind.Error);
         }
 
         var candidate = await newsDiscoveryRepository.GetCandidateByIdAsync(candidateId, cancellationToken);
         if (candidate is null)
         {
-            return RedirectWithMessage(id, "Discovery candidate was not found.", "error");
+            return RedirectWithMessage(id, "Discovery candidate was not found.", AdminMessageKind.Error);
         }
 
         var updated = await newsSuggestionRepository.MarkDuplicateAsync(
@@ -68,8 +68,7 @@ public sealed class ActionModel(
             return NotFound();
         }
 
-        TempData["NewsSuggestionMessage"] = "Suggestion marked as duplicate.";
-        TempData["NewsSuggestionMessageKind"] = "success";
+        AdminStatusMessage.NewsSuggestion.Set(TempData, "Suggestion marked as duplicate.", AdminMessageKind.Success);
         return Redirect($"/admin/news-suggestions/{id}");
     }
 
@@ -83,7 +82,7 @@ public sealed class ActionModel(
 
         if (!NewsSuggestionStatus.IsActive(suggestion.Status))
         {
-            return RedirectWithMessage(id, "Only pending suggestions can be promoted.", "error");
+            return RedirectWithMessage(id, "Only pending suggestions can be promoted.", AdminMessageKind.Error);
         }
 
         var adminDraft = NewsSuggestionPromoteDraft.Build(suggestion);
@@ -93,7 +92,7 @@ public sealed class ActionModel(
         var validationErrors = NewsValidation.ValidateDraft(adminDraft, slugInUse);
         if (validationErrors.Count > 0)
         {
-            return RedirectWithMessage(id, string.Join(" ", validationErrors), "error");
+            return RedirectWithMessage(id, string.Join(" ", validationErrors), AdminMessageKind.Error);
         }
 
         int newsId;
@@ -108,11 +107,11 @@ public sealed class ActionModel(
         }
         catch (AdminNewsPromotionException ex)
         {
-            return RedirectWithMessage(id, ex.Message, "error");
+            return RedirectWithMessage(id, ex.Message, AdminMessageKind.Error);
         }
         catch (OptimisticConcurrencyException)
         {
-            return RedirectWithMessage(id, OptimisticConcurrencyException.UserMessage, "error");
+            return RedirectWithMessage(id, OptimisticConcurrencyException.UserMessage, AdminMessageKind.Error);
         }
 
         return Redirect($"/admin/news/{newsId}/edit");
@@ -137,13 +136,11 @@ public sealed class ActionModel(
                 return NotFound();
             }
 
-            TempData["NewsSuggestionMessage"] = successMessage;
-            TempData["NewsSuggestionMessageKind"] = "success";
+            AdminStatusMessage.NewsSuggestion.Set(TempData, successMessage, AdminMessageKind.Success);
         }
         catch (ArgumentException ex)
         {
-            TempData["NewsSuggestionMessage"] = ex.Message;
-            TempData["NewsSuggestionMessageKind"] = "error";
+            AdminStatusMessage.NewsSuggestion.Set(TempData, ex.Message, AdminMessageKind.Error);
         }
 
         return Redirect($"/admin/news-suggestions/{id}");
@@ -151,8 +148,7 @@ public sealed class ActionModel(
 
     private IActionResult RedirectWithMessage(Guid id, string message, string kind)
     {
-        TempData["NewsSuggestionMessage"] = message;
-        TempData["NewsSuggestionMessageKind"] = kind;
+        AdminStatusMessage.NewsSuggestion.Set(TempData, message, kind);
         return Redirect($"/admin/news-suggestions/{id}");
     }
 }

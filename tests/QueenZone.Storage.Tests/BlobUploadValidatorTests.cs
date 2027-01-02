@@ -7,6 +7,24 @@ public sealed class BlobUploadValidatorTests
     private readonly BlobUploadValidator validator = new(new BlobUploadOptions());
 
     [Fact]
+    public void Image_policies_keep_container_specific_formats_and_independent_defaults()
+    {
+        var options = new BlobUploadOptions();
+        var policies = new BlobUploadValidator(options);
+        string[] webImages = ["image/jpeg", "image/png", "image/gif", "image/webp"];
+
+        Assert.Equal(webImages, options.DefaultAllowedContentTypes);
+        Assert.Equal(["image/jpeg", "image/png", "image/webp"], policies.GetAllowedContentTypes(BlobUploadContainers.Avatars));
+        Assert.Equal(["image/jpeg", "image/png", "image/webp", "image/tiff"], policies.GetAllowedContentTypes(BlobUploadContainers.Photos));
+
+        options.DefaultAllowedContentTypes.Clear();
+        Assert.Equal(webImages, policies.GetAllowedContentTypes(BlobUploadContainers.Articles));
+        var forum = policies.GetAllowedContentTypes(BlobUploadContainers.Forum);
+        Assert.Equal(webImages, forum.Where(type => type.StartsWith("image/", StringComparison.Ordinal)));
+        Assert.Equal(webImages, new BlobUploadOptions().DefaultAllowedContentTypes);
+    }
+
+    [Fact]
     public void Rejects_unknown_container()
     {
         var ex = Assert.Throws<BlobUploadException>(() => validator.EnsureKnownContainer("legacy-photos"));

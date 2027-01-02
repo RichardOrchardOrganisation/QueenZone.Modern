@@ -174,8 +174,10 @@ public sealed class ActionModel(
 
         if (!draftGenerationService.IsAiEnabled)
         {
-            TempData["DiscoveryMessage"] = "Draft generation requires OpenRouter configuration on the web app.";
-            TempData["DiscoveryMessageKind"] = "error";
+            AdminStatusMessage.Discovery.Set(
+                TempData,
+                "Draft generation requires OpenRouter configuration on the web app.",
+                AdminMessageKind.Error);
             return Redirect($"/admin/news-discovery/{id}");
         }
 
@@ -190,8 +192,10 @@ public sealed class ActionModel(
 
             if (!prepared)
             {
-                TempData["DiscoveryMessage"] = "The candidate could not be moved into review before draft generation.";
-                TempData["DiscoveryMessageKind"] = "error";
+                AdminStatusMessage.Discovery.Set(
+                    TempData,
+                    "The candidate could not be moved into review before draft generation.",
+                    AdminMessageKind.Error);
                 return Redirect($"/admin/news-discovery/{id}");
             }
 
@@ -205,8 +209,7 @@ public sealed class ActionModel(
         var draftGenerationError = NewsCandidateWorkflow.GetDraftGenerationError(candidate.Status);
         if (!string.IsNullOrEmpty(draftGenerationError))
         {
-            TempData["DiscoveryMessage"] = draftGenerationError;
-            TempData["DiscoveryMessageKind"] = "error";
+            AdminStatusMessage.Discovery.Set(TempData, draftGenerationError, AdminMessageKind.Error);
             return Redirect($"/admin/news-discovery/{id}");
         }
 
@@ -229,15 +232,16 @@ public sealed class ActionModel(
 
             if (result.Succeeded && result.DraftId is not null)
             {
-                TempData["DiscoveryMessage"] = hadDraft
-                    ? "Draft regenerated successfully."
-                    : "Draft generated successfully.";
-                TempData["DiscoveryMessageKind"] = "success";
+                AdminStatusMessage.Discovery.Set(
+                    TempData,
+                    hadDraft
+                        ? "Draft regenerated successfully."
+                        : "Draft generated successfully.",
+                    AdminMessageKind.Success);
             }
             else
             {
-                TempData["DiscoveryMessage"] = $"Draft {operationName} did not produce a new draft.";
-                TempData["DiscoveryMessageKind"] = "error";
+                AdminStatusMessage.Discovery.Set(TempData, $"Draft {operationName} did not produce a new draft.", AdminMessageKind.Error);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -245,8 +249,7 @@ public sealed class ActionModel(
             logger.LogError(ex, "Draft generation failed for discovery candidate {CandidateId}", id);
             var hadDraft = await discoveryRepository.GetDraftByCandidateIdAsync(id, cancellationToken) is not null;
             var operationName = hadDraft ? "regeneration" : "generation";
-            TempData["DiscoveryMessage"] = $"Draft {operationName} failed: {ex.Message}";
-            TempData["DiscoveryMessageKind"] = "error";
+            AdminStatusMessage.Discovery.Set(TempData, $"Draft {operationName} failed: {ex.Message}", AdminMessageKind.Error);
         }
 
     }
@@ -255,8 +258,7 @@ public sealed class ActionModel(
     {
         if (!string.IsNullOrWhiteSpace(message))
         {
-            TempData["DiscoveryMessage"] = message;
-            TempData["DiscoveryMessageKind"] = "error";
+            AdminStatusMessage.Discovery.Set(TempData, message, AdminMessageKind.Error);
         }
 
         return Redirect($"/admin/news-discovery/{id}");
