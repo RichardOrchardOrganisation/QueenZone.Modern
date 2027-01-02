@@ -18,6 +18,8 @@ public sealed class NewsCandidateEntity
 
     public DateTime DiscoveredAt { get; set; }
 
+    public string? TitleHash { get; set; }
+
     public string? ContentHash { get; set; }
 
     public NewsCandidateStatus Status { get; set; }

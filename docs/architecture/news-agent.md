@@ -115,6 +115,18 @@ dotnet run --project src/QueenZone.NewsAgent.Worker -- discover-news --seed-sour
 dotnet run --project src/QueenZone.NewsAgent.Worker -- discover-news --triage-only
 ```
 
+### Backfill duplicate title keys
+
+Apply the `IndexNewsCandidateTitleHash` migration before deploying the new web host or workers. The nullable column allows older workers to keep writing during rollout. New candidates use the existing .NET title normalization, including invariant casing and whitespace folding. While any keys are missing, duplicate detection checks unkeyed titles in pages of 128 before choosing the earliest eligible match.
+
+After updating the writers, verify the configured QueenZoneLegacy target and rehearse on the SQL Express mirror. Count pending rows with `SELECT COUNT(*) FROM dbo.NewsCandidates WHERE TitleHash IS NULL`. Run the following command in an approved maintenance window.
+
+```powershell
+dotnet run --project src/QueenZone.NewsAgent.Worker -- backfill-news-title-hashes --apply
+```
+
+Each batch commits independently and updates only missing title hashes. Rerun after an interruption or a late write from an older worker. Confirm the pending count reaches zero and another run updates zero rows. On rollback, revert the application first and leave the nullable column and index in place while any updated process still uses them.
+
 ## Scheduled runs
 
 For Task Scheduler, Azure Container Apps Jobs, Functions, or WebJobs, see **`docs/architecture/news-agent-scheduling.md`**.
