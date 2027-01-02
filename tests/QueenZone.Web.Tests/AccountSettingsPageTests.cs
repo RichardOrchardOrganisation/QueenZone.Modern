@@ -846,7 +846,7 @@ public sealed partial class AccountSettingsPageTests : IClassFixture<Inspectable
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync();
         Assert.Contains("<title>Account settings</title>", body);
-        Assert.Contains("required", body, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("Display name is required.", TestHtmlAssertions.SingleElement(body, "[data-valmsg-for='DisplayName']").TextContent);
         // Form value retained (empty after trim may show empty input; original name should not be silently reapplied as success).
         Assert.DoesNotContain("Display name updated.", body);
     }
@@ -895,6 +895,26 @@ public sealed partial class AccountSettingsPageTests : IClassFixture<Inspectable
         Assert.Contains("href=\"/following\"", body);
         Assert.Contains(">Following</a>", body);
         Assert.Contains("qz-avatar", body);
+    }
+
+    [Fact]
+    public async Task PostUploadAvatar_WithoutFile_ShowsOnlyTheAvatarErrorAndKeepsTheSavedName()
+    {
+        using var client = await CreateSignedInMemberClientAsync(
+            email: "settings-no-avatar@example.com",
+            displayName: "Avatar Fan",
+            subject: "google-settings-no-avatar");
+        var form = await client.GetStringAsync("/account/settings");
+        using var content = new MultipartFormDataContent();
+        content.Add(new StringContent(ExtractAntiforgeryToken(form)), "__RequestVerificationToken");
+
+        using var response = await client.PostAsync("/account/settings?handler=UploadAvatar", content);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Equal("Choose an image file to upload.", TestHtmlAssertions.SingleElement(body, "[data-valmsg-for='AvatarFile']").TextContent);
+        Assert.Empty(TestHtmlAssertions.SingleElement(body, "[data-valmsg-for='DisplayName']").TextContent);
+        Assert.Equal("Avatar Fan", TestHtmlAssertions.SingleElement(body, "input[name='DisplayName']").GetAttribute("value"));
     }
 
     [Fact]
