@@ -90,6 +90,7 @@
         "src/QueenZone.Web/Pages/Submit/News.cshtml"
       ],
       "specs": [
+        "tests/QueenZone.Web.E2E/AdminAccessMatrixTests.cs",
         "tests/QueenZone.Web.E2E/CommunitySubmissionWorkflowTests.cs"
       ],
       "selectors": [],

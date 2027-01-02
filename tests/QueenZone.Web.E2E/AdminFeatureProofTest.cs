@@ -85,6 +85,30 @@ public abstract class AdminFeatureProofTest : E2EPageTest
         }
     }
 
+    protected static async Task AssertDeniedWithTokenAsync(
+        IPage actor, string path, string handler, int status, string privateText, string attempted)
+    {
+        var token = await actor.Locator("input[name=__RequestVerificationToken]").First.InputValueAsync();
+        Assert.That(token, Is.Not.Empty);
+        var api = actor.Context.APIRequest;
+        var fields = api.CreateFormData();
+        fields.Set("__RequestVerificationToken", token);
+        fields.Set("Input.Body", attempted);
+        fields.Set("Reason", attempted);
+        fields.Set("reviewNotes", attempted);
+        fields.Set("StoryUrl", $"https://example.com/{attempted}");
+        fields.Set("Title", attempted);
+        var get = await api.GetAsync(path, new() { MaxRedirects = 0 });
+        var post = await api.PostAsync(handler, new() { Form = fields, MaxRedirects = 0 });
+        foreach (var response in new[] { get, post })
+        {
+            Assert.That(response.Status, Is.EqualTo(status), response.Url);
+            if (status == 302)
+                Assert.That(new Uri(new Uri(BaseUrl), response.Headers["location"]).AbsolutePath, Is.EqualTo("/account/login"));
+            Assert.That((await response.TextAsync()).Contains(privateText, StringComparison.Ordinal), Is.False, response.Url);
+        }
+    }
+
     private async Task AssertDeniedAccessAsync(Uri target, bool post)
     {
         await using var anonymous = await Playwright.APIRequest.NewContextAsync();
