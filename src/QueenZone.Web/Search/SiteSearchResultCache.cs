@@ -40,7 +40,7 @@ public sealed class SiteSearchResultCache : IDisposable
 
     internal sealed class InflightSearch(Func<InflightSearch, Task<SiteSearchPage>> fetch) : IDisposable
     {
-        private readonly object gate = new();
+        private readonly Lock gate = new();
         private readonly CancellationTokenSource cancellation = new();
         private int waiters;
         private bool completed;

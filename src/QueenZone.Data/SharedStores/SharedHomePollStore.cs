@@ -4,7 +4,7 @@ namespace QueenZone.Data;
 
 public sealed class SharedHomePollStore
 {
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private readonly List<HomePollEntity> polls = [];
     private readonly List<HomePollVoteEntity> votes = [];
 

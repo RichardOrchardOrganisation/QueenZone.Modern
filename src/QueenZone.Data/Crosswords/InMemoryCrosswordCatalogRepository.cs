@@ -4,7 +4,7 @@ namespace QueenZone.Data;
 
 public sealed class InMemoryCrosswordCatalogRepository(TimeProvider clock) : ICrosswordCatalogRepository
 {
-    private readonly object gate = new();
+    private readonly Lock gate = new();
     internal event Action<CrosswordCatalogItem>? ResetInProgress;
     private readonly Dictionary<Guid, CrosswordEntity> puzzles = [];
     private readonly Dictionary<Guid, List<CrosswordAuditItem>> audit = [];

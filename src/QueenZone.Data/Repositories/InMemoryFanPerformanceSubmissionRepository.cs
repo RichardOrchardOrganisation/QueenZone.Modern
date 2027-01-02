@@ -4,7 +4,7 @@ namespace QueenZone.Data;
 
 public sealed class InMemoryFanPerformanceSubmissionRepository : IFanPerformanceSubmissionRepository
 {
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private readonly List<FanPerformanceSubmissionEntity> submissions = [];
     private readonly List<FanPerformanceSubmissionAuditLogEntity> auditLogs = [];
     private readonly Func<Guid, MemberAccount?>? resolveMember;

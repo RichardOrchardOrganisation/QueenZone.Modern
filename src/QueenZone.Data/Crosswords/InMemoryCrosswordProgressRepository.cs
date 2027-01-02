@@ -4,7 +4,7 @@ namespace QueenZone.Data;
 
 public sealed class InMemoryCrosswordProgressRepository : ICrosswordProgressRepository
 {
-    private readonly object gate = new();
+    private readonly Lock gate = new();
     private readonly Dictionary<(Guid Puzzle, Guid Member), CrosswordProgressEntity> progress = [];
     private readonly Dictionary<(Guid Puzzle, Guid Member), CrosswordCompletionEntity> completions = [];
 

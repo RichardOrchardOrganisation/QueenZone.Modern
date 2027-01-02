@@ -2,7 +2,7 @@ namespace QueenZone.Data;
 
 public sealed class SharedQueenHistoryStore
 {
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private readonly List<QueenHistoryEvent> events = [];
     private int nextId = 1;
 

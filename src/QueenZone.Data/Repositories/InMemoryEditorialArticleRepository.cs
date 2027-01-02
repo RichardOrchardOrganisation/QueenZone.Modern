@@ -2,7 +2,7 @@ namespace QueenZone.Data;
 
 public sealed class InMemoryEditorialArticleRepository(TimeProvider? timeProvider = null) : IEditorialArticleRepository
 {
-    private readonly object gate = new();
+    private readonly Lock gate = new();
     private readonly Dictionary<Guid, EditorialArticle> rows = [];
     private readonly Dictionary<Guid, EditorialArticle> live = [];
     private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;

@@ -4,7 +4,7 @@ namespace QueenZone.Data;
 
 public sealed class InMemoryArticleSubmissionRepository : IArticleSubmissionRepository
 {
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private readonly List<ArticleSubmissionEntity> submissions = [];
     private readonly Func<Guid, MemberAccount?>? resolveMember;
 

@@ -5,7 +5,7 @@ namespace QueenZone.Web;
 /// <summary>Process-local rolling IP counters. Addresses never leave the in-memory keys.</summary>
 public sealed class ForumPostIpCounter(TimeProvider timeProvider)
 {
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private readonly Dictionary<IPAddress, Queue<(DateTimeOffset At, bool IsNew)>> buckets = [];
     private DateTimeOffset nextSweep;
 

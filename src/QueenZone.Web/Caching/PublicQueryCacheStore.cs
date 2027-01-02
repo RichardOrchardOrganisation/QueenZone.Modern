@@ -25,7 +25,7 @@ public sealed class PublicQueryCacheStore(
     /// and returns to zero when loads finish. Completed keys and semaphores are not retained.
     /// </summary>
     private static readonly Dictionary<string, LoadGate> LoadGates = new(StringComparer.Ordinal);
-    private static readonly object LoadGatesSync = new();
+    private static readonly Lock LoadGatesSync = new();
 
     internal string GetNewsCacheVersion() => GetOrInitVersion(PublicQueryCacheKeys.NewsVersion);
 

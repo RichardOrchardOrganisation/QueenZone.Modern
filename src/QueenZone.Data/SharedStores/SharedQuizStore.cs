@@ -4,7 +4,7 @@ namespace QueenZone.Data;
 
 public sealed class SharedQuizStore
 {
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private readonly List<QuizEntity> quizzes = [];
     private readonly List<QuizAttemptEntity> attempts = [];
     private readonly List<QuizSprintRunEntity> sprintRuns = [];

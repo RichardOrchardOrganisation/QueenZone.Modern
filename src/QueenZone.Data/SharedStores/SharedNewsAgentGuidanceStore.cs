@@ -4,7 +4,7 @@ namespace QueenZone.Data;
 
 public sealed class SharedNewsAgentGuidanceStore
 {
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private readonly List<NewsAgentGuidanceRevisionEntity> revisions = [];
     private int nextId = 1;
 

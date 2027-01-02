@@ -4,7 +4,7 @@ namespace QueenZone.Data;
 
 public sealed class InMemoryHelpRequestRepository : IHelpRequestRepository
 {
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private readonly List<HelpRequestEntity> requests = [];
     private readonly List<HelpRequestReplyEntity> replies = [];
 

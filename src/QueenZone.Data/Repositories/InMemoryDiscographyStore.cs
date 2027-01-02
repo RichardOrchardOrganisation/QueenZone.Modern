@@ -9,7 +9,7 @@ public sealed class InMemoryDiscographyStore
 {
     public static readonly IReadOnlyList<AdminArtist> Artists = [new(1, "Queen")];
 
-    private readonly object gate = new();
+    private readonly Lock gate = new();
     private readonly List<AlbumState> albums;
     private int nextSongId;
 

@@ -5,7 +5,7 @@ namespace QueenZone.Data;
 public sealed class InMemoryFanPerformanceReportRepository : IFanPerformanceReportRepository
 {
     private readonly TimeProvider clock;
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private readonly List<FanPerformanceReportEntity> reports = [];
     private readonly Func<Guid, MemberAccount?>? resolveMember;
 
