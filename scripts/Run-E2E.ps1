@@ -39,6 +39,9 @@
   Do not publish or start a local app; attach to whatever is already listening at -BaseUrl.
   Ignored for LiveSite and DevJourney (which never start an app).
 
+.PARAMETER MatrixBrowser
+  Run only the bounded, local Deterministic engine checks. Accepts chromium, firefox or webkit.
+
 .PARAMETER CategoryFilter
   Optional substring narrowing the run to fully-qualified test names containing it (dotnet test
   `FullyQualifiedName~<value>`), combined with the mode's TestCategory filter. Lets a nightly
@@ -80,7 +83,10 @@ param(
     [switch] $SkipAppStart,
 
     [Parameter()]
-    [string] $CategoryFilter = ""
+    [string] $CategoryFilter = "",
+
+    [ValidateSet("chromium", "firefox", "webkit")]
+    [string] $MatrixBrowser
 )
 
 Set-StrictMode -Version Latest
@@ -489,6 +495,9 @@ function Update-SqlExpressMirrorMigrations {
 
 # --- Mode resolution -----------------------------------------------------------
 
+if ($MatrixBrowser -and ($Mode -ne "Deterministic" -or $CategoryFilter -or $SkipAppStart -or $BaseUrl -notmatch '^http://127\.0\.0\.1:\d+/?$')) {
+    throw "MatrixBrowser requires local Deterministic mode without a category filter."
+}
 $BaseUrl = $BaseUrl.TrimEnd("/")
 if ([string]::IsNullOrWhiteSpace($BaseUrl)) {
     throw "BaseUrl must be a non-empty http(s) URL."
@@ -504,6 +513,20 @@ switch ($Mode) {
         $startsApp = -not $SkipAppStart
         $aspNetEnvironment = "Testing"
         $testFilter = "TestCategory=Deterministic"
+        if ($MatrixBrowser) {
+            $MatrixBrowser = $MatrixBrowser.ToLowerInvariant()
+            $matrixMethods = @(
+                "SmokeTests.NewsArchive_Pagination_NavigatesToNextPage",
+                "SmokeTests.Search_SubmitsKnownQuery_PersistsFilterAndOpensResult",
+                "SmokeTests.MobileViewport_OpensNavigationMenu",
+                "ForumPostingWorkflowTests.MemberCanCreateTopicAndReply",
+                "ForumPostingWorkflowTests.MemberCanCreateTopicWithPoll",
+                "AccountSettingsAvatarTests.ProfileEditsPersistAfterReload",
+                "PhotographyLightboxTests.PhotoDetail_ArrowRight_GoesToNextImage"
+            )
+            $selection = ($matrixMethods | ForEach-Object { "FullyQualifiedName~$_" }) -join "|"
+            $testFilter = "$testFilter&($selection)"
+        }
     }
     "RealData" {
         $startsApp = -not $SkipAppStart
@@ -570,10 +593,11 @@ if (-not (Test-Path $playwrightScript)) {
     throw "Playwright installer not found at $playwrightScript. Build the E2E project first (omit -NoBuild)."
 }
 
-Write-Information -InformationAction Continue "Installing Playwright Chromium via generated playwright.ps1 ..."
-& $playwrightScript install chromium
+$engine = if ($MatrixBrowser) { $MatrixBrowser } else { "chromium" }
+Write-Information -InformationAction Continue "Installing Playwright $engine via generated playwright.ps1 ..."
+& $playwrightScript install $engine
 if ($LASTEXITCODE -ne 0) {
-    throw "playwright.ps1 install chromium failed with exit code $LASTEXITCODE"
+    throw "playwright.ps1 install $engine failed with exit code $LASTEXITCODE"
 }
 
 if ($startsApp) {
@@ -666,9 +690,39 @@ try {
         Write-Information -InformationAction Continue "DevJourney: single NUnit worker against https://dev.queenzone.org."
     }
 
+    if ($MatrixBrowser) {
+        $env:E2E_EXPECTED_ENGINE = $engine
+        $matrixRoot = Join-Path $repoRoot "test-results/browser-matrix/$engine"
+        $results = Join-Path $matrixRoot ([Guid]::NewGuid().ToString("N"))
+        $testArgs[[Array]::IndexOf($testArgs, "--results-directory") + 1] = $results
+        $testArgs[[Array]::IndexOf($testArgs, "--logger") + 1] = "trx;LogFileName=matrix.trx"
+        $testArgs += @("--", "NUnit.NumberOfTestWorkers=1", "Playwright.BrowserName=$engine")
+        $timer = [Diagnostics.Stopwatch]::StartNew()
+    }
     Write-Information -InformationAction Continue ">> dotnet $($testArgs -join ' ')"
     & dotnet @testArgs
     $testExitCode = $LASTEXITCODE
+    if ($MatrixBrowser) {
+        $timer.Stop()
+        $output = Join-Path $matrixRoot "safe/results.json"
+        & (Join-Path $PSScriptRoot "Export-SafeTestReports.ps1") -ResultsDirectory $results -OutputPath $output
+        if (!(Test-Path (Join-Path $results "matrix.trx"))) { throw "Matrix produced no TRX." }
+        $rows = @(Get-Content $output -Raw | ConvertFrom-Json)
+        $os = if (Test-IsMacOS) { "macOS" } else { "Windows" }
+        $summary = "Playwright $engine on $os - $($rows.Count) cases in $([math]::Round($timer.Elapsed.TotalSeconds, 1)) seconds."
+        Write-Host $summary
+        if ($env:GITHUB_STEP_SUMMARY) { Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $summary -Encoding UTF8 }
+        # NUnit includes arguments in parameterized TRX names. Keep them out of the exported report.
+        [xml]$report = Get-Content -LiteralPath (Join-Path $results "matrix.trx") -Raw -Encoding UTF8
+        $executed = @(foreach ($definition in $report.SelectNodes("//*[local-name()='TestMethod']")) {
+            $definition.GetAttribute("className") + "." + $definition.GetAttribute("name").Split('(')[0]
+        })
+        foreach ($method in $matrixMethods) {
+            if ("QueenZone.Web.E2E.$method" -cnotin $executed) { throw "Missing matrix method $method." }
+        }
+        $assembly = Join-Path (Split-Path $playwrightScript) "QueenZone.Web.E2E.dll"
+        & (Join-Path $PSScriptRoot "Assert-E2ESelection.ps1") -Assembly $assembly -Filter $testFilter -Trx (Join-Path $results "matrix.trx") -Subset
+    }
     if ($testExitCode -ne 0) {
         throw "dotnet test failed with exit code $testExitCode"
     }
@@ -681,6 +735,7 @@ try {
     Write-Information -InformationAction Continue "Run-E2E completed successfully (mode=$Mode)."
 }
 finally {
+    if ($MatrixBrowser) { Remove-Item Env:E2E_EXPECTED_ENGINE -ErrorAction SilentlyContinue }
     Stop-StartedApp
 }
 

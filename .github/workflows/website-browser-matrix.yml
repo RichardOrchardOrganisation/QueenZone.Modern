@@ -1,0 +1,46 @@
+name: Website browser matrix
+
+on:
+  schedule:
+    - cron: "35 11 * * 2,5"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website-browser-matrix
+  cancel-in-progress: false
+
+jobs:
+  journeys:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, macOS, queenzone]
+    timeout-minutes: 25
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    name: Website journeys (${{ matrix.browser }}, macOS)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install .NET 11
+        shell: pwsh
+        run: ./scripts/Install-DotnetSdkUserLocal.ps1 -Channel 11.0 -Quality GA
+      - name: Run isolated browser journeys
+        shell: pwsh
+        env:
+          SIXLABORS_LICENSE_KEY: ${{ secrets.SIXLABORS_LICENSE_KEY }}
+          ENGINE: ${{ matrix.browser }}
+        run: ./scripts/Run-E2E.ps1 -Mode Deterministic -MatrixBrowser $env:ENGINE -BaseUrl http://127.0.0.1:5297
+      - name: Upload sanitized outcomes
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: website-${{ matrix.browser }}-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: test-results/browser-matrix/${{ matrix.browser }}/safe/results.json
+          if-no-files-found: error
+          retention-days: 7

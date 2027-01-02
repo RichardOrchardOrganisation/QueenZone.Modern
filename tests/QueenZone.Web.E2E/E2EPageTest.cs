@@ -54,6 +54,9 @@ public abstract class E2EPageTest : PageTest
     [SetUp]
     public async Task StartTracingAsync()
     {
+        var engine = Environment.GetEnvironmentVariable("E2E_EXPECTED_ENGINE");
+        if (!string.IsNullOrEmpty(engine))
+            Assert.That(Browser.BrowserType.Name, Is.EqualTo(engine), "Playwright selected an unexpected engine.");
         _extraContexts.Clear();
         _documentNavigationUrls.Clear();
         Page.Request += RecordDocumentNavigation;
