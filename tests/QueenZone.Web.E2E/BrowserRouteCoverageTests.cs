@@ -53,22 +53,59 @@ public class BrowserRouteCoverageTests
         return selected;
     }
 
+    private static IEnumerable<JsonElement> WebEntries()
+    {
+        var directory = Path.Combine(ProjectDirectory(), "../../docs/feature-map/web");
+        foreach (var file in Directory.EnumerateFiles(directory, "*.json"))
+        {
+            using var map = JsonDocument.Parse(File.ReadAllText(file));
+            foreach (var entry in map.RootElement.GetProperty("entries").EnumerateArray())
+            {
+                yield return entry.Clone();
+            }
+        }
+    }
+
+    private static bool IsMapped(JsonElement entry, string page, string suite, string test)
+    {
+        bool Contains(string key, string value) => entry.TryGetProperty(key, out var items)
+            && items.EnumerateArray().Any(item => item.GetString() == value);
+        var samePage = entry.GetProperty("page").GetString() == page;
+        return suite == E2ECategories.RealData
+            ? (samePage || Contains("realDataPages", page)) && Contains("realDataCases", test)
+            : samePage && Contains("specs", $"tests/QueenZone.Web.E2E/{test.Split('.')[0]}.cs");
+    }
+
     [Test]
     public void MappedCasesAreRunnableInTheNamedSuite()
     {
         var path = Path.Combine(ProjectDirectory(), "../../docs/feature-map/browser-routes.json");
         using var rows = JsonDocument.Parse(File.ReadAllText(path));
         var errors = new List<string>();
+        var entries = WebEntries().ToArray();
         foreach (var row in rows.RootElement.EnumerateArray())
         {
-            var kind = row.GetProperty("kind").GetString()!;
-            if (kind == "exception")
+            var page = row.GetProperty("page").GetString()!;
+            var evidence = row;
+            var pending = row.GetProperty("kind").GetString() == "exception";
+            if (pending && !row.TryGetProperty("whenMapped", out evidence))
             {
                 continue;
             }
 
-            var test = row.GetProperty("test").GetString()!;
-            var suite = row.GetProperty("suite").GetString()!;
+            var kind = evidence.GetProperty("kind").GetString()!;
+            var test = evidence.GetProperty("test").GetString()!;
+            var suite = evidence.GetProperty("suite").GetString()!;
+            if (pending && !entries.Any(entry => IsMapped(entry, page, suite, test)))
+            {
+                if (Cases.Value.Contains(test))
+                {
+                    errors.Add($"{page} {row.GetProperty("route")} — link {test} in the web feature map or update {path}");
+                }
+
+                continue;
+            }
+
             if (!Matches(test, suite, kind))
             {
                 errors.Add($"{row.GetProperty("page")} {row.GetProperty("route")} — update {suite} {test} in {path}");

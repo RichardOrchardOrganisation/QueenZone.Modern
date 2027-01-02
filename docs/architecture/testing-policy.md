@@ -400,6 +400,8 @@ The feature map workflow compares every Razor Page with [browser-routes.json](..
 
 Use `page-load`, `workflow`, `redirect` or `confirm-only` for the strongest behaviour actually asserted. Supply the exact suite and NUnit `Fixture.Case` name, including parameter values shown by `dotnet test tests/QueenZone.Web.E2E --list-tests`. A new exception requires a specific reason and a follow-up issue. Replace the exception fields when adding coverage. Keep file-level specs for Verify-Web. Reviewers should check that each named test actually exercises the route. Discovery verifies the reference, not the assertion's meaning.
 
+For the independently reviewed PRs under #2816, `whenMapped` records a proposed exact replacement. Until the sibling feature mapping lands the route remains an exception. The mapping must name the same page and deterministic fixture, or the exact `realDataCases` method for that page (including explicitly listed `realDataPages`). Discovery fails if the case and mapping disagree. Once both have landed, flatten the replacement into the row and remove the exception fields. For new work add an unconditional case with its tests in the same PR.
+
 - Run `node scripts/check-feature-map.mjs --routes` for the outstanding exceptions and changed routes. Use `--write` to refresh the generated feature index. It never approves routes automatically.
 - Run `node --test scripts/check-feature-map*.test.mjs` and `dotnet test tests/QueenZone.Web.E2E -c Release --filter FullyQualifiedName~BrowserRouteCoverageTests` with the normal build licence. Discovery checks all suites without starting a browser, accessing SQL or running any mapped journey.
 
