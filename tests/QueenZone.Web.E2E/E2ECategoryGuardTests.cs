@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.Json;
 using System.Runtime.CompilerServices;
 
 namespace QueenZone.Web.E2E;
@@ -325,6 +326,49 @@ public class E2ECategoryGuardTests
         Assert.That(yaml, Does.Contain("group: livesite-readonly-sweep"));
         Assert.That(yaml, Does.Not.Contain("prod-site"));
         Assert.That(yaml, Does.Not.Contain("group: deploy-"));
+    }
+
+    [Test]
+    public void RealDataMap_ReferencesRunnableTestsAndBothNightlyJobsUseTheMirror()
+    {
+        var methods = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var type in typeof(E2EPageTest).Assembly.GetTypes().Where(t => HasCategory(t, E2ECategories.RealData)))
+        {
+            Assert.That(type.IsDefined(typeof(IgnoreAttribute)) || type.IsDefined(typeof(ExplicitAttribute)), Is.False, type.Name);
+            foreach (var method in type.GetMethods().Where(m => m.IsDefined(typeof(TestAttribute)) ||
+                m.IsDefined(typeof(TestCaseAttribute)) || m.IsDefined(typeof(TestCaseSourceAttribute))))
+            {
+                var name = $"{type.Name}.{method.Name}";
+                Assert.That(method.IsDefined(typeof(IgnoreAttribute)) || method.IsDefined(typeof(ExplicitAttribute)), Is.False, name);
+                Assert.That(method.GetCustomAttributes<CategoryAttribute>().Any(a => a.Name == E2ECategories.ReadOnly
+                    && !HasCategory(type, E2ECategories.ReadOnly)), Is.False, name);
+                methods.Add(name);
+            }
+        }
+
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(RepoRoot(), "docs", "feature-map", "web"), "*.json"))
+        {
+            using var map = JsonDocument.Parse(File.ReadAllText(file));
+            foreach (var entry in map.RootElement.GetProperty("entries").EnumerateArray())
+            {
+                if (!entry.TryGetProperty("realDataCases", out var cases)) continue;
+                Assert.That(cases.GetArrayLength(), Is.Positive);
+                foreach (var item in cases.EnumerateArray())
+                    Assert.That(methods.Contains(item.GetString()!), Is.True, item.GetString());
+            }
+        }
+
+        var yaml = File.ReadAllText(Path.Combine(RepoRoot(), ".github", "workflows", "nightly-legacy-checks.yml"));
+        var matrix = yaml.Split("  ui-e2e-realdata:")[1].Split("  residue-check:")[0];
+        Assert.That(matrix, Does.Contain("needs.apply-ef-migrations-mirror.result == 'success'"));
+        Assert.That(matrix, Does.Contain("max-parallel: 1"));
+        Assert.That(matrix.Split("ASPNETCORE_ENVIRONMENT: E2E").Length, Is.EqualTo(3));
+        Assert.That(matrix.Split("Run-E2E.ps1 -Mode RealData").Length, Is.EqualTo(3));
+        Assert.That(matrix.Split("Database=queenzone_legacy_sync").Length, Is.EqualTo(3));
+        Assert.That(matrix, Does.Not.Contain("-Mode Deterministic"));
+        var script = File.ReadAllText(Path.Combine(RepoRoot(), "scripts", "Run-E2E.ps1"));
+        Assert.That(script, Does.Contain("Assert-SqlExpressMirrorConnection.ps1"));
+        Assert.That(script, Does.Contain("Assert-E2ESelection.ps1"));
     }
 
     private static bool IsNUnitFixture(Type type)

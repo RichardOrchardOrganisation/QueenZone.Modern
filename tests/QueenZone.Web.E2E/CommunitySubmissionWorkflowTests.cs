@@ -325,6 +325,33 @@ public partial class CommunitySubmissionWorkflowTests : RealDataPageTest
         await Expect(Page.GetByText("File content is not recognized as audio")).ToBeVisibleAsync();
     }
 
+    [Test]
+    public async Task CleanupAfterControlledFailure_RemovesOnlyOwnedRows()
+    {
+        var sibling = await CreateMemberAsync("sibling");
+        var failed = await CreateMemberAsync("controlled-failure");
+        try
+        {
+            try
+            {
+                throw new InvalidOperationException("Controlled interruption");
+            }
+            finally
+            {
+                await CleanupCreatedRowsAsync([failed.Marker]);
+            }
+        }
+        catch (InvalidOperationException ex) when (ex.Message == "Controlled interruption")
+        {
+            await using var db = RealDataDb.CreateContext();
+            Assert.That(await db.MemberAccounts.AnyAsync(m => m.Id == failed.Id), Is.False);
+            Assert.That(await db.MemberAccounts.AnyAsync(m => m.Id == sibling.Id), Is.True);
+        }
+        await RealDataCleanupAsync();
+        await using var check = RealDataDb.CreateContext();
+        Assert.That(await check.MemberAccounts.AnyAsync(m => m.Id == sibling.Id || m.Id == failed.Id), Is.False);
+    }
+
     /// <summary>
     /// Seeds a real <c>MemberAccounts</c> row (submission forms look the member up via
     /// <c>MemberAuthenticationService</c>/repositories, so a bare <c>X-Test-Member-Id</c> claim with no

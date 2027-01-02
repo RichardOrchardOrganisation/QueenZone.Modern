@@ -63,6 +63,8 @@ public sealed class EfLegacyProbeResidueTests
         Assert.False(string.IsNullOrWhiteSpace(FanPerformanceSubmissionAuditResidueQuery(dbContext).ToQueryString()));
         Assert.False(string.IsNullOrWhiteSpace(PhotoAdminAuditResidueQuery(dbContext).ToQueryString()));
         Assert.False(string.IsNullOrWhiteSpace(SearchDocumentResidueQuery(dbContext).ToQueryString()));
+        foreach (var (_, query) in BrowserResidue(dbContext))
+            Assert.False(string.IsNullOrWhiteSpace(query.ToQueryString()));
     }
 
     [Fact]
@@ -79,6 +81,8 @@ public sealed class EfLegacyProbeResidueTests
         await CreateExcludedResidueTestTablesAsync(dbContext);
 
         SeedUiTestResidue(dbContext);
+        dbContext.HomePolls.Add(new HomePollEntity { Id = Guid.NewGuid(), Question = UiTestMarker + "proof" });
+        dbContext.HelpRequests.Add(new HelpRequestEntity { Id = Guid.NewGuid(), Subject = UiTestMarker + "proof" });
         await dbContext.SaveChangesAsync();
 
         Assert.True(await NewsResidueQuery(dbContext).AnyAsync());
@@ -102,6 +106,9 @@ public sealed class EfLegacyProbeResidueTests
         Assert.True(await FanPerformanceSubmissionAuditResidueQuery(dbContext).AnyAsync());
         Assert.True(await PhotoAdminAuditResidueQuery(dbContext).AnyAsync());
         Assert.True(await SearchDocumentResidueQuery(dbContext).AnyAsync());
+        foreach (var (name, query) in BrowserResidue(dbContext))
+            if (name is "HomePolls" or "HelpRequests")
+                Assert.True(await query.AnyAsync(), name);
     }
 
     [Fact]
@@ -130,6 +137,17 @@ public sealed class EfLegacyProbeResidueTests
 
         await using var dbContext = CreateSqlServerContext(connectionString);
         dbContext.Database.SetCommandTimeout(QueenZoneSqlServerOptions.LongRunningCommandTimeoutSeconds);
+
+        foreach (var (name, query) in BrowserResidue(dbContext))
+            Assert.False(await query.AnyAsync(), $"Residue found in {name}.");
+        var legacy = await dbContext.Database.SqlQueryRaw<int>("""
+            SELECT CAST(COUNT(*) AS int) AS [Value] FROM (
+                SELECT 1 AS hit FROM dbo.FREDDIE_T WHERE Name LIKE 'uie2e-%'
+                UNION ALL
+                SELECT 1 FROM dbo.Q_STAGE_T WHERE TITLE LIKE 'uie2e-%'
+            ) AS browser_rows
+            """).SingleAsync();
+        Assert.Equal(0, legacy);
 
         Assert.False(await NewsResidueQuery(dbContext).AnyAsync(), "Residue found in NEWS_T.");
         Assert.False(await NewsAuditResidueQuery(dbContext).AnyAsync(), "Residue found in NewsAuditLog.");
@@ -386,6 +404,45 @@ public sealed class EfLegacyProbeResidueTests
             ", ",
             leftovers.Select(item => $"{item.ContentType} {item.SourceKey}"));
         return $"Residue found in SearchDocument: {details}.";
+    }
+
+    private static IEnumerable<(string Table, IQueryable<int> Query)> BrowserResidue(QueenZoneDbContext db)
+    {
+        var members = db.MemberAccounts.Where(m => m.Email.Contains(UiTestMarker)
+            || m.Email.StartsWith("deleted-e2e028180001")).Select(m => m.Id);
+        var home = db.HomePolls.Where(p => p.Question.StartsWith(UiTestMarker));
+        var forum = db.ForumPolls.Where(p => p.Question.StartsWith(UiTestMarker));
+        var reports = db.ForumPostReports.Where(r => r.PostBodySnapshot.Contains(UiTestMarker)
+            || r.ThreadTitleSnapshot.Contains(UiTestMarker) || members.Contains(r.ReporterMemberId));
+        var messages = db.PrivateMessageReports.Where(r => r.MessageBodySnapshot.Contains(UiTestMarker)
+            || members.Contains(r.ReporterMemberId));
+
+        yield return ("HomePolls", home.Select(_ => 1));
+        yield return ("HomePollOptions", db.HomePollOptions.Where(o => home.Any(p => p.Id == o.PollId)).Select(_ => 1));
+        yield return ("HomePollVotes", db.HomePollVotes.Where(v => home.Any(p => p.Id == v.PollId)).Select(_ => 1));
+        yield return ("ForumPolls", forum.Select(_ => 1));
+        yield return ("ForumPollOptions", db.ForumPollOptions.Where(o => forum.Any(p => p.Id == o.PollId)).Select(_ => 1));
+        yield return ("ForumPollVotes", db.ForumPollVotes.Where(v => forum.Any(p => p.Id == v.PollId)
+            || members.Contains(v.MemberAccountId)).Select(_ => 1));
+        yield return ("ForumPostReports", reports.Select(_ => 1));
+        yield return ("ForumPostReportAuditLogs", db.ForumPostReportAuditLogs.Where(a => reports.Any(r => r.Id == a.ReportId)
+            || (a.Details != null && a.Details.Contains(UiTestMarker))).Select(_ => 1));
+        yield return ("ForumModerationLogs", db.ForumModerationLogs.Where(a => a.Details != null
+            && a.Details.Contains(UiTestMarker)).Select(_ => 1));
+        yield return ("PrivateMessageReports", messages.Select(_ => 1));
+        yield return ("PrivateMessageReportAuditLogs", db.PrivateMessageReportAuditLogs.Where(a =>
+            messages.Any(r => r.Id == a.ReportId) || (a.Details != null && a.Details.Contains(UiTestMarker))).Select(_ => 1));
+        yield return ("FanPerformanceReports", db.FanPerformanceReports.Where(r =>
+            (r.TitleSnapshot != null && r.TitleSnapshot.Contains(UiTestMarker)) || members.Contains(r.ReporterMemberId)).Select(_ => 1));
+        yield return ("MemberSocialLinks", db.MemberSocialLinks.Where(l => members.Contains(l.MemberId)).Select(_ => 1));
+        yield return ("MemberTopicWatches", db.MemberTopicWatches.Where(w => members.Contains(w.MemberAccountId)).Select(_ => 1));
+        yield return ("MemberExternalLogins", db.MemberExternalLogins.Where(l => members.Contains(l.MemberAccountId)).Select(_ => 1));
+        yield return ("MemberDeletionBlobs", db.MemberDeletionBlobs.Where(b => members.Contains(b.MemberAccountId)).Select(_ => 1));
+        yield return ("HelpRequests", db.HelpRequests.Where(r => r.Subject.StartsWith(UiTestMarker)).Select(_ => 1));
+        yield return ("HelpRequestReplies", db.HelpRequestReplies.Where(r => r.ToEmail.StartsWith(UiTestMarker)).Select(_ => 1));
+        yield return ("QueenHistoryEvents", db.QueenHistoryEvents.Where(e => e.Title.StartsWith(UiTestMarker)).Select(_ => 1));
+        yield return ("Quotes", db.Quotes.Where(q => q.Text.StartsWith(UiTestMarker)).Select(_ => 1));
+        yield return ("TriviaFacts", db.TriviaFacts.Where(f => f.Text.Contains(UiTestMarker)).Select(_ => 1));
     }
 
     private static void SeedUiTestResidue(QueenZoneDbContext dbContext)

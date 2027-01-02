@@ -15,20 +15,17 @@ public class RealDataDbTests
     [Test]
     public void CreateContext_UsesLongRunningCommandTimeout()
     {
-        Environment.SetEnvironmentVariable(
-            "ConnectionStrings__QueenZoneLegacy",
-            "Server=(localdb)\\mssqllocaldb;Database=RealDataDbTimeoutTest;Trusted_Connection=True;TrustServerCertificate=True");
-        try
-        {
-            using var db = RealDataDb.CreateContext();
+        using var db = RealDataDb.CreateContext(@"Server=localhost\SQLEXPRESS;Database=queenzone_legacy_sync;Trusted_Connection=True");
+        Assert.That(db.Database.GetCommandTimeout(), Is.EqualTo(QueenZoneSqlServerOptions.LongRunningCommandTimeoutSeconds));
+    }
 
-            Assert.That(
-                db.Database.GetCommandTimeout(),
-                Is.EqualTo(QueenZoneSqlServerOptions.LongRunningCommandTimeoutSeconds));
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable("ConnectionStrings__QueenZoneLegacy", null);
-        }
+    [TestCase(null)]
+    [TestCase("")]
+    [TestCase(@"Server=localhost\SQLEXPRESS;Database=other")]
+    [TestCase("Server=example.database.windows.net;Database=queenzone_legacy_sync")]
+    [TestCase(@"Server=localhost\SQLEXPRESS;Data Source=example.invalid;Database=queenzone_legacy_sync")]
+    public void UnsafeTargetsFailBeforeOpeningConnections(string? value)
+    {
+        Assert.Throws<InvalidOperationException>(() => RealDataDb.CreateContext(value));
     }
 }

@@ -13,9 +13,11 @@ namespace QueenZone.Web.E2E;
 /// </summary>
 internal static class RealDataDb
 {
-    public static QueenZoneDbContext CreateContext()
+    public static QueenZoneDbContext CreateContext() =>
+        CreateContext(Environment.GetEnvironmentVariable("ConnectionStrings__QueenZoneLegacy"));
+
+    internal static QueenZoneDbContext CreateContext(string? connectionString)
     {
-        var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__QueenZoneLegacy");
         if (string.IsNullOrWhiteSpace(connectionString))
         {
             throw new InvalidOperationException(
@@ -23,6 +25,8 @@ internal static class RealDataDb
                 "Run via scripts/Run-E2E.ps1 -Mode RealData.");
         }
 
+        // Normalize SQL aliases before validating even when running dotnet test directly.
+        E2EConnectionGuard.EnsureSafe(new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(connectionString).ConnectionString);
         var options = new DbContextOptionsBuilder<QueenZoneDbContext>()
             .UseSqlServer(
                 connectionString,
