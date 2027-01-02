@@ -232,6 +232,11 @@ The following pages require confirm-only verification:
 - `web.admin.crosswords.editor` — Admin crossword editor (Pages/Admin/Crosswords/New.cshtml — /admin/crosswords/new)
 - `web.admin.crosswords.index` — Admin crossword index (Pages/Admin/Crosswords/Index.cshtml — /admin/crosswords)
 - `web.admin.crosswords.preview` — Admin crossword preview (Pages/Admin/Crosswords/Preview.cshtml — /admin/crosswords/{id:guid}/preview)
+- `web.admin.discovery.action` — Discovery review actions (Pages/Admin/NewsDiscovery/Action.cshtml — /admin/news-discovery)
+- `web.admin.discovery.edit` — Inspect generated draft (Pages/Admin/NewsDiscovery/EditDraft.cshtml — /admin/news-discovery/{id:int}/edit-draft)
+- `web.admin.discovery.guidance` — News agent editorial guidance (Pages/Admin/NewsDiscovery/PromptSettings.cshtml — /admin/news-discovery/prompt-settings)
+- `web.admin.discovery.queue` — News discovery queue (Pages/Admin/NewsDiscovery/Index.cshtml — /admin/news-discovery)
+- `web.admin.discovery.review` — Review a discovery candidate (Pages/Admin/NewsDiscovery/Review.cshtml — /admin/news-discovery/{id:int})
 - `web.admin.fanPerformanceReports.action` — Admin fan performance reports action (Pages/Admin/FanPerformanceReports/Action.cshtml — /admin/fan-performance-reports/{id:guid})
 - `web.admin.fanPerformanceReports.detail` — Admin fan performance reports detail (Pages/Admin/FanPerformanceReports/Detail.cshtml — /admin/fan-performance-reports/{id:guid})
 - `web.admin.fanPerformanceReports.index` — Admin fan performance reports index (Pages/Admin/FanPerformanceReports/Index.cshtml — /admin/fan-performance-reports)
@@ -284,7 +289,6 @@ _None._
 - `Pages/Admin/Discography/**`
 - `Pages/Admin/FreddieTributes/**`
 - `Pages/Admin/News/**`
-- `Pages/Admin/NewsDiscovery/**`
 - `Pages/Admin/Photos/**`
 - `Pages/Admin/Polls/**`
 - `Pages/Admin/Quizzes/**`
