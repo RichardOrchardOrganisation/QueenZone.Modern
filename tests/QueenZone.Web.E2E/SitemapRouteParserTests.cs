@@ -6,6 +6,34 @@ namespace QueenZone.Web.E2E;
 public class SitemapRouteParserTests
 {
     [Test]
+    public void Plan_PreservesRequiredRoutesWithoutSitemapSectionsAndDeduplicatesSamples()
+    {
+        var sections = new Dictionary<string, IReadOnlyList<string>> { ["empty"] = [] };
+        var plan = PublicSweepPlan.Build(sections);
+        foreach (var path in new[] { "/timeline", "/trivia", "/freddie-mercury-tribute", "/discography/rare-discography", "/articles", "/privacy" })
+            Assert.That(plan[path], Is.EqualTo("required"));
+        sections["core"] = ["/Timeline/", "/articles", "/news/42/example", "/news/42/example"];
+        var combined = PublicSweepPlan.Build(sections);
+        Assert.That(combined.Count, Is.EqualTo(plan.Count + 1));
+        Assert.That(combined["/news/42/example"], Is.EqualTo("core"));
+        Assert.That(PublicSweepPlan.Missing(combined.Keys, combined.Keys.Where(u => u != "/trivia")), Is.EqualTo(new[] { "/trivia" }));
+    }
+
+    [TestCase("//outside.example/page")]
+    [TestCase("https://outside.example/")]
+    [TestCase("javascript:alert(1)")]
+    [TestCase("https://www.queenzone.org//outside.example")]
+    [TestCase("/%5Coutside.example")]
+    [TestCase("/%2Foutside.example")]
+    [TestCase("/a/../admin")]
+    [TestCase("/admin/news")]
+    [TestCase("/account/logout")]
+    public void UnsafeSitemapTargetsAreRejectedBeforeNavigation(string value)
+    {
+        Assert.Throws<FormatException>(() => SitemapRouteParser.ParseUrlSetPaths($"<urlset><url><loc>{value}</loc></url></urlset>"));
+    }
+
+    [Test]
     public void ParseIndexPaths_ReturnsPathsFromAbsoluteLocations()
     {
         const string xml = """
