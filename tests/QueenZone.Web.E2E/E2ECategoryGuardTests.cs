@@ -129,6 +129,7 @@ public class E2ECategoryGuardTests
         var expected = new[]
         {
             nameof(AdminModerationWorkflowTests),
+            nameof(ArchiveEditorialMirrorTests),
             nameof(CommunitySubmissionWorkflowTests),
             nameof(ContentListsLiveSiteContentApiTests),
             nameof(DiscoveryLiveSiteContentApiTests),
