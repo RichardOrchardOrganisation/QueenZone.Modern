@@ -71,7 +71,7 @@ internal static class GeneratePhotoThumbsCommand
             catch (Exception ex)
             {
                 failed++;
-                await Console.Error.WriteLineAsync($"  FAIL pic_id={photo.PicId}: {ex.Message}");
+                await ToolArgs.WriteErrorAsync($"  FAIL pic_id={photo.PicId}: {ex.Message}");
             }
         }
 

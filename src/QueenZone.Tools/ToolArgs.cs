@@ -85,6 +85,10 @@ internal static class ToolArgs
     public static Task DelayIfPositiveAsync(int milliseconds, CancellationToken cancellationToken) =>
         milliseconds > 0 ? Task.Delay(milliseconds, cancellationToken) : Task.CompletedTask;
 
+    // Always finish reporting a failure, even when the operation was cancelled.
+    public static Task WriteErrorAsync(string message) =>
+        Console.Error.WriteLineAsync(message.AsMemory(), CancellationToken.None);
+
     /// <summary>Writes the optional error message followed by the usage lines to stderr.</summary>
     public static void WriteUsage(string? errorMessage, params string[] lines)
     {
