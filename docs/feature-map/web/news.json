@@ -89,9 +89,9 @@
         "src/QueenZone.Web/Pages/Submit/News.cshtml"
       ],
       "specs": [
-        "tests/QueenZone.Web.E2E/AdminApprovalQueueProofTests.cs",
-        "tests/QueenZone.Web.E2E/CommunitySubmissionWorkflowTests.cs"
+        "tests/QueenZone.Web.E2E/AdminApprovalQueueProofTests.cs"
       ],
+      "realDataCases": ["CommunitySubmissionWorkflowTests.Member_can_suggest_news_and_it_reaches_admin_queue_as_pending"],
       "selectors": [],
       "selectorsReason": "No stable identifier mapped. Use role/text locators for headings, links and inputs; add a selector if an interaction needs a stable hook.",
       "signIn": "member",

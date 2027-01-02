@@ -33,10 +33,12 @@ public class AdminApprovalQueueProofTests : AdminFeatureProofTest
         var follow = member.GetByRole(AriaRole.Button, new() { Name = "Follow", Exact = true });
         await follow.TapAsync();
         await Expect(member.GetByText("You are now following this member.")).ToBeVisibleAsync();
-        await member.GotoAsync("/following");
-        await Expect(member.Locator(".qz-member-activity")).ToBeVisibleAsync();
-        await Expect(member.Locator(".qz-member-activity")).Not.ToContainTextAsync("not following anyone");
-        await CuratedPageLayoutSmokeTests.AssertShapeAsync(settings);
+        // Keep the feed and validation state open for the passing proof captured at teardown.
+        var feed = await member.Context.NewPageAsync();
+        await feed.GotoAsync("/following");
+        await Expect(feed.Locator(".qz-member-activity")).ToBeVisibleAsync();
+        await Expect(feed.Locator(".qz-member-activity")).Not.ToContainTextAsync("not following anyone");
+        await CuratedPageLayoutSmokeTests.AssertShapeAsync(feed);
         await member.GotoAsync($"/members/{subject.Id}");
         await member.GetByRole(AriaRole.Button, new() { Name = "Unfollow" }).PressAsync("Enter");
         await Expect(follow).ToBeVisibleAsync();
@@ -50,10 +52,12 @@ public class AdminApprovalQueueProofTests : AdminFeatureProofTest
         await Expect(member.GetByText("URL must be a well-formed https:// link.").First).ToBeVisibleAsync();
         await CuratedPageLayoutSmokeTests.AssertShapeAsync(member);
         await AxeAssertions.AssertNoBlockingViolationsAsync(member, "/submit/news");
-        await url.FillAsync($"https://example.com/{marker}");
-        await member.GetByLabel("Suggested headline").FillAsync(marker + string.Concat(Enumerable.Repeat(" A long headline", 14)));
-        await send.PressAsync("Enter");
-        await Expect(member).ToHaveURLAsync(BaseUrl + "/submit/news/confirmation");
+        var submission = await member.Context.NewPageAsync();
+        await submission.GotoAsync("/submit/news");
+        await submission.GetByLabel("News story URL").FillAsync($"https://example.com/{marker}");
+        await submission.GetByLabel("Suggested headline").FillAsync(marker + string.Concat(Enumerable.Repeat(" A long headline", 14)));
+        await submission.GetByText("Submit suggestion", new() { Exact = true }).PressAsync("Enter");
+        await Expect(submission).ToHaveURLAsync(BaseUrl + "/submit/news/confirmation");
 
         var adminOptions = CuratedLayoutPages.Touch(BaseUrl, width);
         adminOptions.ExtraHTTPHeaders = ContextOptions().ExtraHTTPHeaders;
