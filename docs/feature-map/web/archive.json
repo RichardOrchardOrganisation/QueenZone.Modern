@@ -247,6 +247,8 @@
       ],
       "signIn": "none",
       "recipe": "",
+      "realDataCases": ["ArchiveEditorialMirrorTests.TimelineEventMovesBetweenDecadesAfterEditing"],
+      "realDataPages": ["Pages/Admin/Timeline/Index.cshtml","Pages/Admin/Timeline/New.cshtml","Pages/Admin/Timeline/Edit.cshtml","Pages/Admin/Timeline/EditPost.cshtml"],
       "id": "web.archive.timeline",
       "name": "Timeline",
       "page": "Pages/Timeline/Index.cshtml",
