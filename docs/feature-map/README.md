@@ -11,6 +11,10 @@ a mapping gap, or handler/redirect behaviour. Empty selectors do not imply missi
 Prefer role and text locators for clear headings and links; add identifiers only for fragile locators.
 `specs` links test files; it does not certify coverage. `--write` only regenerates this index.
 
+The [browser route inventory](browser-routes.json) maps page templates to exact NUnit cases.
+Run `node scripts/check-feature-map.mjs --routes` to report gaps and check route changes.
+See [browser coverage](../architecture/testing-policy.md#browser-route-coverage) for the discovery check.
+
 Admin entries require `signIn: "admin"`, at least one spec, and an `admin` block with
 `actions` (handler names without OnPost/Async; plain OnPost is Post), `verification`
 (none, confirm-only or fixture-record), `externalEffects`, `getWrites`, and optional `notes`.
@@ -244,6 +248,8 @@ The following pages require confirm-only verification:
 - `web.admin.forumReports.action` — Admin forum reports action (Pages/Admin/ForumReports/Action.cshtml — /admin/forum-reports/{id:guid})
 - `web.admin.forumReports.detail` — Admin forum reports detail (Pages/Admin/ForumReports/Detail.cshtml — /admin/forum-reports/{id:guid})
 - `web.admin.forumReports.index` — Admin forum reports index (Pages/Admin/ForumReports/Index.cshtml — /admin/forum-reports)
+- `web.admin.freddieTributes.action` — Admin tribute moderation (Pages/Admin/FreddieTributes/Action.cshtml — /admin/freddie-tributes)
+- `web.admin.freddieTributes.index` — Admin Freddie tributes (Pages/Admin/FreddieTributes/Index.cshtml — /admin/freddie-tributes)
 - `web.admin.helpRequests.action` — Admin help requests action (Pages/Admin/HelpRequests/Action.cshtml — /admin/help/{id:guid})
 - `web.admin.helpRequests.detail` — Admin help requests detail (Pages/Admin/HelpRequests/Detail.cshtml — /admin/help/{id:guid})
 - `web.admin.helpRequests.index` — Admin help requests index (Pages/Admin/HelpRequests/Index.cshtml — /admin/help)
@@ -286,7 +292,6 @@ _None._
 - `Pages/Admin/Biography/**`
 - `Pages/Admin/Crosswords/Import.cshtml`
 - `Pages/Admin/Discography/**`
-- `Pages/Admin/FreddieTributes/**`
 - `Pages/Admin/News/**`
 - `Pages/Admin/NewsDiscovery/**`
 - `Pages/Admin/Photos/**`

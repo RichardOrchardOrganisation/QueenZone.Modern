@@ -44,12 +44,14 @@
         "src/QueenZone.Web/Pages/Messages/Conversation.cshtml"
       ],
       "specs": [
+        "tests/QueenZone.Web.E2E/AdminAccessMatrixTests.cs",
         "tests/QueenZone.Web.E2E/PrivateMessageConversationTests.cs"
       ],
       "selectors": [],
       "selectorsReason": "No stable identifier mapped. Use role/text locators for headings, links and inputs; add a selector if an interaction needs a stable hook.",
       "signIn": "member",
       "recipe": "",
+      "realDataCases": ["PrivateMessagingWorkflowTests.ReportedReplyExposesOnlyTheModerationSnapshot"],
       "id": "web.messages.conversation",
       "name": "Conversation",
       "page": "Pages/Messages/Conversation.cshtml",
@@ -61,12 +63,15 @@
       "sources": [
         "src/QueenZone.Web/Pages/Messages/Compose.cshtml"
       ],
-      "specs": [],
+      "specs": [
+        "tests/QueenZone.Web.E2E/AdminAccessMatrixTests.cs"
+      ],
       "selectors": [
         "#recipient-query"
       ],
       "signIn": "member",
       "recipe": "",
+      "realDataCases": ["ProfileSettingsWorkflowTests.PublicProfileAndMessagePrivacyPersistAcrossSessions"],
       "id": "web.messages.compose",
       "name": "Compose message",
       "page": "Pages/Messages/Compose.cshtml",

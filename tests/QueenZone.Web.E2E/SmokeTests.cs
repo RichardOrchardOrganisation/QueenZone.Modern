@@ -111,6 +111,18 @@ public class SmokeTests : E2EPageTest
     }
 
     [Test]
+    public async Task DiscographyRedirectsStaleSlugsAndRejectsMissingAlbums()
+    {
+        await Page.GotoAsync("/discography");
+        var canonical = await Page.Locator("a.qz-album-card").First.GetAttributeAsync("href");
+        Assert.That(canonical, Does.StartWith("/discography/albums/"));
+        await Page.GotoAsync(canonical + "-old");
+        await Expect(Page).ToHaveURLAsync(BaseUrl + canonical);
+        var missing = await Context.APIRequest.GetAsync("/discography/albums/2147483647/missing");
+        Assert.That(missing.Status, Is.EqualTo(404));
+    }
+
+    [Test]
     public async Task ForumIndex_ShowsBoards()
     {
         await Page.GotoAsync("/forum");
@@ -224,6 +236,9 @@ public class SmokeTests : E2EPageTest
             Level = 1
         })).ToBeVisibleAsync();
     }
+
+    [Test]
+    public Task Search_PagesFilteredSampleNews() => SearchPagination.VerifyAsync(Page, "archive");
 
     [Test]
     public async Task Search_UnknownQuery_ShowsNoResults()
