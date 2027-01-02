@@ -49,6 +49,8 @@ public sealed class QuizSprintProgressTests : E2EPageTest
             var answer = play.GetByRole(AriaRole.Radio, new() { Name = "Freddie Mercury", Exact = true }).First;
             await answer.PressAsync("Space");
             await Expect(answer).ToBeCheckedAsync();
+            // Poll auto-submit must not trigger quiz validation and steal keyboard focus.
+            await Expect(answer).ToBeFocusedAsync();
             await Expect(play.Locator("label svg[aria-hidden=true]")).ToHaveCountAsync(6);
 
             await Page.GotoAsync("/quizzes/sprint");
