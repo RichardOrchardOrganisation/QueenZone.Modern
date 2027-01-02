@@ -12,6 +12,27 @@ namespace QueenZone.Web.E2E;
 [Category(E2ECategories.ReadOnly)]
 public class AccessibilitySmokeTests : E2EPageTest
 {
+    [TestCase("/search?q=archive&type=news")]
+    [TestCase("/fan-performances")]
+    [TestCase("/messages/compose")]
+    [TestCase("/following")]
+    public async Task NarrowPages_HaveNoBlockingAxeViolations(string path)
+    {
+        var options = CuratedLayoutPages.Touch(BaseUrl, CuratedLayoutPages.SmallPhone);
+        if (path is "/messages/compose" or "/following")
+        {
+            options.ExtraHTTPHeaders = new Dictionary<string, string>
+            {
+                ["X-Test-Member-Id"] = QueenZone.Data.BrowserFixtureMembers.ProfileViewer.Id.ToString(),
+            };
+        }
+        var page = await (await CreateExtraContextAsync(options)).NewPageAsync();
+        Assert.That((await page.GotoAsync(path))?.Status, Is.EqualTo(200));
+        Assert.That(new Uri(page.Url).PathAndQuery, Is.EqualTo(path));
+        await CuratedPageLayoutSmokeTests.AssertShapeAsync(page);
+        await AxeAssertions.AssertNoBlockingViolationsAsync(page, new Uri(page.Url).AbsolutePath);
+    }
+
     [Test]
     public async Task Homepage_SkipLink_MovesFocusToMainContent()
     {

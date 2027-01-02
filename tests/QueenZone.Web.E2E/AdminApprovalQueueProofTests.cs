@@ -9,6 +9,75 @@ namespace QueenZone.Web.E2E;
 [Category(E2ECategories.Deterministic)]
 public class AdminApprovalQueueProofTests : AdminFeatureProofTest
 {
+    [TestCase(CuratedLayoutPages.SmallPhone)]
+    [TestCase(CuratedLayoutPages.Tablet)]
+    public async Task NarrowSubmission_ShowsValidationAndAdminCanCancelReview(int width)
+    {
+        var options = CuratedLayoutPages.Touch(BaseUrl, width);
+        var viewer = QueenZone.Data.BrowserFixtureMembers.ConversationRecipient;
+        var subject = QueenZone.Data.BrowserFixtureMembers.AuthenticationOwner;
+        options.ExtraHTTPHeaders = new Dictionary<string, string>
+        {
+            ["X-Test-Member-Id"] = viewer.Id.ToString(),
+            ["X-Test-Member-Name"] = viewer.DisplayName,
+        };
+        var member = await (await CreateExtraContextAsync(options)).NewPageAsync();
+        var settings = await member.Context.NewPageAsync();
+        await settings.GotoAsync("/account/settings");
+        var name = settings.GetByRole(AriaRole.Textbox, new() { Name = "Display name" });
+        await name.ClearAsync();
+        await settings.GetByText("Save display name", new() { Exact = true }).TapAsync();
+        await Expect(name).ToBeFocusedAsync();
+        await CuratedPageLayoutSmokeTests.AssertShapeAsync(settings);
+        await member.GotoAsync($"/members/{subject.Id}");
+        var follow = member.GetByRole(AriaRole.Button, new() { Name = "Follow", Exact = true });
+        await follow.TapAsync();
+        await Expect(member.GetByText("You are now following this member.")).ToBeVisibleAsync();
+        // Keep the feed and validation state open for the passing proof captured at teardown.
+        var feed = await member.Context.NewPageAsync();
+        await feed.GotoAsync("/following");
+        await Expect(feed.Locator(".qz-member-activity")).ToBeVisibleAsync();
+        await Expect(feed.Locator(".qz-member-activity")).Not.ToContainTextAsync("not following anyone");
+        await CuratedPageLayoutSmokeTests.AssertShapeAsync(feed);
+        await member.GotoAsync($"/members/{subject.Id}");
+        await member.GetByRole(AriaRole.Button, new() { Name = "Unfollow" }).PressAsync("Enter");
+        await Expect(follow).ToBeVisibleAsync();
+
+        await member.GotoAsync("/submit/news");
+        var marker = NewFixtureMarker();
+        var url = member.GetByLabel("News story URL");
+        var send = member.GetByText("Submit suggestion", new() { Exact = true });
+        await url.FillAsync("http://example.com/invalid");
+        await send.TapAsync();
+        await Expect(member.GetByText("URL must be a well-formed https:// link.").First).ToBeVisibleAsync();
+        await CuratedPageLayoutSmokeTests.AssertShapeAsync(member);
+        await AxeAssertions.AssertNoBlockingViolationsAsync(member, "/submit/news");
+        var submission = await member.Context.NewPageAsync();
+        await submission.GotoAsync("/submit/news");
+        await submission.GetByLabel("News story URL").FillAsync($"https://example.com/{marker}");
+        await submission.GetByLabel("Suggested headline").FillAsync(marker + string.Concat(Enumerable.Repeat(" A long headline", 14)));
+        await submission.GetByText("Submit suggestion", new() { Exact = true }).PressAsync("Enter");
+        await Expect(submission).ToHaveURLAsync(BaseUrl + "/submit/news/confirmation");
+
+        var adminOptions = CuratedLayoutPages.Touch(BaseUrl, width);
+        adminOptions.ExtraHTTPHeaders = ContextOptions().ExtraHTTPHeaders;
+        var admin = await (await CreateExtraContextAsync(adminOptions)).NewPageAsync();
+        await admin.GotoAsync("/admin/news-suggestions");
+        var row = admin.Locator("tr").Filter(new() { HasText = marker });
+        await Expect(row).ToContainTextAsync("A long headline");
+        await CuratedPageLayoutSmokeTests.AssertShapeAsync(admin);
+        var queue = await admin.Context.NewPageAsync();
+        await queue.GotoAsync("/admin/news-suggestions");
+        await row.GetByText("Review", new() { Exact = true }).TapAsync();
+        var reject = admin.Locator("form[action$='/reject']");
+        var trigger = reject.Locator("[data-confirm-dialog-open]");
+        await trigger.PressAsync("Enter");
+        await Expect(reject.Locator("[data-confirm-dialog-cancel]")).ToBeFocusedAsync();
+        await admin.Keyboard.PressAsync("Escape");
+        await Expect(trigger).ToBeFocusedAsync();
+        await CuratedPageLayoutSmokeTests.AssertShapeAsync(admin);
+    }
+
     [TestCase("web.admin.fanPerformanceSubmissions.index")]
     [TestCase("web.admin.newsSuggestions.index")]
     [TestCase("web.admin.photoCorrections.index")]

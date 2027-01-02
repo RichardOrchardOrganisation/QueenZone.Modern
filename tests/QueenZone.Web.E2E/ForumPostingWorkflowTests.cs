@@ -87,11 +87,12 @@ public class ForumPostingWorkflowTests : E2EPageTest
         await File.WriteAllTextAsync(Path.Combine(proof, "non-latin-topic.aria.txt"), await visitor.Locator("body").AriaSnapshotAsync());
     }
 
-    [Test]
-    public async Task MemberCanCreateTopicWithPoll()
+    [TestCase(CuratedLayoutPages.SmallPhone)]
+    [TestCase(CuratedLayoutPages.Tablet)]
+    public async Task MemberCanCreateTopicWithPoll(int width)
     {
         var stamp = DateTime.UtcNow.ToString("yyyyMMddHHmmss");
-        var subject = $"Playwright forum poll topic {stamp}";
+        var subject = $"Playwright forum poll topic {stamp} {width}";
         var question = $"Best Queen poll option {stamp}?";
 
         await Page.GotoAsync("/forum/c/the-music/new-thread");
@@ -119,7 +120,7 @@ public class ForumPostingWorkflowTests : E2EPageTest
         await Expect(Page.GetByText("Now")).ToBeVisibleAsync();
 
         // Vote as a second member with a cookie so GET and POST bind antiforgery to the same identity.
-        var voterContext = await CreateExtraContextAsync();
+        var voterContext = await CreateExtraContextAsync(CuratedLayoutPages.Touch(BaseUrl, width));
         var voter = await voterContext.NewPageAsync();
         var topicPath = new Uri(Page.Url).AbsolutePath;
         await voter.GotoAsync("/account/login?returnUrl=" + Uri.EscapeDataString(topicPath));
@@ -128,9 +129,15 @@ public class ForumPostingWorkflowTests : E2EPageTest
         await voter.GetByLabel("Password", new() { Exact = true }).FillAsync(BrowserFixtureMembers.AuthenticationPassword);
         await voter.GetByRole(AriaRole.Button, new() { Name = "Sign in", Exact = true }).ClickAsync();
         await Expect(voter).ToHaveURLAsync(BaseUrl + topicPath);
-        await voter.GetByRole(AriaRole.Radio, new() { Name = "Seventies", Exact = true }).PressAsync("Space");
+        await CuratedPageLayoutSmokeTests.AssertShapeAsync(voter);
+        var choice = voter.GetByRole(AriaRole.Radio, new() { Name = "Seventies", Exact = true });
+        if (width == CuratedLayoutPages.SmallPhone)
+            await voter.Locator("#poll label").Filter(new() { HasText = "Seventies" }).TapAsync();
+        else
+            await choice.PressAsync("Space");
         var selected = voter.Locator("#poll li").Filter(new() { HasText = "Your vote" });
         await Expect(selected).ToHaveCountAsync(1);
+        await CuratedPageLayoutSmokeTests.AssertShapeAsync(voter);
         await Expect(selected).ToContainTextAsync("Seventies");
         await Expect(selected.Locator("svg")).ToHaveAttributeAsync("aria-hidden", "true");
     }

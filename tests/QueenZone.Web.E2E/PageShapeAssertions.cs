@@ -35,7 +35,7 @@ internal static class PageShapeAssertions
         Assert.That(
             overflows,
             Is.False,
-            $"{context} should not require horizontal scrolling on a {CuratedLayoutPages.PhoneWidth}px viewport.");
+            $"{context} should not require horizontal scrolling on a {page.ViewportSize?.Width}px viewport.");
     }
 
     public static async Task AssertNoEncodingArtifactsAsync(IPage page)

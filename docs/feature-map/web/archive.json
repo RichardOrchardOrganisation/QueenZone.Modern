@@ -11,6 +11,7 @@
         "src/QueenZone.Web/Pages/Search.cshtml"
       ],
       "specs": [
+        "tests/QueenZone.Web.E2E/CuratedPageLayoutSmokeTests.cs",
         "tests/QueenZone.Web.E2E/SmokeTests.cs"
       ],
       "selectors": [
@@ -388,7 +389,9 @@
       "sources": [
         "src/QueenZone.Web/Pages/FanPerformances/Index.cshtml"
       ],
-      "specs": [],
+      "specs": [
+        "tests/QueenZone.Web.E2E/CuratedPageLayoutSmokeTests.cs"
+      ],
       "selectors": [],
       "selectorsReason": "No stable identifier mapped. Use role/text locators for headings, links and inputs; add a selector if an interaction needs a stable hook.",
       "signIn": "none",
@@ -441,7 +444,9 @@
       "sources": [
         "src/QueenZone.Web/Pages/Following.cshtml"
       ],
-      "specs": [],
+      "specs": [
+        "tests/QueenZone.Web.E2E/AdminApprovalQueueProofTests.cs"
+      ],
       "selectors": [],
       "selectorsReason": "No stable identifier mapped. Use role/text locators for headings, links and inputs; add a selector if an interaction needs a stable hook.",
       "signIn": "member",

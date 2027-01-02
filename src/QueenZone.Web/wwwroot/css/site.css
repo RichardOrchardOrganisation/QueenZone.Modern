@@ -596,6 +596,7 @@ output.qz-status-block[hidden] {
 
 .qz-account-settings__meta dd {
   margin: 0;
+  overflow-wrap: anywhere;
   color: var(--text-primary);
   font: var(--fw-medium) 1rem/1.5 var(--font-body);
 }
@@ -4355,6 +4356,14 @@ a.qz-forum-post__author-link:focus-visible {
   align-items: center;
   gap: var(--space-4);
   margin-top: var(--space-5);
+}
+
+.admin-news-suggestions {
+  overflow-wrap: anywhere;
+}
+
+.admin-news-suggestions .admin-table {
+  min-width: 0;
 }
 
 .admin-table {

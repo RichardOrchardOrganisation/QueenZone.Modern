@@ -13,6 +13,7 @@
       ],
       "specs": [
         "tests/QueenZone.Web.E2E/AdminAccessMatrixTests.cs",
+        "tests/QueenZone.Web.E2E/AdminApprovalQueueProofTests.cs",
         "tests/QueenZone.Web.E2E/AccountSettingsAvatarTests.cs"
       ],
       "selectors": [],
