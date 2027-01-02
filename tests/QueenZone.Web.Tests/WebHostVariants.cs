@@ -495,7 +495,7 @@ public static partial class WebHostVariants
         [
             KeyValuePair.Create<string, string?>("HelpRequests:MaxAnonymousPerIpPerHour", "1"),
         ]),
-        HostServiceProfile.None);
+        HostServiceProfile.HelpRateLimitWithClock);
 
     public static readonly WebHostVariant TestingHelpMemberRateLimit1 = new(
         nameof(TestingHelpMemberRateLimit1),
@@ -505,7 +505,7 @@ public static partial class WebHostVariants
             KeyValuePair.Create<string, string?>("HelpRequests:MaxPerMemberPerMinute", "1"),
             KeyValuePair.Create<string, string?>("HelpRequests:MaxAnonymousPerIpPerHour", "10"),
         ]),
-        HostServiceProfile.None);
+        HostServiceProfile.HelpRateLimitWithClock);
 
     public static readonly WebHostVariant ExternalCookieSignupVelocity = new(
         nameof(ExternalCookieSignupVelocity),
@@ -713,6 +713,15 @@ public static partial class WebHostVariants
                 break;
             case HostServiceProfile.IsolatedQuizzes:
                 AddIsolatedQuizzes(services, RequireContext(context, profile));
+                break;
+            case HostServiceProfile.HelpRateLimitWithClock:
+                // Control the rate windows independently of bearer token and form stamp validation.
+                var limiterClock = RequireContext(context, profile).Clock ??= new MutableTimeProvider();
+                services.RemoveAll<HelpRequestRateLimiter>();
+                services.AddSingleton(provider => new HelpRequestRateLimiter(
+                    provider.GetRequiredService<IMemoryCache>(),
+                    limiterClock,
+                    provider.GetRequiredService<IOptions<HelpRequestOptions>>()));
                 break;
             case HostServiceProfile.IsolatedQuizzesWithClock:
                 AddIsolatedQuizzes(services, RequireContext(context, profile));
@@ -1678,6 +1687,7 @@ public enum HostServiceProfile
     CountingArticles,
     IsolatedQuizzes,
     IsolatedQuizzesWithClock,
+    HelpRateLimitWithClock,
     IsolatedHomePolls,
     IsolatedTrivia,
     ThrowOnReadBlob,
