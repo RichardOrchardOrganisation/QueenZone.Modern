@@ -74,6 +74,7 @@ public class E2ECategoryGuardTests
             nameof(AdminFreddieTributeTests),
             nameof(AdminLegacyAuthorProofTests),
             nameof(AdminMembersProofTests),
+            nameof(AdminPollWorkflowTests),
             nameof(AdminRootProofTests),
             nameof(AdminSearchGotoDiagnosticsTests),
             nameof(AdminSmokeTests),

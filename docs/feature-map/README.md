@@ -272,6 +272,10 @@ The following pages require confirm-only verification:
 - `web.admin.photoSubmissions.action` — Admin photo submissions action (Pages/Admin/PhotoSubmissions/Action.cshtml — /admin/photo-submissions/{id:guid})
 - `web.admin.photoSubmissions.detail` — Admin photo submissions detail (Pages/Admin/PhotoSubmissions/Detail.cshtml — /admin/photo-submissions/{id:guid})
 - `web.admin.photoSubmissions.index` — Admin photo submissions index (Pages/Admin/PhotoSubmissions/Index.cshtml — /admin/photo-submissions)
+- `web.admin.polls.create` — Create a home poll (Pages/Admin/Polls/New.cshtml — /admin/polls/new)
+- `web.admin.polls.edit` — Edit a home poll (Pages/Admin/Polls/Edit.cshtml — /admin/polls/{id:guid}/edit)
+- `web.admin.polls.list` — Home poll administration (Pages/Admin/Polls/Index.cshtml — /admin/polls)
+- `web.admin.polls.update` — Save a home poll (Pages/Admin/Polls/EditPost.cshtml — /admin/polls)
 - `web.admin.privateMessages.action` — Admin private messages action (Pages/Admin/PrivateMessages/Action.cshtml — /admin/private-messages/{id:guid})
 - `web.admin.privateMessages.detail` — Admin private messages detail (Pages/Admin/PrivateMessages/Detail.cshtml — /admin/private-messages/{id:guid})
 - `web.admin.privateMessages.index` — Admin private messages index (Pages/Admin/PrivateMessages/Index.cshtml — /admin/private-messages)
@@ -295,7 +299,6 @@ _None._
 - `Pages/Admin/Discography/**`
 - `Pages/Admin/News/**`
 - `Pages/Admin/Photos/**`
-- `Pages/Admin/Polls/**`
 - `Pages/Admin/Quizzes/**`
 - `Pages/Admin/Quotes/**`
 - `Pages/Admin/ReviewerAccounts/**`
