@@ -8,6 +8,8 @@ namespace QueenZone.Web.Tests;
 [Collection(LiveDatabaseProbeCollection.Name)]
 public sealed class EfLegacyProbeResidueTests
 {
+    // AccountLifecycleWorkflowTests loses its email marker during immediate deletion.
+    private const string LifecyclePrefix = "e2e02818-0001-";
     private const string UiTestMarker = "uie2e-";
 
     private const string LegacyPhotoResidueSql =
@@ -42,6 +44,7 @@ public sealed class EfLegacyProbeResidueTests
         Assert.False(string.IsNullOrWhiteSpace(HeartbeatResidueQuery(dbContext).ToQueryString()));
         Assert.False(string.IsNullOrWhiteSpace(CandidateResidueQuery(dbContext).ToQueryString()));
         Assert.False(string.IsNullOrWhiteSpace(DiscoverySourceResidueQuery(dbContext).ToQueryString()));
+        Assert.False(string.IsNullOrWhiteSpace(LifecycleAuditResidueQuery(dbContext).ToQueryString()));
         Assert.False(string.IsNullOrWhiteSpace(MemberResidueQuery(dbContext).ToQueryString()));
         Assert.False(string.IsNullOrWhiteSpace(PrivateMessageResidueQuery(dbContext).ToQueryString()));
         Assert.False(string.IsNullOrWhiteSpace(PrivateConversationResidueQuery(dbContext).ToQueryString()));
@@ -80,6 +83,7 @@ public sealed class EfLegacyProbeResidueTests
 
         Assert.True(await NewsResidueQuery(dbContext).AnyAsync());
         Assert.True(await NewsAuditResidueQuery(dbContext).AnyAsync());
+        Assert.True(await LifecycleAuditResidueQuery(dbContext).AnyAsync());
         Assert.True(await MemberResidueQuery(dbContext).AnyAsync());
         Assert.True(await PrivateMessageResidueQuery(dbContext).AnyAsync());
         Assert.True(await PrivateConversationResidueQuery(dbContext).AnyAsync());
@@ -133,6 +137,7 @@ public sealed class EfLegacyProbeResidueTests
         Assert.False(await HeartbeatResidueQuery(dbContext).AnyAsync(), "Residue found in NewsAgentRunnerHeartbeats.");
         Assert.False(await CandidateResidueQuery(dbContext).AnyAsync(), "Residue found in NewsCandidates.");
         Assert.False(await DiscoverySourceResidueQuery(dbContext).AnyAsync(), "Residue found in NewsDiscoverySources.");
+        Assert.False(await LifecycleAuditResidueQuery(dbContext).AnyAsync(), "Residue found in MemberAccountDeletionAuditLog.");
         Assert.False(await MemberResidueQuery(dbContext).AnyAsync(), "Residue found in MemberAccounts.");
         Assert.False(await PrivateMessageResidueQuery(dbContext).AnyAsync(), "Residue found in PrivateMessages.");
         Assert.False(await PrivateConversationResidueQuery(dbContext).AnyAsync(), "Residue found in PrivateConversations.");
@@ -231,6 +236,10 @@ public sealed class EfLegacyProbeResidueTests
         dbContext.NewsDiscoverySources.Where(source =>
             source.Key.StartsWith("discovery-promo-probe-"));
 
+    private static IQueryable<MemberAccountDeletionAuditLogEntity> LifecycleAuditResidueQuery(QueenZoneDbContext dbContext) =>
+        dbContext.MemberAccountDeletionAuditLogs.Where(log =>
+            log.MemberAccountId.ToString().StartsWith(LifecyclePrefix) || log.MemberAccountId.ToString().StartsWith("E2E02818-0001-"));
+
     private static IQueryable<MemberAccount> MemberResidueQuery(QueenZoneDbContext dbContext) =>
         dbContext.MemberAccounts.Where(member =>
             member.Email.EndsWith("@example.com")
@@ -243,7 +252,8 @@ public sealed class EfLegacyProbeResidueTests
             || member.Email.Contains("member-account-probe-")
             // uie2e-{runId}-{fixture}-{n}: RealDataPageTest marker convention (Web.E2E),
             // e.g. CommunitySubmissionWorkflowTests member seeding for #546.
-            || member.Email.Contains(UiTestMarker));
+            || member.Email.Contains(UiTestMarker)
+            || member.Email.StartsWith("deleted-e2e028180001"));
 
     private static IQueryable<PrivateMessageEntity> PrivateMessageResidueQuery(QueenZoneDbContext dbContext) =>
         dbContext.PrivateMessages.Where(message =>
@@ -382,7 +392,13 @@ public sealed class EfLegacyProbeResidueTests
     {
         var now = DateTimeOffset.UtcNow;
         var marker = $"{UiTestMarker}predicate-proof";
-        var markedMemberId = Guid.NewGuid();
+        var markedMemberId = Guid.Parse(LifecyclePrefix + "4000-8000-000000000001");
+        dbContext.MemberAccountDeletionAuditLogs.Add(new MemberAccountDeletionAuditLogEntity
+        {
+            MemberAccountId = markedMemberId,
+            Action = MemberAccountDeletionPolicy.CancelledAuditAction,
+            OccurredAt = now.UtcDateTime,
+        });
         var otherMemberId = Guid.NewGuid();
         var conversationId = Guid.NewGuid();
         var photoSubmissionId = Guid.NewGuid();
