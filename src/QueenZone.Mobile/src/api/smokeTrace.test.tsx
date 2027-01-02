@@ -36,6 +36,19 @@ test('correlates a local smoke request without printing headers, query, response
   expect(JSON.stringify(log.mock.calls).replaceAll(id, '')).not.toMatch(/private|1003|search/);
 });
 
+test('reports a separate trace for a failed attempt and its successful retry', async () => {
+  jest.useFakeTimers();
+  const log = jest.spyOn(console, 'info').mockImplementation(() => {});
+  fetchMock.mockResolvedValueOnce(jsonResponse({}, 503)).mockResolvedValueOnce(jsonResponse({ ok: true }));
+  const request = fetchJson('/content/news');
+  await jest.runAllTimersAsync();
+  await expect(request).resolves.toEqual({ ok: true });
+  const phases = log.mock.calls.map(([message]) => String(message).split('phase=')[1].split(' ')[0]);
+  expect(phases).toEqual(['start', 'fault', 'start', 'completed']);
+  const ids = fetchMock.mock.calls.map(([, init]) => (init?.headers as Record<string, string>)['X-QZ-Smoke']);
+  expect(ids[0]).not.toBe(ids[1]);
+});
+
 test('ignores writes, non-content paths, production hosts, lookalike URLs and non-smoke builds', () => {
   const log = jest.spyOn(console, 'info').mockImplementation(() => {});
   expect(beginSmokeRead('POST', url)).toBeNull();

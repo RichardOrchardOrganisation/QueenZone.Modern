@@ -84,16 +84,25 @@ export async function cacheForumAttachment(
   }
 
   const name = cacheFileName(fileName);
+  const fileUri = await downloadWithRetry(url, accessToken, name, signal);
+  const result = { fileUri, contentType: contentTypeFor(name) };
+  fileCache.set(cacheKey, result);
+  return result;
+}
+
+async function downloadWithRetry(
+  url: string,
+  accessToken: string,
+  name: string,
+  signal: AbortSignal | undefined,
+): Promise<string> {
   let lastError: unknown;
   for (let attempt = 1; attempt <= FORUM_ATTACHMENT_ATTEMPTS; attempt += 1) {
     if (signal?.aborted) {
       throw ApiError.http(499, SHARE_FAILED);
     }
     try {
-      const fileUri = await downloadOnce(url, accessToken, name, signal);
-      const result = { fileUri, contentType: contentTypeFor(name) };
-      fileCache.set(cacheKey, result);
-      return result;
+      return await downloadOnce(url, accessToken, name, signal);
     } catch (error: unknown) {
       lastError = error;
       if (signal?.aborted || isAbortError(error)) {
