@@ -267,6 +267,8 @@ The following pages require confirm-only verification:
 - `web.admin.quizQuestionSubmissions.action` — Admin quiz question submissions action (Pages/Admin/QuizQuestionSubmissions/Action.cshtml — /admin/quiz-question-submissions/{id:guid})
 - `web.admin.quizQuestionSubmissions.detail` — Admin quiz question submissions detail (Pages/Admin/QuizQuestionSubmissions/Detail.cshtml — /admin/quiz-question-submissions/{id:guid})
 - `web.admin.quizQuestionSubmissions.index` — Admin quiz question submissions index (Pages/Admin/QuizQuestionSubmissions/Index.cshtml — /admin/quiz-question-submissions)
+- `web.admin.reviewers.edit` — Review password sign-in (Pages/Admin/ReviewerAccounts/Edit.cshtml — /admin/reviewer-accounts/{id:guid})
+- `web.admin.reviewers.list` — Reviewer password accounts (Pages/Admin/ReviewerAccounts/Index.cshtml — /admin/reviewer-accounts)
 - `web.admin.search` — Admin search index (Pages/Admin/Search/Index.cshtml — /admin/search)
 - `web.admin.triviaSubmissions.action` — Admin trivia submissions action (Pages/Admin/TriviaSubmissions/Action.cshtml — /admin/trivia-submissions/{id:guid})
 - `web.admin.triviaSubmissions.detail` — Admin trivia submissions detail (Pages/Admin/TriviaSubmissions/Detail.cshtml — /admin/trivia-submissions/{id:guid})
@@ -289,6 +291,5 @@ _None._
 - `Pages/Admin/Polls/**`
 - `Pages/Admin/Quizzes/**`
 - `Pages/Admin/Quotes/**`
-- `Pages/Admin/ReviewerAccounts/**`
 - `Pages/Admin/Timeline/**`
 - `Pages/Admin/Trivia/**`

@@ -24,11 +24,18 @@ public sealed class MemberBrowserFixtureTests
     public async Task Fixture_seeds_every_browser_member_into_memory_and_is_idempotent()
     {
         var members = new InMemoryMemberAccountRepository();
-        using var services = new ServiceCollection().AddSingleton<IMemberAccountRepository>(members).BuildServiceProvider();
+        var forum = new InMemoryForumWriteRepository();
+        using var services = new ServiceCollection().AddSingleton<IMemberAccountRepository>(members)
+            .AddSingleton<IForumWriteRepository>(forum).BuildServiceProvider();
 
         await MemberBrowserFixture.SeedAsync(new Host("Testing"), true, services);
         await MemberBrowserFixture.SeedAsync(new Host("Testing"), true, services);
 
+        var suspended = await members.FindByIdAsync(Guid.Parse("e2e0a000-0000-4000-8000-000000000008"));
+        Assert.True(suspended!.IsSuspended);
+        var content = await forum.GetAuthorForumContentSummaryAsync(suspended.Id, suspended.DisplayName);
+        Assert.True(content.IsHidden);
+        Assert.Equal(1, content.PostCount);
         foreach (var member in BrowserFixtureMembers.All)
         {
             var account = await members.FindByIdAsync(member.Id);
