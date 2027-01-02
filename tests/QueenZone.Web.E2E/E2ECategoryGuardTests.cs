@@ -132,6 +132,7 @@ public class E2ECategoryGuardTests
             nameof(AccountLifecycleWorkflowTests),
             nameof(AdminModerationWorkflowTests),
             nameof(CommunitySubmissionWorkflowTests),
+            nameof(ContactResolutionWorkflowTests),
             nameof(ContentListsLiveSiteContentApiTests),
             nameof(DiscoveryLiveSiteContentApiTests),
             nameof(FollowingMemberFeedWorkflowTests),
