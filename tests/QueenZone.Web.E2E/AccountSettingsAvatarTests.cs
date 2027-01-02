@@ -56,6 +56,8 @@ public class AccountSettingsAvatarTests : E2EPageTest
     public async Task UploadingANonImageShowsTheValidationMessage()
     {
         await Page.GotoAsync("/account/settings");
+        var displayName = Page.GetByRole(AriaRole.Textbox, new() { Name = "Display name" });
+        var savedName = await displayName.InputValueAsync();
 
         await Page.GetByLabel("Upload image").SetInputFilesAsync(new FilePayload
         {
@@ -66,6 +68,8 @@ public class AccountSettingsAvatarTests : E2EPageTest
         await Page.GetByRole(AriaRole.Button, new() { Name = "Upload avatar" }).ClickAsync();
 
         await Expect(Page.GetByText("Avatar must be a JPEG, PNG, or WebP image.")).ToBeVisibleAsync();
+        await Expect(Page.GetByText("Display name is required.", new() { Exact = true })).ToHaveCountAsync(0);
+        await Expect(displayName).ToHaveValueAsync(savedName);
     }
 
     [Test]
