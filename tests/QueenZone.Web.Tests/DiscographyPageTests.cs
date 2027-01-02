@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using QueenZone.Data;
 
 namespace QueenZone.Web.Tests;
 
@@ -10,6 +12,18 @@ public sealed class DiscographyPageTests : IClassFixture<QueenZoneWebApplication
     public DiscographyPageTests(QueenZoneWebApplicationFactory factory)
     {
         this.factory = factory;
+    }
+
+    [Fact]
+    public async Task EmptyCatalogShowsAnExplicitMessageAndKeepsTheRareArchiveLink()
+    {
+        using var empty = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            services.AddSingleton<IDiscographyRepository>(new InMemoryDiscographyRepository(Array.Empty<AlbumSeed>()))));
+        using var client = empty.CreateClient();
+        var body = await client.GetStringAsync("/discography");
+        Assert.Contains("No albums are available yet.", body);
+        Assert.Contains("/discography/rare-discography", body);
+        Assert.DoesNotContain("class=\"qz-album-card\"", body);
     }
 
     [Fact]
