@@ -5,14 +5,16 @@ public sealed class InMemoryArticlesRepository(IReadOnlyList<ArticleItem> seedAr
     private readonly IReadOnlyList<ArticleItem> publishedItems = ArticleItemOrdering.ByCreatedDateDescending(
         seedArticles.Where(item => item.IsPublished));
 
-    public async Task<IReadOnlyList<ArticleItem>> GetLatestAsync(int count, CancellationToken cancellationToken = default) =>
-        (await ApplyAsync(publishedItems.Take(Math.Clamp(count, 1, 100)).Select(item => item with { Body = string.Empty }).ToList(), cancellationToken));
+    public Task<IReadOnlyList<ArticleItem>> GetLatestAsync(int count, CancellationToken cancellationToken = default) =>
+        GetArchivePageAsync(1, count, cancellationToken);
 
     public async Task<IReadOnlyList<ArticleItem>> GetArchivePageAsync(int page, int pageSize, CancellationToken cancellationToken = default)
     {
         var take = Math.Clamp(pageSize, 1, 100);
         var skip = (Math.Max(page, 1) - 1) * take;
-        return await ApplyAsync(publishedItems.Skip(skip).Take(take).Select(item => item with { Body = string.Empty }).ToList(), cancellationToken);
+        var visible = await ApplyAsync(publishedItems, cancellationToken);
+        return ArticleItemOrdering.ByCreatedDateDescending(visible)
+            .Skip(skip).Take(take).Select(item => item with { Body = string.Empty }).ToList();
     }
 
     public async Task<int> GetPublishedCountAsync(CancellationToken cancellationToken = default) =>
@@ -36,16 +38,15 @@ public sealed class InMemoryArticlesRepository(IReadOnlyList<ArticleItem> seedAr
     }
 
     public async Task<IReadOnlyList<ArticleItem>> GetPublishedByIdsAsync(
-        IReadOnlyCollection<int> ids,
-        CancellationToken cancellationToken = default)
-    {
-        if (ids.Count == 0)
-        {
-            return [];
-        }
+        IReadOnlyCollection<int> ids, CancellationToken cancellationToken = default) =>
+        (await GetPublishedDetailsByIdsAsync(ids, cancellationToken))
+            .Select(item => item with { Body = string.Empty }).ToList();
 
+    public async Task<IReadOnlyList<ArticleItem>> GetPublishedDetailsByIdsAsync(
+        IReadOnlyCollection<int> ids, CancellationToken cancellationToken = default)
+    {
         var set = ids.ToHashSet();
-        return await ApplyAsync(publishedItems.Where(item => set.Contains(item.Id)).Select(item => item with { Body = string.Empty }).ToList(), cancellationToken);
+        return await ApplyAsync(publishedItems.Where(item => set.Contains(item.Id)).ToList(), cancellationToken);
     }
 
     public async Task<ArticleItem?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
@@ -63,6 +64,6 @@ public sealed class InMemoryArticlesRepository(IReadOnlyList<ArticleItem> seedAr
     {
         if (editorialArticles is null) return items;
         var overlays = await editorialArticles.GetPublishedLegacyOverlaysAsync(items.Select(x => x.Id), ct);
-        return EditorialArticleOverlay.Apply(items, overlays);
+        return EditorialArticleOverlay.Apply(items, overlays, includeBody: true);
     }
 }

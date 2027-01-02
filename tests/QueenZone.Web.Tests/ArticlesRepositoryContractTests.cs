@@ -1,5 +1,8 @@
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using QueenZone.Data;
+using QueenZone.Search.Shared;
 
 namespace QueenZone.Web.Tests;
 
@@ -39,6 +42,76 @@ public abstract class ArticlesRepositoryContractTests
         var detail = await Repository.GetByIdAsync(1);
         Assert.Equal("Archive 1", detail!.Title);
         Assert.Equal("Archive body", detail.Body);
+    }
+
+    private async Task<Guid> HideAsync(int id)
+    {
+        var overlay = await Editorial.SaveDraftAsync(
+            EditorialArticleRepositoryContractTests.Draft($"Edited archive {id}") with { LegacyArticleId = id }, "editor");
+        await Editorial.SetStatusAsync(overlay.Id, EditorialArticleStatus.Published, "editor");
+        await Editorial.SetStatusAsync(overlay.Id, EditorialArticleStatus.Unpublished, "editor");
+        return overlay.Id;
+    }
+
+    [Theory]
+    [InlineData(20)]
+    [InlineData(100)]
+    public async Task Hidden_first_row_does_not_shorten_visible_pages(int size)
+    {
+        for (var id = 1; id <= 101; id++)
+            await SeedAsync(Article(id, new(2020, 6, 2)));
+        await HideAsync(101);
+        var repository = Repository;
+        Assert.Equal(100, await repository.GetPublishedCountAsync());
+        using var fixture = new PublicQueryCacheFixture { Articles = repository };
+        var cache = fixture.Build();
+        var seen = new List<int>();
+        for (var page = 1; page <= 100 / size; page++)
+        {
+            var result = await ContentArticleApiEndpoints.GetArticlesListAsync(cache, page, size, CancellationToken.None);
+            var payload = Assert.IsType<ApiPagedResponse<ArticleListItemDto>>(Assert.IsAssignableFrom<IValueHttpResult>(result).Value);
+            Assert.Equal(100, payload.TotalCount);
+            Assert.Equal(100 / size, payload.TotalPages);
+            Assert.Equal(size, payload.Items.Count);
+            seen.AddRange(payload.Items.Select(x => x.Id));
+        }
+        Assert.Equal(Enumerable.Range(1, 100).Reverse(), seen);
+        Assert.Empty(await repository.GetArchivePageAsync(100 / size + 1, size));
+    }
+
+    [Fact]
+    public async Task Archive_skips_a_hidden_page_and_reorders_restored_live_dates_before_paging()
+    {
+        for (var id = 1; id <= 4; id++)
+            await SeedAsync(Article(id, new(2020, 6, 2)));
+        await HideAsync(4);
+        await HideAsync(3);
+        Assert.Equal(new[] { 2, 1 }, (await Repository.GetArchivePageAsync(1, 2)).Select(x => x.Id));
+        var restored = await HideAsync(1);
+        await Editorial.SetStatusAsync(restored, EditorialArticleStatus.Published, "editor");
+        Assert.Equal(1, Assert.Single(await Repository.GetLatestAsync(1)).Id);
+        Assert.Equal(2, Assert.Single(await Repository.GetArchivePageAsync(2, 1)).Id);
+        await SeedAsync(Article(5, new(2020, 6, 2), false));
+        await HideAsync(5);
+        Assert.Equal(2, await Repository.GetPublishedCountAsync());
+    }
+
+    [Fact]
+    public async Task Rebuild_indexes_all_visible_details_across_a_hidden_boundary()
+    {
+        for (var id = 1; id <= 101; id++)
+            await SeedAsync(Article(id, new(2020, 6, 2)));
+        await HideAsync(101);
+        var restored = await HideAsync(2);
+        await Editorial.SetStatusAsync(restored, EditorialArticleStatus.Published, "editor");
+        using var services = new ServiceCollection().AddQueenZoneInMemoryData().AddSingleton(Repository)
+            .AddSingleton<CatalogSearchReindexer>().AddSingleton<SearchReindexBuilder>().BuildServiceProvider();
+        await services.GetRequiredService<SearchReindexBuilder>().ReindexLegacyArticlesAsync();
+        var indexed = services.GetRequiredService<SharedSearchIndexStore>().GetAll().ToDictionary(x => x.SourceKey);
+        Assert.Equal(100, indexed.Count);
+        Assert.DoesNotContain("legacy-article:101", indexed.Keys);
+        Assert.Equal("Archive body", indexed["legacy-article:1"].Body);
+        Assert.Equal("Body", indexed["legacy-article:2"].Body);
     }
 
     [Fact]
@@ -99,5 +172,18 @@ public sealed class EfArticlesRepositoryContractTests : ArticlesRepositoryContra
             INSERT INTO Articles (Id, Title, Body, PublishedAt, Source, CategoryName, IsPublished)
             VALUES ({item.Id}, {item.Title}, {item.Body}, {item.PublishedAt}, {item.Source}, {item.CategoryName}, {item.IsPublished});
             """);
+    [Fact]
+    public async Task Rebuild_reads_one_key_set_and_two_queries_per_hundred_details()
+    {
+        for (var id = 1; id <= 201; id++)
+            await SeedAsync(new ArticleItem(id, $"Archive {id}", "", "Body", new(2020, 6, 2), null, null, true));
+        using var services = new ServiceCollection().AddQueenZoneInMemoryData().AddSingleton(Repository)
+            .AddSingleton<CatalogSearchReindexer>().AddSingleton<SearchReindexBuilder>().BuildServiceProvider();
+        fixture.Queries.Reset();
+        await services.GetRequiredService<SearchReindexBuilder>().ReindexLegacyArticlesAsync();
+        Assert.Equal(7, fixture.Queries.ReaderCount);
+        Assert.Equal(201, services.GetRequiredService<SharedSearchIndexStore>().GetAll().Count);
+    }
+
     public ValueTask DisposeAsync() => fixture.DisposeAsync();
 }

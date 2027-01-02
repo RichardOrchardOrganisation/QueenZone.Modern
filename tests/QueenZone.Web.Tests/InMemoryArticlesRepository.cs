@@ -38,6 +38,10 @@ internal sealed class InMemoryArticlesRepository : IArticlesRepository
             publishedItems.Where(item => set.Contains(item.Id)).ToList());
     }
 
+    public Task<IReadOnlyList<ArticleItem>> GetPublishedDetailsByIdsAsync(
+        IReadOnlyCollection<int> ids, CancellationToken cancellationToken = default) =>
+        GetPublishedByIdsAsync(ids, cancellationToken);
+
     public Task<ArticleItem?> GetByIdAsync(int id, CancellationToken cancellationToken = default) =>
         Task.FromResult(publishedItems.SingleOrDefault(item => item.Id == id));
 

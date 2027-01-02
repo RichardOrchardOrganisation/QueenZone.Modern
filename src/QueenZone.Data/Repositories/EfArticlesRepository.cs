@@ -62,23 +62,19 @@ public sealed class EfArticlesRepository : IArticlesRepository
         var rows = await dbContext.Database
             .SqlQueryRaw<ArticleKeyRow>(feedKeysSql)
             .ToListAsync(cancellationToken);
-        if (editorialArticles is null)
-        {
-            return rows.Select(row => ArticleFeedKey.Archive(row.Id, row.PublishedAt)).ToList();
-        }
-
-        var overlays = await editorialArticles.GetAllLegacyOverlaysAsync(cancellationToken);
-        return rows
-            .Where(row => !overlays.TryGetValue(row.Id, out var edit) || edit.Status != EditorialArticleStatus.Unpublished)
-            .Select(row => ArticleFeedKey.Archive(
-                row.Id,
-                overlays.TryGetValue(row.Id, out var edit) ? edit.PublishedAt.UtcDateTime : row.PublishedAt))
-            .ToList();
+        return rows.Select(row => ArticleFeedKey.Archive(row.Id, row.PublishedAt)).ToList();
     }
 
-    public async Task<IReadOnlyList<ArticleItem>> GetPublishedByIdsAsync(
-        IReadOnlyCollection<int> ids,
-        CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<ArticleItem>> GetPublishedByIdsAsync(
+        IReadOnlyCollection<int> ids, CancellationToken cancellationToken = default) =>
+        ReadByIdsAsync(ids, includeBody: false, cancellationToken);
+
+    public Task<IReadOnlyList<ArticleItem>> GetPublishedDetailsByIdsAsync(
+        IReadOnlyCollection<int> ids, CancellationToken cancellationToken = default) =>
+        ReadByIdsAsync(ids, includeBody: true, cancellationToken);
+
+    private async Task<IReadOnlyList<ArticleItem>> ReadByIdsAsync(
+        IReadOnlyCollection<int> ids, bool includeBody, CancellationToken cancellationToken)
     {
         if (ids.Count == 0)
         {
@@ -86,12 +82,13 @@ public sealed class EfArticlesRepository : IArticlesRepository
         }
 
         var distinctIds = ids.Distinct().ToArray();
-        var sql = ExpandArticleIdEqualityToInList(byIdsSql, distinctIds.Length);
+        var sql = ExpandArticleIdEqualityToInList(includeBody ? byIdSql : byIdsSql, distinctIds.Length);
         var parameters = Array.ConvertAll(distinctIds, static id => (object)id);
         var rows = await dbContext.Database
             .SqlQueryRaw<ArticleRow>(sql, parameters)
             .ToListAsync(cancellationToken);
-        return await ApplyOverlaysAsync(rows.Select(MapList).ToList(), cancellationToken);
+        var items = rows.Select(row => includeBody ? MapDetail(row) : MapList(row)).ToList();
+        return await ApplyOverlaysAsync(items, cancellationToken, includeBody);
     }
 
     public async Task<int> GetPublishedCountAsync(CancellationToken cancellationToken = default)
@@ -100,9 +97,7 @@ public sealed class EfArticlesRepository : IArticlesRepository
         var values = await dbContext.Database
             .SqlQueryRaw<int>(countSql)
             .ToListAsync(cancellationToken);
-        if (editorialArticles is null) return values.FirstOrDefault();
-        var hidden = await editorialArticles.GetUnpublishedLegacyOverlayCountAsync(cancellationToken);
-        return Math.Max(0, values.FirstOrDefault() - hidden);
+        return values.FirstOrDefault();
     }
 
     public async Task<IReadOnlyList<ArticleItem>> GetArchivePageAsync(
@@ -126,7 +121,7 @@ public sealed class EfArticlesRepository : IArticlesRepository
             .ToListAsync(cancellationToken);
         var row = rows.FirstOrDefault();
         if (row is null) return null;
-        return (await ApplyOverlaysAsync([MapDetail(row)], cancellationToken)).SingleOrDefault();
+        return (await ApplyOverlaysAsync([MapDetail(row)], cancellationToken, includeBody: true)).SingleOrDefault();
     }
 
     public async Task<IReadOnlyList<SitemapContentEntry>> GetPublishedSitemapEntriesAsync(
@@ -169,11 +164,11 @@ public sealed class EfArticlesRepository : IArticlesRepository
             row.CategoryName,
             row.IsPublished);
 
-    private async Task<IReadOnlyList<ArticleItem>> ApplyOverlaysAsync(IReadOnlyList<ArticleItem> items, CancellationToken ct)
+    private async Task<IReadOnlyList<ArticleItem>> ApplyOverlaysAsync(IReadOnlyList<ArticleItem> items, CancellationToken ct, bool includeBody = false)
     {
         if (editorialArticles is null || items.Count == 0) return items;
         var overlays = await editorialArticles.GetPublishedLegacyOverlaysAsync(items.Select(x => x.Id), ct);
-        return EditorialArticleOverlay.Apply(items, overlays);
+        return EditorialArticleOverlay.Apply(items, overlays, includeBody);
     }
 
     /// <summary>

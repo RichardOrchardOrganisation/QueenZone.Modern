@@ -87,7 +87,18 @@ public sealed class PublicReadSqlShapeTests
         Assert.Contains("{0}", articles.ById, StringComparison.Ordinal);
         Assert.Contains("{0}", articles.ByIds, StringComparison.Ordinal);
         Assert.Contains("ORDER BY a.DATE_CREATED DESC, a.Q_ARTICLE_ID DESC", articles.ByIds, StringComparison.Ordinal);
-        Assert.Contains("DATE_CREATED AS PublishedAt", articles.FeedKeys, StringComparison.Ordinal);
+        foreach (var sql in new[] { articles.Latest, articles.ArchivePage, articles.Count, articles.FeedKeys })
+        {
+            Assert.Contains("e.LegacyArticleId = a.Q_ARTICLE_ID AND e.LiveTitle IS NOT NULL", sql, StringComparison.Ordinal);
+            Assert.Contains("a.DISPLAY = 1 AND (e.LegacyArticleId IS NULL OR e.Status <> N'Unpublished')", sql, StringComparison.Ordinal);
+        }
+        const string date = "COALESCE(CONVERT(datetime2, SWITCHOFFSET(e.LivePublishedAt, '+00:00')), a.DATE_CREATED)";
+        Assert.Contains(date + " AS PublishedAt", articles.FeedKeys, StringComparison.Ordinal);
+        foreach (var sql in new[] { articles.Latest, articles.ArchivePage })
+            Assert.Contains("ORDER BY " + date + " DESC, a.Q_ARTICLE_ID DESC OFFSET", sql, StringComparison.Ordinal);
+        var details = EfArticlesRepository.ExpandArticleIdEqualityToInList(articles.ById, 2);
+        Assert.Contains("a.Q_ARTICLE_ID IN ({0}, {1})", details, StringComparison.Ordinal);
+        Assert.DoesNotContain("LEFT(ISNULL", details, StringComparison.Ordinal);
         Assert.DoesNotContain("ARTICLE_TEXT", articles.FeedKeys, StringComparison.Ordinal);
     }
 

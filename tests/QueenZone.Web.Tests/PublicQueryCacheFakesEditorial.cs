@@ -116,6 +116,10 @@ internal class CacheCountingArticlesRepository : IArticlesRepository
         ]);
     }
 
+    public Task<IReadOnlyList<ArticleItem>> GetPublishedDetailsByIdsAsync(
+        IReadOnlyCollection<int> ids, CancellationToken cancellationToken = default) =>
+        GetPublishedByIdsAsync(ids, cancellationToken);
+
     public Task<ArticleItem?> GetByIdAsync(int id, CancellationToken cancellationToken = default) =>
         Task.FromResult<ArticleItem?>(id == item.Id ? item : null);
 

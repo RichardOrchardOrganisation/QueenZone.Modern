@@ -13,13 +13,14 @@ internal sealed class NewsEditorialContractClock : TimeProvider
 internal sealed class NewsEditorialContractFixture : IAsyncDisposable
 {
     private readonly SqliteConnection connection = new("Data Source=:memory:");
+    internal QueryCounter Queries { get; } = new();
     internal QueenZoneDbContext Context { get; }
     internal IEditorialArticleRepository Editorial { get; }
 
     internal NewsEditorialContractFixture()
     {
         connection.Open();
-        Context = new QueenZoneDbContext(new DbContextOptionsBuilder<QueenZoneDbContext>().UseSqlite(connection).Options);
+        Context = new QueenZoneDbContext(new DbContextOptionsBuilder<QueenZoneDbContext>().UseSqlite(connection).AddInterceptors(Queries).Options);
         Context.Database.EnsureCreated();
         Editorial = new EfEditorialArticleRepository(Context, new NewsEditorialContractClock());
     }
@@ -64,14 +65,19 @@ internal sealed class NewsEditorialContractFixture : IAsyncDisposable
             """);
         const string detail = "SELECT Id, Title, Body, PublishedAt, Source, CategoryName, IsPublished FROM Articles WHERE IsPublished = 1";
         var list = detail.Replace("Title, Body,", "Title, CAST('' AS TEXT) AS Body,", StringComparison.Ordinal);
+        const string visible = " FROM Articles a LEFT JOIN EditorialArticles e ON e.LegacyArticleId = a.Id AND e.LiveTitle IS NOT NULL" +
+            " WHERE a.IsPublished = 1 AND (e.LegacyArticleId IS NULL OR e.Status <> 'Unpublished')";
+        const string date = "COALESCE(e.LivePublishedAt, a.PublishedAt)";
+        const string ordered = "SELECT a.Id, a.Title, '' AS Body, a.PublishedAt, a.Source, a.CategoryName, a.IsPublished" +
+            visible + " ORDER BY julianday(" + date + ") DESC, a.Id DESC";
         return new EfArticlesRepository(Context, new ArticleRepositorySqlTemplates(
-            LatestSql: list + " ORDER BY PublishedAt DESC, Id DESC LIMIT {0}",
-            CountSql: "SELECT COUNT(*) AS Value FROM Articles WHERE IsPublished = 1",
-            ArchivePageSql: list + " ORDER BY PublishedAt DESC, Id DESC LIMIT {1} OFFSET {0}",
+            LatestSql: ordered + " LIMIT {0}",
+            CountSql: "SELECT COUNT(*) AS Value" + visible,
+            ArchivePageSql: ordered + " LIMIT {1} OFFSET {0}",
             ByIdSql: detail + " AND Id = {0}",
             SitemapSql: "SELECT Id, Title, PublishedAt, CAST(NULL AS TEXT) AS Slug FROM Articles WHERE IsPublished = 1")
         {
-            FeedKeysSql = "SELECT Id, PublishedAt FROM Articles WHERE IsPublished = 1",
+            FeedKeysSql = "SELECT a.Id, " + date + " AS PublishedAt" + visible,
             ByIdsSql = list + " AND Id = {0}"
         }, Editorial);
     }
