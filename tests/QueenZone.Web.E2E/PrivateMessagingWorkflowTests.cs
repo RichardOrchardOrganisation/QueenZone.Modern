@@ -18,7 +18,7 @@ namespace QueenZone.Web.E2E;
 [Parallelizable(ParallelScope.Self)]
 [TestFixture]
 [Category(E2ECategories.RealData)]
-public class PrivateMessagingWorkflowTests : RealDataPageTest
+public partial class PrivateMessagingWorkflowTests : RealDataPageTest
 {
     private const string MemberIdHeader = "X-Test-Member-Id";
     private const string MemberNameHeader = "X-Test-Member-Name";
@@ -314,6 +314,10 @@ public class PrivateMessagingWorkflowTests : RealDataPageTest
 
             if (conversationIds.Count > 0)
             {
+                var reports = db.PrivateMessageReports.Where(r => conversationIds.Contains(r.ConversationId));
+                await db.PrivateMessageReportAuditLogs.Where(a => reports.Any(r => r.Id == a.ReportId)).ExecuteDeleteAsync();
+                await reports.ExecuteDeleteAsync();
+                Assert.That(await reports.AnyAsync(), Is.False);
                 await db.PrivateMessages
                     .Where(m => conversationIds.Contains(m.ConversationId))
                     .ExecuteDeleteAsync();
