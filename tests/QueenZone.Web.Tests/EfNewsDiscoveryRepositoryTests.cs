@@ -104,6 +104,44 @@ public sealed class EfNewsDiscoveryRepositoryTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Failed_initial_evidence_rolls_back_candidate_and_allows_exactly_one_replay()
+    {
+        var sourceId = await repository.UpsertSourceAsync(new NewsDiscoverySourceDraft(
+            "test-feed", "Test Feed", "https://example.test/", null,
+            NewsDiscoverySourceType.Rss, NewsDiscoveryTrustTier.Primary, 120, true, null));
+        var now = new DateTime(2026, 7, 1, 12, 0, 0, DateTimeKind.Utc);
+        var request = new NewsCandidateCreateRequest(sourceId, "https://example.test/story?utm_source=test",
+            "Studio update", now, "Brief update.", now);
+        await dbContext.Database.ExecuteSqlRawAsync("""
+            CREATE TRIGGER fail_initial_evidence BEFORE INSERT ON NewsCandidateEvidence
+            WHEN EXISTS (SELECT 1 FROM NewsCandidates WHERE Id = NEW.CandidateId)
+            BEGIN SELECT RAISE(ABORT, 'synthetic evidence failure'); END;
+            """);
+
+        var failure = await Assert.ThrowsAsync<DbUpdateException>(() => repository.CreateCandidateAsync(request));
+        Assert.Contains("synthetic evidence failure", failure.InnerException!.Message, StringComparison.Ordinal);
+        await using var observer = new QueenZoneDbContext(
+            new DbContextOptionsBuilder<QueenZoneDbContext>().UseSqlite(connection).Options);
+        Assert.False(await observer.NewsCandidates.AnyAsync());
+        Assert.False(await observer.NewsCandidateEvidence.AnyAsync());
+
+        await dbContext.Database.ExecuteSqlRawAsync("DROP TRIGGER fail_initial_evidence");
+        var candidateId = await repository.CreateCandidateAsync(request);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => repository.CreateCandidateAsync(request));
+        var candidate = await observer.NewsCandidates.SingleAsync();
+        Assert.Equal(candidateId, candidate.Id);
+        Assert.Equal(sourceId, candidate.SourceId);
+        var evidence = await observer.NewsCandidateEvidence.SingleAsync();
+        Assert.Equal(candidateId, evidence.CandidateId);
+        Assert.Equal("Test Feed", evidence.SourceName);
+        Assert.Equal(NewsDiscoveryTrustTier.Primary, evidence.SourceTrustTier);
+        Assert.Equal("https://example.test/story", evidence.CanonicalUrl);
+        Assert.Equal(candidate.ContentHash, evidence.ContentHash);
+        Assert.Equal(request.Excerpt, evidence.Excerpt);
+        Assert.Equal(now, evidence.FetchedAt);
+    }
+
+    [Fact]
     public async Task Candidate_queries_filter_by_status_and_source()
     {
         var primarySourceId = await repository.UpsertSourceAsync(new NewsDiscoverySourceDraft(

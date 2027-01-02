@@ -341,12 +341,8 @@ public sealed class EfNewsDiscoveryRepository(QueenZoneDbContext dbContext) : IN
             UpdatedAt = request.DiscoveredAt
         };
 
-        dbContext.NewsCandidates.Add(candidate);
-        await dbContext.SaveChangesAsync(cancellationToken);
-
-        dbContext.NewsCandidateEvidence.Add(new NewsCandidateEvidenceEntity
+        var evidence = new NewsCandidateEvidenceEntity
         {
-            CandidateId = candidate.Id,
             SourceUrl = request.SourceUrl,
             CanonicalUrl = canonicalUrl,
             SourceName = source.DisplayName,
@@ -357,9 +353,21 @@ public sealed class EfNewsDiscoveryRepository(QueenZoneDbContext dbContext) : IN
             ContentHash = contentHash,
             FetchedAt = request.DiscoveredAt,
             CreatedAt = request.DiscoveredAt
-        });
-        await dbContext.SaveChangesAsync(cancellationToken);
-        return candidate.Id;
+        };
+        candidate.Evidence.Add(evidence);
+        dbContext.NewsCandidates.Add(candidate);
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+            return candidate.Id;
+        }
+        catch
+        {
+            // Discovery continues with other sources in this scope. A later save must not retry this graph.
+            dbContext.Entry(evidence).State = EntityState.Detached;
+            dbContext.Entry(candidate).State = EntityState.Detached;
+            throw;
+        }
     }
 
     public async Task<bool> TryUpdateCandidateStatusAsync(
