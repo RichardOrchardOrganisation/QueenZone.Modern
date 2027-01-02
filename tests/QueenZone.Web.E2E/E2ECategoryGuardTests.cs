@@ -143,6 +143,7 @@ public class E2ECategoryGuardTests
             nameof(MirrorSearchTests),
             nameof(PhotoGalleriesLiveSiteContentApiTests),
             nameof(PrivateMessagingWorkflowTests),
+            nameof(ProfileSettingsWorkflowTests),
             nameof(SitemapPublicRouteSweepTests),
             nameof(UnknownPathLiveSiteContentApiTests),
         };

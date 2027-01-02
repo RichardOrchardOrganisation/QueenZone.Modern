@@ -18,6 +18,7 @@
       "selectorsReason": "No stable identifier mapped. Use role/text locators for headings, links and inputs; add a selector if an interaction needs a stable hook.",
       "signIn": "member",
       "recipe": "",
+      "realDataCases": ["ProfileSettingsWorkflowTests.PublicProfileAndMessagePrivacyPersistAcrossSessions", "ProfileSettingsWorkflowTests.DeviceOverrideIsLocalAndClearingItRestoresAccountTheme"],
       "id": "web.account.settings",
       "name": "Account settings",
       "page": "Pages/Account/Settings.cshtml",
