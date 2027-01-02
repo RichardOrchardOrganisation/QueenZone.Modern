@@ -28,6 +28,16 @@ test('measure only positive first-pass evidence and export no raw lines', () => 
   assert.doesNotMatch(JSON.stringify(row), /sensitive/);
 });
 
+test('phases after first output are validated independently of console timing', () => {
+  const stamp = '2026-12-25T08:01:00Z device_phase=';
+  const lines = ['{', 'null', '{"phase":"ios-host","exitCode":0,"durationMs":-1}',
+    '{"phase":"ios-boot","exitCode":7,"durationMs":15,"extra":"private"}'];
+  const row = measure(sha, job, report, [log, ...lines.map(line => stamp + line)].join('\n'));
+  assert.deepEqual(row.phases.at(-1), { phase: 'ios-boot', durationMs: 15, exitCode: 7 });
+  assert.equal(row.phases.length, 2);
+  assert.equal(row.firstOutputMs, 3400);
+});
+
 test('a failed app installation before Maestro is preserved without a driver timing', () => {
   const attempt = { deviceAttempt: 1, invocation: null, category: 'install', failedPhase: 'ios-app-container' };
   const row = measure(sha, { ...job, conclusion: 'failure' }, {

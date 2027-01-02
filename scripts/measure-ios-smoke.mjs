@@ -10,46 +10,51 @@ function elapsed(start, end) {
   return Number.isFinite(delta) && delta >= 0 ? delta : null;
 }
 
+function phaseEvent(message) {
+  let event;
+  try { event = JSON.parse(message.slice('device_phase='.length)); } catch { return null; }
+  if (!phases.has(event?.phase) || !Number.isSafeInteger(event.durationMs) || event.durationMs < 0
+      || !Number.isSafeInteger(event.exitCode)) return null;
+  return { phase: event.phase, durationMs: event.durationMs, exitCode: event.exitCode };
+}
+
+function recordFirstOutput(timing, stamp, message) {
+  if (timing.closed) return;
+  if (/^maestro_invocation=\d+ phase=(?:start|end)\b/.test(message)) {
+    // A fresh device restarts the counter at 1. Never use retry output for the first start.
+    if (timing.started || message !== 'maestro_invocation=1 phase=start') timing.closed = true;
+    else timing.started = stamp;
+    return;
+  }
+  if (!timing.started) {
+    const warm = /^Contract host warm-up \/api\/v1\/content\/news(\/1003)?: (\d{1,3}\.\d{1,6})s$/.exec(message);
+    if (warm) {
+      timing.hostWarmups.push({ route: warm[1] ? 'news-story' : 'news-list', durationMs: Math.round(Number(warm[2]) * 1000) });
+    }
+    return;
+  }
+  const marker = outputMarker(message);
+  if (!marker) return;
+  timing.firstOutputMs = elapsed(timing.started, stamp);
+  if (timing.firstOutputMs !== null) timing.firstOutputMarker = marker;
+  timing.closed = true;
+}
+
 function timings(log) {
   const events = [];
-  const hostWarmups = [];
-  let started;
-  let firstOutputMs = null;
-  let firstOutputMarker = null;
-  let outputClosed = false;
+  const timing = { started: null, closed: false, hostWarmups: [], firstOutputMs: null, firstOutputMarker: null };
   for (const line of log.split(/\r?\n/)) {
     const [stamp, ...rest] = line.split(' ');
     if (!stamp.endsWith('Z') || !Number.isFinite(Date.parse(stamp))) continue;
     const message = rest.join(' ');
     if (message.startsWith('device_phase=')) {
-      let p;
-      try { p = JSON.parse(message.slice('device_phase='.length)); } catch { continue; }
-      if (phases.has(p?.phase) && Number.isSafeInteger(p.durationMs) && p.durationMs >= 0
-          && Number.isSafeInteger(p.exitCode)) {
-        events.push({ phase: p.phase, durationMs: p.durationMs, exitCode: p.exitCode });
-      }
-    }
-    if (outputClosed) continue;
-    if (/^maestro_invocation=\d+ phase=(?:start|end)\b/.test(message)) {
-      // A retry on a fresh device restarts the invocation counter at 1.
-      if (started || message !== 'maestro_invocation=1 phase=start') outputClosed = true;
-      else started = stamp;
-      continue;
-    }
-    if (!started) {
-      const warm = /^Contract host warm-up \/api\/v1\/content\/news(\/1003)?: (\d{1,3}\.\d{1,6})s$/.exec(message);
-      if (warm) {
-        hostWarmups.push({ route: warm[1] ? 'news-story' : 'news-list', durationMs: Math.round(Number(warm[2]) * 1000) });
-      }
-      continue;
-    }
-    const marker = outputMarker(message);
-    if (marker) {
-      firstOutputMs = elapsed(started, stamp);
-      if (firstOutputMs !== null) firstOutputMarker = marker;
-      outputClosed = true;
+      const event = phaseEvent(message);
+      if (event) events.push(event);
+    } else {
+      recordFirstOutput(timing, stamp, message);
     }
   }
+  const { hostWarmups, firstOutputMs, firstOutputMarker } = timing;
   return { phases: events, hostWarmups, firstOutputMs, firstOutputMarker };
 }
 
@@ -73,6 +78,32 @@ function validSuccess(report) {
     && first.junit === 'missing' && Number.isSafeInteger(first.exitCode) && first.exitCode !== 0;
 }
 
+function toolVersions(report) {
+  const versions = {};
+  for (const tool of ['maestro', 'xcodebuild', 'iosRuntime']) {
+    const version = report.versions?.[tool];
+    if (typeof version === 'string' && /^\d+(?:\.\d+){1,3}$/.test(version)) versions[tool] = version;
+  }
+  return versions;
+}
+
+function recordFirstAttempt(row, report) {
+  const first = report.attempts[0];
+  if (first?.deviceAttempt === 1 && first.invocation === 1) {
+    for (const field of ['driverOpenToServerStartMs', 'driverOpenToStatusMs']) {
+      if (Number.isSafeInteger(first[field]) && first[field] >= 0) row[field] = first[field];
+    }
+  }
+  if (['setup', 'build', 'boot', 'install', 'driver', 'transport', 'connection', 'fixture', 'auth', 'navigation',
+    'app_crash', 'assertion', 'passed', 'unknown'].includes(first?.category)) row.firstOutcome = first.category;
+}
+
+function outcome(row) {
+  if (row.firstPass) return 'first-pass';
+  if (row.recovered) return 'recovered';
+  return row.conclusion === 'failure' ? 'failed' : 'incomplete';
+}
+
 export function measure(sha, job, report, log) {
   if (!/^[\da-f]{40}$/.test(sha) || job.head_sha !== sha || job.name !== 'Mobile iOS device smoke') {
     throw new Error('Expected an iOS smoke job on the declared pilot SHA.');
@@ -94,26 +125,14 @@ export function measure(sha, job, report, log) {
     return { ...row, outcome: 'excluded' };
   }
   row.runner = report.runner;
-  row.version = {};
-  for (const tool of ['maestro', 'xcodebuild', 'iosRuntime']) {
-    const version = report.versions?.[tool];
-    if (typeof version === 'string' && /^\d+(?:\.\d+){1,3}$/.test(version)) row.version[tool] = version;
-  }
+  row.version = toolVersions(report);
   if (job.status !== 'completed' || !['success', 'failure'].includes(job.conclusion)
       || job.conclusion !== report.jobStatus || !report.attempts.length) return { ...row, outcome: 'incomplete' };
   if (job.conclusion === 'success' && !validSuccess(report)) return { ...row, outcome: 'incomplete' };
-  const first = report.attempts[0];
-  if (first?.deviceAttempt === 1 && first.invocation === 1) {
-    for (const field of ['driverOpenToServerStartMs', 'driverOpenToStatusMs']) {
-      if (Number.isSafeInteger(first[field]) && first[field] >= 0) row[field] = first[field];
-    }
-  }
-  if (['setup', 'build', 'boot', 'install', 'driver', 'transport', 'connection', 'fixture', 'auth', 'navigation',
-    'app_crash', 'assertion', 'passed', 'unknown'].includes(first?.category)) row.firstOutcome = first.category;
+  recordFirstAttempt(row, report);
   row.firstPass = job.conclusion === 'success' && report.firstPass;
   row.recovered = job.conclusion === 'success' && report.attempts.length > 1;
-  row.outcome = row.firstPass ? 'first-pass' : row.recovered ? 'recovered'
-    : job.conclusion === 'failure' ? 'failed' : 'incomplete';
+  row.outcome = outcome(row);
   return row;
 }
 
