@@ -94,12 +94,12 @@ public sealed class SearchReindexBuilder(
 
     public async Task ReindexArticlesAsync(CancellationToken cancellationToken = default)
     {
-        var totalCount = await articleRepository.GetCountAsync(ct: cancellationToken);
-        var documents = new List<SearchDocumentEntity>();
-
-        for (var page = 1; (page - 1) * BatchSize < totalCount; page++)
+        // Snapshot published IDs once so changes in list ordering cannot shift batch boundaries.
+        var keys = await articleRepository.GetPublishedFeedKeysAsync(ct: cancellationToken);
+        var documents = new List<SearchDocumentEntity>(keys.Count);
+        foreach (var ids in keys.Select(key => key.CommunityId).Order().Chunk(BatchSize))
         {
-            var items = await articleRepository.GetPageAsync(page, BatchSize, ct: cancellationToken);
+            var items = await articleRepository.GetPublishedByIdsAsync(ids, includeBody: true, ct: cancellationToken);
             documents.AddRange(items.Select(MapArticle));
         }
 

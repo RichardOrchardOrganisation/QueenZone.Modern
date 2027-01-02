@@ -16,7 +16,7 @@ internal sealed class EmptyArticleRepository : IArticleRepository
         Task.FromResult<IReadOnlyList<ArticleFeedKey>>([]);
 
     public Task<IReadOnlyList<PublishedArticleSubmission>> GetPublishedByIdsAsync(
-        IReadOnlyCollection<Guid> ids, CancellationToken ct = default) =>
+        IReadOnlyCollection<Guid> ids, bool includeBody = false, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<PublishedArticleSubmission>>([]);
 
     public Task<IReadOnlyList<PublishedArticleSubmission>> GetPageAsync(

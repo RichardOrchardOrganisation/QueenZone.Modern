@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using QueenZone.Data;
 using QueenZone.Data.Entities;
 
@@ -30,9 +31,74 @@ public abstract class ArticleRepositoryContractTests
         Assert.Equal(new[] { old, middle, newest }.Order(), (await Repository.GetSitemapEntriesAsync()).Select(x => x.Id).Order());
         Assert.Equal(new[] { old, middle }.Order(), (await Repository.GetPublishedByIdsAsync([old, old, middle, hidden, Guid.Empty])).Select(x => x.Id).Order());
         Assert.Empty(await Repository.GetPublishedByIdsAsync([]));
+        Assert.Empty(Assert.Single(await Repository.GetPublishedByIdsAsync([middle])).Body);
         Assert.Null(await Repository.GetBySlugAsync("draft-article"));
         Assert.Null(await Repository.GetBySlugAsync("missing"));
         Assert.Equal(middle, (await Repository.GetBySlugAsync("middle-article"))!.Id);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(100)]
+    [InlineData(101)]
+    [InlineData(200)]
+    [InlineData(201)]
+    [InlineData(251)]
+    public async Task Rebuild_indexes_every_published_body_across_batch_boundaries(int count)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            await SeedAsync($"Article {i}", MiddleDate, "queen");
+        }
+        await SeedAsync("Hidden", MiddleDate, "queen", false);
+
+        var documents = await RebuildAsync();
+        Assert.Equal(count, documents.Count);
+        for (var i = 0; i < count; i++)
+        {
+            Assert.Equal($"Body marker Article {i}", documents[$"article:article-{i}"]);
+        }
+    }
+
+    [Fact]
+    public async Task Rebuild_matches_published_details_after_promotion_and_unpublishing()
+    {
+        var source = await SeedAsync("Source", MiddleDate, "queen");
+        var standalone = EditorialArticleRepositoryContractTests.Draft("Standalone");
+        var promoted = standalone with { Title = "Promoted", SourceSubmissionId = source, Body = "<p>Promotion</p>" };
+        foreach (var draft in new[] { standalone, promoted, standalone with { Title = "Removed" } })
+        {
+            var saved = await Editorial.SaveDraftAsync(draft, "editor");
+            await Editorial.SetStatusAsync(saved.Id, EditorialArticleStatus.Published, "editor");
+            if (draft.Title == "Removed")
+            {
+                await Editorial.SetStatusAsync(saved.Id, EditorialArticleStatus.Unpublished, "editor");
+            }
+        }
+        await Editorial.SaveDraftAsync(standalone with { Title = "Unpublished draft" }, "editor");
+
+        var documents = await RebuildAsync();
+        Assert.Equal(2, documents.Count);
+        foreach (var slug in new[] { "standalone", "promoted" })
+        {
+            var published = Assert.IsType<PublishedArticleSubmission>(await Repository.GetBySlugAsync(slug));
+            var immediate = SearchReindexBuilder.MapArticle(published);
+            Assert.NotEmpty(immediate.Body);
+            Assert.Equal(immediate.Body, documents[immediate.SourceKey]);
+        }
+    }
+
+    private async Task<Dictionary<string, string>> RebuildAsync()
+    {
+        using var services = new ServiceCollection()
+            .AddQueenZoneInMemoryData()
+            .AddSingleton(Repository)
+            .AddSingleton<CatalogSearchReindexer>()
+            .AddSingleton<SearchReindexBuilder>()
+            .BuildServiceProvider();
+        await services.GetRequiredService<SearchReindexBuilder>().ReindexArticlesAsync();
+        return services.GetRequiredService<SharedSearchIndexStore>().GetAll()
+            .ToDictionary(document => document.SourceKey, document => document.Body);
     }
 
     [Fact]
@@ -111,7 +177,7 @@ public sealed class EfArticleRepositoryContractTests : ArticleRepositoryContract
             Title = title,
             Slug = NewsSlug.Slugify(title),
             Excerpt = "Excerpt",
-            Body = "Full community body",
+            Body = $"Body marker {title}",
             WordCount = 3,
             Tags = tags,
             Status = published ? ArticleSubmissionStatus.Published : ArticleSubmissionStatus.Draft,

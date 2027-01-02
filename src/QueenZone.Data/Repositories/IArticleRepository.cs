@@ -7,6 +7,7 @@ public interface IArticleRepository
     Task<IReadOnlyList<ArticleFeedKey>> GetPublishedFeedKeysAsync(string? tag = null, CancellationToken ct = default);
     Task<IReadOnlyList<PublishedArticleSubmission>> GetPublishedByIdsAsync(
         IReadOnlyCollection<Guid> ids,
+        bool includeBody = false,
         CancellationToken ct = default);
     Task<PublishedArticleSubmission?> GetBySlugAsync(string slug, CancellationToken ct = default);
     Task<(PublishedArticleSubmission? Previous, PublishedArticleSubmission? Next)> GetAdjacentAsync(DateTimeOffset publishedAt, CancellationToken ct = default);

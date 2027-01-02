@@ -542,7 +542,7 @@ public sealed class CommunityArticleRoutesTests : IClassFixture<WebHostVariantCa
         }
 
         public Task<IReadOnlyList<PublishedArticleSubmission>> GetPublishedByIdsAsync(
-            IReadOnlyCollection<Guid> ids, CancellationToken ct = default)
+            IReadOnlyCollection<Guid> ids, bool includeBody = false, CancellationToken ct = default)
         {
             var set = ids.ToHashSet();
             return Task.FromResult<IReadOnlyList<PublishedArticleSubmission>>(

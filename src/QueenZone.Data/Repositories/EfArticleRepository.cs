@@ -11,12 +11,14 @@ public sealed class EfArticleRepository(QueenZoneDbContext dbContext, IEditorial
     public async Task<IReadOnlyList<ArticleFeedKey>> GetPublishedFeedKeysAsync(
         string? tag = null, CancellationToken ct = default)
     {
-        var rows = await WithTag(PublishedListQuery(), tag).ToListAsync(ct);
+        var rows = await WithTag(PublishedListQuery(), tag)
+            .Select(row => new { row.Id, row.PublishedAt })
+            .ToListAsync(ct);
         return rows.Select(row => ArticleFeedKey.Community(row.Id, row.PublishedAt.UtcDateTime)).ToList();
     }
 
     public async Task<IReadOnlyList<PublishedArticleSubmission>> GetPublishedByIdsAsync(
-        IReadOnlyCollection<Guid> ids, CancellationToken ct = default)
+        IReadOnlyCollection<Guid> ids, bool includeBody = false, CancellationToken ct = default)
     {
         if (ids.Count == 0)
         {
@@ -24,8 +26,8 @@ public sealed class EfArticleRepository(QueenZoneDbContext dbContext, IEditorial
         }
 
         var values = ids.Distinct().ToArray();
-        var rows = await PublishedListQuery().Where(row => values.Contains(row.Id)).ToListAsync(ct);
-        return rows.Select(MapList).ToList();
+        var rows = await PublishedListQuery(includeBody).Where(row => values.Contains(row.Id)).ToListAsync(ct);
+        return rows.Select(MapPublished).ToList();
     }
 
     public async Task<IReadOnlyList<PublishedArticleSubmission>> GetPageAsync(
@@ -55,7 +57,7 @@ public sealed class EfArticleRepository(QueenZoneDbContext dbContext, IEditorial
                 .ToListAsync(ct);
         }
 
-        return rows.Select(MapList).ToList();
+        return rows.Select(MapPublished).ToList();
     }
 
     public async Task<PublishedArticleSubmission?> GetBySlugAsync(string slug, CancellationToken ct = default)
@@ -102,7 +104,7 @@ public sealed class EfArticleRepository(QueenZoneDbContext dbContext, IEditorial
                 .FirstOrDefaultAsync(ct);
         }
 
-        return (previous is null ? null : MapList(previous), next is null ? null : MapList(next));
+        return (previous is null ? null : MapPublished(previous), next is null ? null : MapPublished(next));
     }
 
     public async Task<IReadOnlyList<PublishedArticleSubmission>> GetSitemapEntriesAsync(CancellationToken ct = default)
@@ -111,10 +113,10 @@ public sealed class EfArticleRepository(QueenZoneDbContext dbContext, IEditorial
         var rows = IsSqliteDatabase()
             ? (await query.ToListAsync(ct)).OrderByDescending(a => a.PublishedAt).ThenBy(a => a.Id).ToList()
             : await query.OrderByDescending(a => a.PublishedAt).ThenBy(a => a.Id).ToListAsync(ct);
-        return rows.Select(MapList).ToList();
+        return rows.Select(MapPublished).ToList();
     }
 
-    internal IQueryable<PublishedArticleListRow> PublishedListQuery()
+    internal IQueryable<PublishedArticleListRow> PublishedListQuery(bool includeBody = false)
     {
         var submissions = PublishedSubmissions().Select(a => new PublishedArticleListRow
         {
@@ -122,6 +124,7 @@ public sealed class EfArticleRepository(QueenZoneDbContext dbContext, IEditorial
             Title = a.Title,
             Slug = a.Slug,
             Excerpt = a.Excerpt,
+            FullText = includeBody ? a.Body : null,
             CoverImageBlobPath = a.CoverImageBlobPath,
             Tags = a.Tags,
             PublishedAt = a.PublishedAt!.Value,
@@ -143,6 +146,7 @@ public sealed class EfArticleRepository(QueenZoneDbContext dbContext, IEditorial
                 Title = a.LiveTitle!,
                 Slug = a.LiveSlug!,
                 Excerpt = a.LiveExcerpt,
+                FullText = includeBody ? a.LiveBody : null,
                 CoverImageBlobPath = a.LiveImageBlobKey,
                 Tags = a.LiveTags,
                 PublishedAt = a.LivePublishedAt!.Value,
@@ -189,12 +193,12 @@ public sealed class EfArticleRepository(QueenZoneDbContext dbContext, IEditorial
         return query.Where(a => a.Tags != null && EF.Functions.Like("," + a.Tags + ",", pattern));
     }
 
-    private static PublishedArticleSubmission MapList(PublishedArticleListRow x) => new(
+    private static PublishedArticleSubmission MapPublished(PublishedArticleListRow x) => new(
         x.Id,
         x.Title,
         x.Slug,
         x.Excerpt,
-        string.Empty,
+        x.FullText ?? string.Empty,
         x.CoverImageBlobPath,
         x.Tags,
         x.PublishedAt,
@@ -233,6 +237,8 @@ internal sealed class PublishedArticleListRow
     public string Slug { get; init; } = string.Empty;
 
     public string? Excerpt { get; init; }
+
+    public string? FullText { get; init; }
 
     public string? CoverImageBlobPath { get; init; }
 

@@ -176,7 +176,7 @@ public sealed class PublicEditorialQueryCache(
                 .ConfigureAwait(false);
         IReadOnlyList<PublishedArticleSubmission> communityItems = communityIds.Count == 0
             ? []
-            : await communityArticleRepository.GetPublishedByIdsAsync(communityIds, cancellationToken)
+            : await communityArticleRepository.GetPublishedByIdsAsync(communityIds, ct: cancellationToken)
                 .ConfigureAwait(false);
 
         var archiveMap = archiveItems.ToDictionary(item => item.Id);

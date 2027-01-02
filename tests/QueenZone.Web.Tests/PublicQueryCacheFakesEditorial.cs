@@ -148,7 +148,7 @@ internal sealed class CountingCommunityArticleRepository : IArticleRepository
             [ArticleFeedKey.Community(item.Id, item.PublishedAt.UtcDateTime)]);
 
     public Task<IReadOnlyList<PublishedArticleSubmission>> GetPublishedByIdsAsync(
-        IReadOnlyCollection<Guid> ids, CancellationToken ct = default) =>
+        IReadOnlyCollection<Guid> ids, bool includeBody = false, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<PublishedArticleSubmission>>(
             ids.Contains(item.Id) ? [item] : []);
 

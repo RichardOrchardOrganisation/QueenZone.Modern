@@ -12,7 +12,7 @@ internal sealed class FixedPublicationSubmissionSeed : IArticleSubmissionReposit
 
     internal async Task<Guid> SeedAsync(string title, DateTimeOffset date, string tags, bool published)
     {
-        var saved = await inner.UpsertDraftAsync(new(null, authorId, title, "Excerpt", "Full community body", null, tags));
+        var saved = await inner.UpsertDraftAsync(new(null, authorId, title, "Excerpt", $"Body marker {title}", null, tags));
         dates.Add(saved.Id, date);
         if (published)
         {
