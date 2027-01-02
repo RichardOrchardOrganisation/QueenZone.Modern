@@ -226,6 +226,9 @@ public class SmokeTests : E2EPageTest
     }
 
     [Test]
+    public Task Search_PagesFilteredSampleNews() => SearchPagination.VerifyAsync(Page, "archive");
+
+    [Test]
     public async Task Search_UnknownQuery_ShowsNoResults()
     {
         await Page.GotoAsync("/search");
