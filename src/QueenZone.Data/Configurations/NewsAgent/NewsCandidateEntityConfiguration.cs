@@ -15,6 +15,7 @@ public sealed class NewsCandidateEntityConfiguration : IEntityTypeConfiguration<
         builder.Property(candidate => candidate.CanonicalUrl).HasMaxLength(2000).IsRequired();
         builder.Property(candidate => candidate.CanonicalUrlHash).HasMaxLength(64).IsRequired();
         builder.Property(candidate => candidate.SourceTitle).HasMaxLength(500).IsRequired();
+        builder.Property(candidate => candidate.TitleHash).HasMaxLength(64);
         builder.Property(candidate => candidate.ContentHash).HasMaxLength(64);
         builder.Property(candidate => candidate.Status).HasConversion<string>().HasMaxLength(50).IsRequired();
         builder.Property(candidate => candidate.RelevanceScore).HasPrecision(5, 4);
@@ -31,6 +32,8 @@ public sealed class NewsCandidateEntityConfiguration : IEntityTypeConfiguration<
         builder.HasIndex(candidate => new { candidate.Status, candidate.DiscoveredAt })
             .IsDescending(false, true)
             .HasDatabaseName("IX_NewsCandidates_Status_DiscoveredAt");
+
+        builder.HasIndex(candidate => new { candidate.TitleHash, candidate.DiscoveredAt, candidate.Id });
 
         builder.HasIndex(candidate => candidate.ContentHash)
             .HasDatabaseName("IX_NewsCandidates_ContentHash");

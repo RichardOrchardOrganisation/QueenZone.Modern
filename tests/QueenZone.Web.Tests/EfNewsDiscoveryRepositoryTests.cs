@@ -1,5 +1,7 @@
+using System.Data.Common;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using QueenZone.Data;
 
 namespace QueenZone.Web.Tests;
@@ -330,6 +332,145 @@ public sealed class EfNewsDiscoveryRepositoryTests : IAsyncDisposable
 
         Assert.NotNull(duplicate);
         Assert.Equal(firstId, duplicate.Id);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Duplicate_lookup_uses_strict_discovery_order_and_only_active_matches(bool inMemory)
+    {
+        INewsDiscoveryRepository repo = inMemory ? new InMemoryNewsDiscoveryRepository(new()) : repository;
+        var sourceId = await repo.UpsertSourceAsync(new NewsDiscoverySourceDraft(
+            "tour", "Tour feed", "https://example.test/", null,
+            NewsDiscoverySourceType.Rss, NewsDiscoveryTrustTier.Primary, 60, true, null));
+        var now = new DateTime(2026, 7, 1, 12, 0, 0, DateTimeKind.Utc);
+        const string title = "Quéen Tour";
+        Task<int> Add(string path, int days, string excerpt, string headline = title) =>
+            repo.CreateCandidateAsync(new NewsCandidateCreateRequest(sourceId, $"https://example.test/{path}",
+                headline, null, excerpt, now.AddDays(days)));
+        Task<NewsCandidate?> Find(int id, string? hash = null, string headline = title) =>
+            repo.FindEarlierDuplicateCandidateAsync(id, headline, hash);
+
+        var later = await Add("later", 1, "later");
+        var first = await Add("first", 0, "first", "  QUÉEN\t  Tour  ");
+        var tied = await Add("tie", 0, "different");
+        var laterHash = NewsCandidateDedupe.ComputeContentHash(title, "later");
+        var firstHash = NewsCandidateDedupe.ComputeContentHash(title, "first");
+        Assert.Null(await Find(first));
+        Assert.Null(await Find(first, laterHash));
+        Assert.Null(await Find(first, firstHash));
+        Assert.Null(await Find(later, null, "unrelated"));
+        Assert.Null(await Find(int.MaxValue));
+        Assert.Equal(first, (await Find(tied))?.Id);
+        Assert.Equal(first, (await Find(later, laterHash))?.Id);
+        Assert.Equal(first, (await Find(tied, firstHash, "different title"))?.Id);
+
+        await repo.TryUpdateCandidateStatusAsync(first, new(NewsCandidateStatus.Rejected));
+        Assert.Null(await Find(tied, firstHash));
+        Assert.Equal(tied, (await Find(later, firstHash))?.Id);
+        await repo.TryUpdateCandidateStatusAsync(tied, new(NewsCandidateStatus.IgnoredDuplicate));
+        Assert.Null(await Find(later));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Nonunique_content_hash_prefers_earliest_eligible_content_before_title(bool inMemory)
+    {
+        INewsDiscoveryRepository repo = inMemory ? new InMemoryNewsDiscoveryRepository(new()) : repository;
+        var sourceId = await repo.UpsertSourceAsync(new NewsDiscoverySourceDraft(
+            "feed", "Test feed", "https://example.test/", null,
+            NewsDiscoverySourceType.Rss, NewsDiscoveryTrustTier.Primary, 60, true, null));
+        var now = new DateTime(2026, 7, 1, 12, 0, 0, DateTimeKind.Utc);
+        Task<int> Add(int offset, string excerpt) => repo.CreateCandidateAsync(new NewsCandidateCreateRequest(
+            sourceId, $"https://example.test/{offset}", "Tour", null, excerpt, now.AddMinutes(offset)));
+        await Add(0, "other");
+        var current = await Add(2, "same");
+        var earlier = await Add(1, "same");
+        var hash = NewsCandidateDedupe.ComputeContentHash("Tour", "same");
+        Assert.Equal(earlier, (await repo.FindEarlierDuplicateCandidateAsync(current, "Tour", hash))?.Id);
+        Assert.Equal(earlier, (await repo.GetCandidateByContentHashAsync(hash))?.Id);
+    }
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(512)]
+    public async Task Indexed_title_lookup_has_bounded_reads_and_matches_unkeyed_history(int history)
+    {
+        var sourceId = await repository.UpsertSourceAsync(new NewsDiscoverySourceDraft(
+            "feed", "Test feed", "https://example.test/", null,
+            NewsDiscoverySourceType.Rss, NewsDiscoveryTrustTier.Primary, 60, true, null));
+        var now = new DateTime(2026, 7, 1, 12, 0, 0, DateTimeKind.Utc);
+        Task<int> Add(int id, string title) => repository.CreateCandidateAsync(new NewsCandidateCreateRequest(
+            sourceId, $"https://example.test/{id}", title, null, $"excerpt {id}", now));
+        for (var i = 0; i < history; i++)
+            await Add(i, $"Other title {i}");
+        var first = await Add(history, "  QUÉEN\u00a0 Tour  ");
+        const string title = "Quéen tour";
+        await Add(history + 1, title);
+        var current = await Add(history + 2, title);
+        dbContext.ChangeTracker.Clear();
+        await dbContext.NewsCandidates.Where(x => x.Id <= first)
+            .ExecuteUpdateAsync(update => update.SetProperty(x => x.TitleHash, (string?)null));
+        Assert.Equal(first, (await repository.FindEarlierDuplicateCandidateAsync(current, title, null))?.Id);
+        Assert.Equal(history + 1, await NewsCandidateTitleBackfill.RunAsync(dbContext));
+        Assert.Equal(0, await NewsCandidateTitleBackfill.RunAsync(dbContext));
+
+        using var queries = new LookupQueries();
+        await using var measured = new QueenZoneDbContext(new DbContextOptionsBuilder<QueenZoneDbContext>()
+            .UseSqlite(connection).AddInterceptors(queries).Options);
+        var lookup = new EfNewsDiscoveryRepository(measured);
+        var result = await lookup.FindEarlierDuplicateCandidateAsync(current, title,
+            NewsCandidateDedupe.ComputeContentHash(title, $"excerpt {history + 2}"));
+        Assert.Equal(first, result?.Id);
+        Assert.Equal("Test feed", result?.SourceDisplayName);
+        Assert.Equal(4, queries.Commands.Count);
+        Assert.Equal(2, queries.Commands.Sum(command => CountRows(connection, command)));
+        var plan = Explain(connection, queries.Commands[^1]);
+        Assert.Contains("IX_NewsCandidates_TitleHash_DiscoveredAt_Id", plan, StringComparison.Ordinal);
+        Assert.DoesNotContain("SCAN ", plan, StringComparison.Ordinal);
+        Assert.Empty(measured.ChangeTracker.Entries());
+    }
+
+    // Replay only the captured SELECTs on the same immutable SQLite fixture to measure actual result sets.
+    private sealed class LookupQueries : DbCommandInterceptor, IDisposable
+    {
+        public List<SqliteCommand> Commands { get; } = [];
+
+        public void Dispose()
+        {
+            foreach (var command in Commands) command.Dispose();
+        }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            var copy = new SqliteCommand(command.CommandText);
+            foreach (DbParameter parameter in command.Parameters)
+                copy.Parameters.AddWithValue(parameter.ParameterName, parameter.Value);
+            Commands.Add(copy);
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
+    }
+
+    private static int CountRows(SqliteConnection connection, SqliteCommand command)
+    {
+        command.Connection = connection;
+        using var reader = command.ExecuteReader();
+        var count = 0;
+        while (reader.Read()) count++;
+        return count;
+    }
+
+    private static string Explain(SqliteConnection connection, SqliteCommand command)
+    {
+        command.Connection = connection;
+        command.CommandText = "EXPLAIN QUERY PLAN " + command.CommandText;
+        using var reader = command.ExecuteReader();
+        var lines = new List<string>();
+        while (reader.Read()) lines.Add(reader.GetString(3));
+        return string.Join(Environment.NewLine, lines);
     }
 
     [Fact]

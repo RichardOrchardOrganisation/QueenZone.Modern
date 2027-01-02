@@ -126,12 +126,7 @@ public sealed class EfNewsDiscoveryRepository(QueenZoneDbContext dbContext) : IN
             return null;
         }
 
-        var candidate = await dbContext.NewsCandidates
-            .AsNoTracking()
-            .Include(item => item.Source)
-            .SingleOrDefaultAsync(item => item.ContentHash == contentHash, cancellationToken);
-
-        return candidate is null ? null : MapCandidate(candidate);
+        return await FirstCandidateAsync(dbContext.NewsCandidates.Where(x => x.ContentHash == contentHash), cancellationToken);
     }
 
     public async Task<NewsCandidate?> FindEarlierDuplicateCandidateAsync(
@@ -140,35 +135,63 @@ public sealed class EfNewsDiscoveryRepository(QueenZoneDbContext dbContext) : IN
         string? contentHash,
         CancellationToken cancellationToken = default)
     {
+        var current = await dbContext.NewsCandidates
+            .Where(x => x.Id == candidateId)
+            .Select(x => new { x.DiscoveredAt })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (current is null) return null;
+
+        var earlier = dbContext.NewsCandidates.AsNoTracking().Where(x =>
+            (x.DiscoveredAt < current.DiscoveredAt || (x.DiscoveredAt == current.DiscoveredAt && x.Id < candidateId))
+            && x.Status != NewsCandidateStatus.Rejected && x.Status != NewsCandidateStatus.IgnoredDuplicate);
         if (!string.IsNullOrWhiteSpace(contentHash))
         {
-            var byContent = await GetCandidateByContentHashAsync(contentHash, cancellationToken);
-            if (byContent is not null
-                && byContent.Id != candidateId
-                && NewsCandidateDuplicateRules.IsActiveDuplicateSource(byContent.Status))
-            {
-                return byContent;
-            }
+            var match = await FirstCandidateAsync(earlier.Where(x => x.ContentHash == contentHash), cancellationToken);
+            if (match is not null) return match;
         }
 
         var titleHash = NewsCandidateDedupe.ComputeContentHash(sourceTitle, null);
-        var candidates = await dbContext.NewsCandidates
-            .AsNoTracking()
-            .Include(item => item.Source)
-            .Where(candidate =>
-                candidate.Id != candidateId
-                && candidate.Status != NewsCandidateStatus.Rejected
-                && candidate.Status != NewsCandidateStatus.IgnoredDuplicate)
-            .ToListAsync(cancellationToken);
-
-        var duplicate = candidates
-            .Where(candidate => NewsCandidateDedupe.ComputeContentHash(candidate.SourceTitle, null) == titleHash)
-            .OrderBy(candidate => candidate.DiscoveredAt)
-            .ThenBy(candidate => candidate.Id)
-            .FirstOrDefault();
-
-        return duplicate is null ? null : MapCandidate(duplicate);
+        // Check pending rows first so a concurrent backfill cannot move a match past both reads.
+        var pendingId = await FindUnkeyedTitleAsync(earlier.Where(x => x.TitleHash == null), titleHash, cancellationToken);
+        var matches = pendingId is int id
+            ? earlier.Where(x => x.TitleHash == titleHash || x.Id == id)
+            : earlier.Where(x => x.TitleHash == titleHash);
+        return await FirstCandidateAsync(matches, cancellationToken);
     }
+
+    // Older deployments can still write null keys during rollout. Only read titles until backfill completes.
+    private static async Task<int?> FindUnkeyedTitleAsync(
+        IQueryable<NewsCandidateEntity> pending, string titleHash, CancellationToken cancellationToken)
+    {
+        const int batchSize = 128;
+        var page = pending;
+        while (true)
+        {
+            var rows = await page.OrderBy(x => x.DiscoveredAt).ThenBy(x => x.Id)
+                .Select(x => new { x.Id, x.DiscoveredAt, x.SourceTitle })
+                .Take(batchSize).ToListAsync(cancellationToken);
+            foreach (var row in rows)
+            {
+                if (NewsCandidateDedupe.ComputeContentHash(row.SourceTitle, null) == titleHash)
+                    return row.Id;
+            }
+            if (rows.Count < batchSize) return null;
+
+            var last = rows[^1];
+            page = pending.Where(x => x.DiscoveredAt > last.DiscoveredAt
+                || (x.DiscoveredAt == last.DiscoveredAt && x.Id > last.Id));
+        }
+    }
+
+    private static Task<NewsCandidate?> FirstCandidateAsync(
+        IQueryable<NewsCandidateEntity> candidates, CancellationToken cancellationToken) =>
+        candidates.OrderBy(x => x.DiscoveredAt).ThenBy(x => x.Id)
+            .Select(x => new NewsCandidate(
+                x.Id, x.SourceId, x.SourceUrl, x.CanonicalUrl, x.CanonicalUrlHash, x.SourceTitle,
+                x.SourcePublishedAt, x.DiscoveredAt, x.ContentHash, x.Status, x.RelevanceScore,
+                x.ConfidenceScore, x.DuplicateOfCandidateId, x.PromotedNewsId, x.ReviewNotes,
+                x.CreatedAt, x.UpdatedAt, x.Source.Key, x.Source.DisplayName, x.Source.TrustTier))
+            .FirstOrDefaultAsync(cancellationToken);
 
     public async Task<NewsCandidate?> GetCandidateByIdAsync(int candidateId, CancellationToken cancellationToken = default)
     {
@@ -333,6 +356,7 @@ public sealed class EfNewsDiscoveryRepository(QueenZoneDbContext dbContext) : IN
             CanonicalUrl = canonicalUrl,
             CanonicalUrlHash = canonicalUrlHash,
             SourceTitle = request.SourceTitle,
+            TitleHash = NewsCandidateDedupe.ComputeContentHash(request.SourceTitle, null),
             SourcePublishedAt = request.SourcePublishedAt,
             DiscoveredAt = request.DiscoveredAt,
             ContentHash = contentHash,

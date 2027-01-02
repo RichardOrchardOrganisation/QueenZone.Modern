@@ -125,7 +125,8 @@ public sealed class SharedNewsDiscoveryStore
 
         lock (sync)
         {
-            return candidates.SingleOrDefault(candidate => candidate.ContentHash == contentHash);
+            return candidates.Where(x => x.ContentHash == contentHash)
+                .OrderBy(x => x.DiscoveredAt).ThenBy(x => x.Id).FirstOrDefault();
         }
     }
 
@@ -133,26 +134,21 @@ public sealed class SharedNewsDiscoveryStore
     {
         lock (sync)
         {
+            var current = candidates.SingleOrDefault(x => x.Id == candidateId);
+            if (current is null) return null;
+
+            var earlier = candidates.Where(x =>
+                    (x.DiscoveredAt < current.DiscoveredAt || (x.DiscoveredAt == current.DiscoveredAt && x.Id < candidateId))
+                    && NewsCandidateDuplicateRules.IsActiveDuplicateSource(x.Status))
+                .OrderBy(x => x.DiscoveredAt).ThenBy(x => x.Id);
             if (!string.IsNullOrWhiteSpace(contentHash))
             {
-                var byContent = candidates.SingleOrDefault(candidate => candidate.ContentHash == contentHash);
-                if (byContent is not null
-                    && byContent.Id != candidateId
-                    && NewsCandidateDuplicateRules.IsActiveDuplicateSource(byContent.Status))
-                {
-                    return byContent;
-                }
+                var match = earlier.FirstOrDefault(x => x.ContentHash == contentHash);
+                if (match is not null) return match;
             }
 
             var titleHash = NewsCandidateDedupe.ComputeContentHash(sourceTitle, null);
-            return candidates
-                .Where(candidate =>
-                    candidate.Id != candidateId
-                    && NewsCandidateDuplicateRules.IsActiveDuplicateSource(candidate.Status)
-                    && NewsCandidateDedupe.ComputeContentHash(candidate.SourceTitle, null) == titleHash)
-                .OrderBy(candidate => candidate.DiscoveredAt)
-                .ThenBy(candidate => candidate.Id)
-                .FirstOrDefault();
+            return earlier.FirstOrDefault(x => x.TitleHash == titleHash);
         }
     }
 
@@ -327,6 +323,7 @@ public sealed class SharedNewsDiscoveryStore
                 CanonicalUrl = canonicalUrl,
                 CanonicalUrlHash = canonicalUrlHash,
                 SourceTitle = request.SourceTitle,
+                TitleHash = NewsCandidateDedupe.ComputeContentHash(request.SourceTitle, null),
                 SourcePublishedAt = request.SourcePublishedAt,
                 DiscoveredAt = request.DiscoveredAt,
                 ContentHash = contentHash,
