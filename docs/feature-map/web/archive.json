@@ -432,6 +432,7 @@
       "selectorsReason": "No stable identifier mapped. Use role/text locators for headings, links and inputs; add a selector if an interaction needs a stable hook.",
       "signIn": "member",
       "recipe": "",
+      "realDataCases": ["FollowingMemberFeedWorkflowTests.ProfileAndFollowingPageThroughTheSameVisibleActivity"],
       "id": "web.archive.following",
       "name": "Following feed",
       "page": "Pages/Following.cshtml",
