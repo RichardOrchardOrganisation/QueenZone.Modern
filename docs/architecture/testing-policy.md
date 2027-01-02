@@ -394,6 +394,15 @@ The sampled live-site / nightly sitemap sweep (`SitemapPublicRouteSweepTests`) k
 
 CI `e2e-test` stays `scripts/Run-E2E.ps1 -Mode Deterministic`. Do **not** promote `RealData` (nightly mirror or live-site sweep), `DeployedAuth` (dev member cookie), or `DevJourney` (deployed DEV journey) to required PR checks. Those stay scheduled or on-demand.
 
+### Browser route coverage
+
+The feature map workflow compares every Razor Page with [browser-routes.json](../feature-map/browser-routes.json), including pages inside pending admin areas. Keep one row for each page and route template. Preserve constraints, optional parameters and catch-alls. Conventional Index pages have both the directory and Index routes. Feature aliases share the page's coverage. Handler links may open the parent form, while the inventory records the handler route itself.
+
+Use `page-load`, `workflow`, `redirect` or `confirm-only` for the strongest behaviour actually asserted. Supply the exact suite and NUnit `Fixture.Case` name, including parameter values shown by `dotnet test tests/QueenZone.Web.E2E --list-tests`. A new exception requires a specific reason and a follow-up issue. Replace the exception fields when adding coverage. Keep file-level specs for Verify-Web. Reviewers should check that each named test actually exercises the route. Discovery verifies the reference, not the assertion's meaning.
+
+- Run `node scripts/check-feature-map.mjs --routes` for the outstanding exceptions and changed routes. Use `--write` to refresh the generated feature index. It never approves routes automatically.
+- Run `node --test scripts/check-feature-map*.test.mjs` and `dotnet test tests/QueenZone.Web.E2E -c Release --filter FullyQualifiedName~BrowserRouteCoverageTests` with the normal build licence. Discovery checks all suites without starting a browser, accessing SQL or running any mapped journey.
+
 ### Nightly UI Regression (Real Data)
 
 > **Nightly UI regression (real data)** — extensive browser coverage against the SQL Express mirror in the `E2E` environment. Not a PR gate. Assertions must be shape-based, not content-based, because mirror data changes nightly. All writes must be marked `uie2e-` and self-cleaning, and covered by `EfLegacyProbeResidueTests`. The PR-gate e2e suite stays small, deterministic, and in-memory.

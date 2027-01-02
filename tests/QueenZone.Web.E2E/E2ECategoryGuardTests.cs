@@ -75,6 +75,7 @@ public class E2ECategoryGuardTests
             nameof(AdminSmokeTests),
             nameof(AdminTriageProofTests),
             nameof(AxeSeriousExceptionTests),
+            nameof(BrowserRouteCoverageTests),
             nameof(ContactFormOutcomeTests),
             nameof(CrosswordPlayTests),
             nameof(CrosswordReplayTests),

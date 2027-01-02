@@ -117,7 +117,7 @@ export function listPageFiles(pagesDir) {
 }
 
 export function pageDirective(source) {
-  const match = String(source || '').match(/^@page(?:\s+"([^"]*)")?/m);
+  const match = String(source || '').match(/^[\t \uFEFF]*@page\b(?:[\t ]+"([^"]*)")?/m);
   if (!match) {
     return null;
   }
