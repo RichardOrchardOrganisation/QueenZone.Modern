@@ -292,11 +292,14 @@
       "sources": [
         "src/QueenZone.Web/Pages/Trivia/Index.cshtml"
       ],
-      "specs": [],
+      "specs": [
+        "tests/QueenZone.Web.E2E/TriviaRotationTests.cs"
+      ],
       "selectors": [],
       "selectorsReason": "No stable identifier mapped. Use role/text locators for headings, links and inputs; add a selector if an interaction needs a stable hook.",
       "signIn": "none",
       "recipe": "",
+      "realDataCases": ["CommunitySubmissionWorkflowTests.TriviaRotationShowsOnlyPublishedFacts"],
       "id": "web.archive.trivia",
       "name": "Trivia",
       "page": "Pages/Trivia/Index.cshtml",
@@ -486,6 +489,8 @@
       "selectorsReason": "No stable identifier mapped. Use role/text locators for headings, links and inputs; add a selector if an interaction needs a stable hook.",
       "signIn": "member",
       "recipe": "",
+      "realDataCases": ["CommunitySubmissionWorkflowTests.TriviaApprovalIsIdempotentAndAdminCanEditANewFact"],
+      "realDataPages": ["Pages/Admin/Trivia/Index.cshtml","Pages/Admin/Trivia/New.cshtml","Pages/Admin/Trivia/Edit.cshtml","Pages/Admin/Trivia/EditPost.cshtml"],
       "id": "web.archive.submitTrivia",
       "name": "Submit trivia",
       "page": "Pages/Submit/Trivia.cshtml",
@@ -502,6 +507,7 @@
       "selectorsReason": "No stable identifier mapped. Use role/text locators for headings, links and inputs; add a selector if an interaction needs a stable hook.",
       "signIn": "member",
       "recipe": "",
+      "realDataCases": ["CommunitySubmissionWorkflowTests.TriviaApprovalIsIdempotentAndAdminCanEditANewFact"],
       "id": "web.archive.submitTriviaConfirmation",
       "name": "Trivia submission confirmation",
       "page": "Pages/Submit/TriviaConfirmation.cshtml",

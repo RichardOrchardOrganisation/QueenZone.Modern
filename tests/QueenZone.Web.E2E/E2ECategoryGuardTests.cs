@@ -108,6 +108,7 @@ public class E2ECategoryGuardTests
             nameof(SitemapRouteParserTests),
             nameof(SmokeTests),
             nameof(SocialShareTests),
+            nameof(TriviaRotationTests),
         };
 
         Assert.That(deterministic, Is.EqualTo(expected));
