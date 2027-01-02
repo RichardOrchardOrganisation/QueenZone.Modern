@@ -131,6 +131,7 @@ public class E2ECategoryGuardTests
             nameof(AdminModerationWorkflowTests),
             nameof(CommunitySubmissionWorkflowTests),
             nameof(ContentListsLiveSiteContentApiTests),
+            nameof(DiscographyMirrorTests),
             nameof(DiscoveryLiveSiteContentApiTests),
             nameof(ForumBlockWorkflowTests),
             nameof(ForumTopicsLiveSiteContentApiTests),

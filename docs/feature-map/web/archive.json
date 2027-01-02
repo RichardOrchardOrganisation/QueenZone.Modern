@@ -145,11 +145,15 @@
       "sources": [
         "src/QueenZone.Web/Pages/Discography/Index.cshtml"
       ],
-      "specs": [],
+      "specs": [
+        "tests/QueenZone.Web.E2E/SmokeTests.cs",
+        "tests/QueenZone.Web.Tests/DiscographyPageTests.cs"
+      ],
       "selectors": [],
       "selectorsReason": "No stable identifier mapped. Use role/text locators for headings, links and inputs; add a selector if an interaction needs a stable hook.",
       "signIn": "none",
       "recipe": "",
+      "realDataCases": ["DiscographyMirrorTests.AlbumTracksMatchLegacyOrderAndOpenSong"],
       "id": "web.archive.discography",
       "name": "Discography",
       "page": "Pages/Discography/Index.cshtml",
@@ -169,6 +173,7 @@
       "selectorsReason": "No stable identifier mapped. Use role/text locators for headings, links and inputs; add a selector if an interaction needs a stable hook.",
       "signIn": "none",
       "recipe": "",
+      "realDataCases": ["DiscographyMirrorTests.AlbumTracksMatchLegacyOrderAndOpenSong"],
       "id": "web.archive.album",
       "name": "Album",
       "page": "Pages/Discography/Album.cshtml",
@@ -213,6 +218,7 @@
       "selectorsReason": "No stable identifier mapped. Use role/text locators for headings, links and inputs; add a selector if an interaction needs a stable hook.",
       "signIn": "none",
       "recipe": "",
+      "realDataCases": ["DiscographyMirrorTests.AlbumTracksMatchLegacyOrderAndOpenSong"],
       "id": "web.archive.song",
       "name": "Song",
       "page": "Pages/Songs/Detail.cshtml",
@@ -229,6 +235,7 @@
       "selectorsReason": "No stable identifier mapped. Use role/text locators for headings, links and inputs; add a selector if an interaction needs a stable hook.",
       "signIn": "none",
       "recipe": "",
+      "realDataCases": ["DiscographyMirrorTests.RareDiscographyLinksToItsOriginalForumThread"],
       "id": "web.archive.rareDiscography",
       "name": "Rare discography",
       "page": "Pages/Discography/RareDiscography.cshtml",
