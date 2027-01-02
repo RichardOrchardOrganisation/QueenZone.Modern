@@ -4,6 +4,72 @@
   "entries": [
     {
       "sources": [
+        "src/QueenZone.Web/Pages/Admin/FreddieTributes/Index.cshtml",
+        "src/QueenZone.Web/Pages/Admin/FreddieTributes/Index.cshtml.cs"
+      ],
+      "specs": [
+        "tests/QueenZone.Web.E2E/AdminFreddieTributeTests.cs"
+      ],
+      "selectors": [
+        "[data-testid=\"admin-freddie-tributes\"]"
+      ],
+      "signIn": "admin",
+      "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "id": "web.admin.freddieTributes.index",
+      "name": "Admin Freddie tributes",
+      "page": "Pages/Admin/FreddieTributes/Index.cshtml",
+      "url": "/admin/freddie-tributes",
+      "entry": "Open /admin/freddie-tributes with local admin test authentication.",
+      "admin": {
+        "actions": [],
+        "verification": "none",
+        "externalEffects": [],
+        "getWrites": false
+      },
+      "aliases": [],
+      "realDataCases": [
+        "ArchiveEditorialMirrorTests.TributeModerationPreservesTextAndArchiveNavigation"
+      ]
+    },
+    {
+      "sources": [
+        "src/QueenZone.Web/Pages/Admin/FreddieTributes/Action.cshtml",
+        "src/QueenZone.Web/Pages/Admin/FreddieTributes/Action.cshtml.cs"
+      ],
+      "specs": [
+        "tests/QueenZone.Web.E2E/AdminFreddieTributeTests.cs"
+      ],
+      "selectors": [],
+      "selectorsReason": "Use the page heading and named controls on the local Testing host.",
+      "signIn": "admin",
+      "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "id": "web.admin.freddieTributes.action",
+      "name": "Admin tribute moderation",
+      "page": "Pages/Admin/FreddieTributes/Action.cshtml",
+      "url": "/admin/freddie-tributes",
+      "entry": "Open /admin/freddie-tributes with local admin test authentication.",
+      "admin": {
+        "actions": [
+          "Hide",
+          "Show",
+          "Delete"
+        ],
+        "verification": "confirm-only",
+        "externalEffects": [
+          "public-content"
+        ],
+        "getWrites": false,
+        "notes": "Open and cancel deletion in Testing. Hide and restore only a marker-owned tribute on the SQL mirror."
+      },
+      "aliases": [],
+      "kind": "handler",
+      "handlerUrl": "/admin/freddie-tributes/{id:int}/{handler}",
+      "realDataCases": [
+        "ArchiveEditorialMirrorTests.TributeModerationPreservesTextAndArchiveNavigation"
+      ]
+    },
+    {
+      "sources": [
         "src/QueenZone.Web/Pages/Admin/FanPerformanceReports/Action.cshtml",
         "src/QueenZone.Web/Pages/Admin/FanPerformanceReports/Action.cshtml.cs"
       ],

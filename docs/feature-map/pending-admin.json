@@ -4,7 +4,6 @@
     "Pages/Admin/Biography/**",
     "Pages/Admin/Crosswords/Import.cshtml",
     "Pages/Admin/Discography/**",
-    "Pages/Admin/FreddieTributes/**",
     "Pages/Admin/News/**",
     "Pages/Admin/NewsDiscovery/**",
     "Pages/Admin/Photos/**",
