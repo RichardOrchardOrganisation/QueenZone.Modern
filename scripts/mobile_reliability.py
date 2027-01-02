@@ -69,6 +69,11 @@ def matching_report(report, run, platform, suite):
             and report.get("platform") == platform and report.get("suite") == suite)
 
 
+def valid_attempt_position(identity):
+    device, invocation = identity
+    return device >= 1 and (invocation is None or invocation >= 1)
+
+
 def ordered_attempts(attempts):
     records = {}
     for attempt in attempts:
@@ -81,7 +86,7 @@ def ordered_attempts(attempts):
         if identity in records and records[identity] != attempt:
             return {}, "conflict"
         records[identity] = attempt
-    if any(device < 1 or (inv is not None and inv < 1) for device, inv in records):
+    if not all(map(valid_attempt_position, records)):
         return {}, "invalid"
     return dict(sorted(records.items(), key=lambda pair: (pair[0][0], pair[0][1] or 0))), None
 
@@ -100,6 +105,16 @@ def recovery_seconds(first, last):
     return None
 
 
+def outcome_category(row, report, first_attempt):
+    if row["conclusion"] == "cancelled":
+        return "cancelled"
+    source = first_attempt if row["recovered"] else report
+    result = category(source.get("category"))
+    if result == "passed" and not row["first"]:
+        return "unknown"
+    return result
+
+
 def record_outcome(row, report, records):
     conclusion = row["conclusion"]
     attempts = list(records.values())
@@ -116,10 +131,7 @@ def record_outcome(row, report, records):
         row["evidence"] = "incomplete"
     if row["recovered"]:
         row["recoverySeconds"] = recovery_seconds(attempts[0], last)
-    if conclusion != "cancelled":
-        row["category"] = category(attempts[0].get("category") if row["recovered"] else report.get("category"))
-        if row["category"] == "passed" and not row["first"]:
-            row["category"] = "unknown"
+    row["category"] = outcome_category(row, report, attempts[0])
 
 
 def summarize_job(run, job, platform, suite, report):
