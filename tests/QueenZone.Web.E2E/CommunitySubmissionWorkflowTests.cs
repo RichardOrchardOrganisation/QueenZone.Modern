@@ -21,7 +21,7 @@ namespace QueenZone.Web.E2E;
 [Parallelizable(ParallelScope.Self)]
 [TestFixture]
 [Category(E2ECategories.RealData)]
-public class CommunitySubmissionWorkflowTests : RealDataPageTest
+public partial class CommunitySubmissionWorkflowTests : RealDataPageTest
 {
     private const string MemberIdHeader = "X-Test-Member-Id";
     private const string MemberNameHeader = "X-Test-Member-Name";
