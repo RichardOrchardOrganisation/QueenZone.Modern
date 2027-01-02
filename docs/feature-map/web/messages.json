@@ -67,6 +67,7 @@
       ],
       "signIn": "member",
       "recipe": "",
+      "realDataCases": ["ProfileSettingsWorkflowTests.PublicProfileAndMessagePrivacyPersistAcrossSessions"],
       "id": "web.messages.compose",
       "name": "Compose message",
       "page": "Pages/Messages/Compose.cshtml",

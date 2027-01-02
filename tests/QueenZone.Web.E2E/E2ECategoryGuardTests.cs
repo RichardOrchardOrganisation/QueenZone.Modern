@@ -137,6 +137,7 @@ public class E2ECategoryGuardTests
             nameof(LiveSiteMediaCdnTests),
             nameof(PhotoGalleriesLiveSiteContentApiTests),
             nameof(PrivateMessagingWorkflowTests),
+            nameof(ProfileSettingsWorkflowTests),
             nameof(SitemapPublicRouteSweepTests),
             nameof(UnknownPathLiveSiteContentApiTests),
         };
