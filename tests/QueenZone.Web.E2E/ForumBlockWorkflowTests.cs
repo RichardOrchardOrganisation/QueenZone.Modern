@@ -40,5 +40,16 @@ public class ForumBlockWorkflowTests : ForumMirrorPageTest
         await Page.ReloadAsync();
         await Expect(Page.Locator(".qz-forum-post").Filter(new() { HasText = body })
             .GetByText("Post from a blocked member. Show this post")).ToBeVisibleAsync();
+
+        var observer = await (await CreateExtraContextAsync()).NewPageAsync();
+        await observer.GotoAsync(topicUrl);
+        await Expect(observer.Locator(".qz-forum-post")).ToContainTextAsync(body);
+        await Expect(observer.GetByText("Post from a blocked member. Show this post")).ToHaveCountAsync(0);
+
+        await Page.GotoAsync($"/members/{author.Id}");
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Unblock", Exact = true }).ClickAsync();
+        await Page.GotoAsync(topicUrl);
+        await Expect(post.GetByRole(AriaRole.Button, new() { Name = "Block member" })).ToBeVisibleAsync();
+        await Expect(post.GetByText("Post from a blocked member. Show this post")).ToHaveCountAsync(0);
     }
 }
