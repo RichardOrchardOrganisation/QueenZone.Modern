@@ -4,123 +4,6 @@
   "entries": [
     {
       "sources": [
-        "src/QueenZone.Web/Pages/Admin/Polls/Index.cshtml",
-        "src/QueenZone.Web/Pages/Admin/Polls/Index.cshtml.cs"
-      ],
-      "specs": [
-        "tests/QueenZone.Web.E2E/AdminPollWorkflowTests.cs"
-      ],
-      "selectors": [],
-      "selectorsReason": "Use the page heading and named controls on the local Testing host.",
-      "signIn": "admin",
-      "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
-      "id": "web.admin.polls.list",
-      "name": "Home poll administration",
-      "page": "Pages/Admin/Polls/Index.cshtml",
-      "url": "/admin/polls",
-      "entry": "Open /admin/polls with local admin test authentication.",
-      "admin": {
-        "actions": [
-          "Post",
-          "Publish",
-          "Close",
-          "Hide",
-          "Delete"
-        ],
-        "verification": "fixture-record",
-        "externalEffects": [],
-        "getWrites": false,
-        "notes": "Testing only for publication. Cancel the delete dialog."
-      },
-      "aliases": [],
-      "realDataCases": [
-        "ArchiveEditorialMirrorTests.HomePoll_DraftAndIsolatedBallotPersistWithoutPublishing"
-      ]
-    },
-    {
-      "sources": [
-        "src/QueenZone.Web/Pages/Admin/Polls/New.cshtml",
-        "src/QueenZone.Web/Pages/Admin/Polls/New.cshtml.cs"
-      ],
-      "specs": [
-        "tests/QueenZone.Web.E2E/AdminPollWorkflowTests.cs"
-      ],
-      "selectors": [],
-      "selectorsReason": "Use the page heading and named controls on the local Testing host.",
-      "signIn": "admin",
-      "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
-      "id": "web.admin.polls.create",
-      "name": "Create a home poll",
-      "page": "Pages/Admin/Polls/New.cshtml",
-      "url": "/admin/polls/new",
-      "entry": "Open /admin/polls/new with local admin test authentication.",
-      "admin": {
-        "actions": [],
-        "verification": "none",
-        "externalEffects": [],
-        "getWrites": false
-      },
-      "aliases": [],
-      "realDataCases": [
-        "ArchiveEditorialMirrorTests.HomePoll_DraftAndIsolatedBallotPersistWithoutPublishing"
-      ]
-    },
-    {
-      "sources": [
-        "src/QueenZone.Web/Pages/Admin/Polls/Edit.cshtml",
-        "src/QueenZone.Web/Pages/Admin/Polls/Edit.cshtml.cs"
-      ],
-      "specs": [
-        "tests/QueenZone.Web.E2E/AdminPollWorkflowTests.cs"
-      ],
-      "selectors": [],
-      "selectorsReason": "Use the page heading and named controls on the local Testing host.",
-      "signIn": "admin",
-      "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
-      "id": "web.admin.polls.edit",
-      "name": "Edit a home poll",
-      "page": "Pages/Admin/Polls/Edit.cshtml",
-      "url": "/admin/polls/{id:guid}/edit",
-      "entry": "Edit a new fixture poll from /admin/polls.",
-      "admin": {
-        "actions": [],
-        "verification": "none",
-        "externalEffects": [],
-        "getWrites": false
-      },
-      "aliases": []
-    },
-    {
-      "sources": [
-        "src/QueenZone.Web/Pages/Admin/Polls/EditPost.cshtml",
-        "src/QueenZone.Web/Pages/Admin/Polls/EditPost.cshtml.cs"
-      ],
-      "specs": [
-        "tests/QueenZone.Web.E2E/AdminPollWorkflowTests.cs"
-      ],
-      "selectors": [],
-      "selectorsReason": "Use the page heading and named controls on the local Testing host.",
-      "signIn": "admin",
-      "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
-      "id": "web.admin.polls.update",
-      "name": "Save a home poll",
-      "page": "Pages/Admin/Polls/EditPost.cshtml",
-      "url": "/admin/polls",
-      "entry": "Open /admin/polls with local admin test authentication.",
-      "admin": {
-        "actions": [
-          "Post"
-        ],
-        "verification": "fixture-record",
-        "externalEffects": [],
-        "getWrites": false
-      },
-      "aliases": [],
-      "kind": "handler",
-      "handlerUrl": "/admin/polls/{id:guid}"
-    },
-    {
-      "sources": [
         "src/QueenZone.Web/Pages/Admin/FanPerformanceReports/Action.cshtml",
         "src/QueenZone.Web/Pages/Admin/FanPerformanceReports/Action.cshtml.cs"
       ],
@@ -612,6 +495,123 @@
         "externalEffects": [],
         "getWrites": false
       }
+    },
+    {
+      "sources": [
+        "src/QueenZone.Web/Pages/Admin/Polls/Index.cshtml",
+        "src/QueenZone.Web/Pages/Admin/Polls/Index.cshtml.cs"
+      ],
+      "specs": [
+        "tests/QueenZone.Web.E2E/AdminPollWorkflowTests.cs"
+      ],
+      "selectors": [],
+      "selectorsReason": "Use the page heading and named controls on the local Testing host.",
+      "signIn": "admin",
+      "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "id": "web.admin.polls.list",
+      "name": "Home poll administration",
+      "page": "Pages/Admin/Polls/Index.cshtml",
+      "url": "/admin/polls",
+      "entry": "Open /admin/polls with local admin test authentication.",
+      "admin": {
+        "actions": [
+          "Post",
+          "Publish",
+          "Close",
+          "Hide",
+          "Delete"
+        ],
+        "verification": "fixture-record",
+        "externalEffects": [],
+        "getWrites": false,
+        "notes": "Testing only for publication. Cancel the delete dialog."
+      },
+      "aliases": [],
+      "realDataCases": [
+        "ArchiveEditorialMirrorTests.HomePoll_DraftAndIsolatedBallotPersistWithoutPublishing"
+      ]
+    },
+    {
+      "sources": [
+        "src/QueenZone.Web/Pages/Admin/Polls/New.cshtml",
+        "src/QueenZone.Web/Pages/Admin/Polls/New.cshtml.cs"
+      ],
+      "specs": [
+        "tests/QueenZone.Web.E2E/AdminPollWorkflowTests.cs"
+      ],
+      "selectors": [],
+      "selectorsReason": "Use the page heading and named controls on the local Testing host.",
+      "signIn": "admin",
+      "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "id": "web.admin.polls.create",
+      "name": "Create a home poll",
+      "page": "Pages/Admin/Polls/New.cshtml",
+      "url": "/admin/polls/new",
+      "entry": "Open /admin/polls/new with local admin test authentication.",
+      "admin": {
+        "actions": [],
+        "verification": "none",
+        "externalEffects": [],
+        "getWrites": false
+      },
+      "aliases": [],
+      "realDataCases": [
+        "ArchiveEditorialMirrorTests.HomePoll_DraftAndIsolatedBallotPersistWithoutPublishing"
+      ]
+    },
+    {
+      "sources": [
+        "src/QueenZone.Web/Pages/Admin/Polls/Edit.cshtml",
+        "src/QueenZone.Web/Pages/Admin/Polls/Edit.cshtml.cs"
+      ],
+      "specs": [
+        "tests/QueenZone.Web.E2E/AdminPollWorkflowTests.cs"
+      ],
+      "selectors": [],
+      "selectorsReason": "Use the page heading and named controls on the local Testing host.",
+      "signIn": "admin",
+      "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "id": "web.admin.polls.edit",
+      "name": "Edit a home poll",
+      "page": "Pages/Admin/Polls/Edit.cshtml",
+      "url": "/admin/polls/{id:guid}/edit",
+      "entry": "Edit a new fixture poll from /admin/polls.",
+      "admin": {
+        "actions": [],
+        "verification": "none",
+        "externalEffects": [],
+        "getWrites": false
+      },
+      "aliases": []
+    },
+    {
+      "sources": [
+        "src/QueenZone.Web/Pages/Admin/Polls/EditPost.cshtml",
+        "src/QueenZone.Web/Pages/Admin/Polls/EditPost.cshtml.cs"
+      ],
+      "specs": [
+        "tests/QueenZone.Web.E2E/AdminPollWorkflowTests.cs"
+      ],
+      "selectors": [],
+      "selectorsReason": "Use the page heading and named controls on the local Testing host.",
+      "signIn": "admin",
+      "recipe": ".cursor/skills/verify-queenzone/SKILL.md",
+      "id": "web.admin.polls.update",
+      "name": "Save a home poll",
+      "page": "Pages/Admin/Polls/EditPost.cshtml",
+      "url": "/admin/polls",
+      "entry": "Open /admin/polls with local admin test authentication.",
+      "admin": {
+        "actions": [
+          "Post"
+        ],
+        "verification": "fixture-record",
+        "externalEffects": [],
+        "getWrites": false
+      },
+      "aliases": [],
+      "kind": "handler",
+      "handlerUrl": "/admin/polls/{id:guid}"
     },
     {
       "sources": [
