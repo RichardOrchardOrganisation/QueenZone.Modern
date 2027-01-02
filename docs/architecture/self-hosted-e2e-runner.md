@@ -4,6 +4,20 @@ The `e2e-test` job in `.github/workflows/ci.yml` runs the Playwright smoke suite
 
 The job is a required pull-request merge gate. If both runners are offline, the job remains queued and the pull request cannot merge. It is not a deploy gate: `.github/workflows/deploy.yml` does not rerun e2e after merge.
 
+## Scheduled browser journeys
+
+The **Website browser matrix** workflow runs on main at 11:35 UTC each Tuesday and Friday and supports manual dispatch on main. Firefox and WebKit run sequentially on a self-hosted macOS runner. The Chromium PR gate and the nightly SQL Express runs keep their own schedules and selections.
+
+With the normal build prerequisites and ImageSharp license loaded, run one engine locally on macOS or Windows.
+
+```powershell
+pwsh -File ./scripts/Run-E2E.ps1 -Mode Deterministic -MatrixBrowser webkit -BaseUrl http://127.0.0.1:5297
+```
+
+Choose `firefox`, `webkit` or `chromium`. The script installs the selected Playwright engine and starts a fresh local Testing host with sample data. It rejects external hosts, attached apps and extra filters. No SQL connection is needed. The selection covers archive navigation, search, phone navigation, posting, poll voting, profile editing and gallery keyboard navigation. WebKit emulates touch and a mobile viewport for the menu. Firefox uses a narrow viewport with pointer input because Playwright does not support Firefox mobile emulation. These checks do not exercise physical devices or the installed Safari app.
+
+Check the job summary for engine, platform, duration and case and fixture counts. An engine mismatch, missing method, empty selection, skip or failed case fails the job. Only sanitized outcomes under `test-results/browser-matrix/<engine>/safe/results.json` are uploaded for seven days. Keep raw TRX, traces and screenshots on the runner. Reproduce failures locally with the same engine.
+
 ## One-Time Windows Setup
 
 1. In GitHub, go to the repository's **Settings > Actions > Runners > New self-hosted runner**, choose **Windows**, and copy the generated token/URL (it is single-use and short-lived; re-generate if it expires before you finish).

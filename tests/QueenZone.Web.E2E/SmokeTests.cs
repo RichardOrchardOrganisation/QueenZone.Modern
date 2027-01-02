@@ -263,9 +263,12 @@ public class SmokeTests : E2EPageTest
     [Test]
     public async Task MobileViewport_OpensNavigationMenu()
     {
+        var mobileWebKit = Browser.BrowserType.Name == "webkit";
         await using var context = await Browser.NewContextAsync(new BrowserNewContextOptions
         {
             BaseURL = BaseUrl,
+            HasTouch = mobileWebKit,
+            IsMobile = mobileWebKit ? true : null,
             ViewportSize = new ViewportSize
             {
                 Width = CuratedLayoutPages.PhoneWidth,
@@ -275,7 +278,10 @@ public class SmokeTests : E2EPageTest
         var page = await context.NewPageAsync();
 
         await page.GotoAsync("/");
-        await page.Locator("[data-menu-open]").ClickAsync();
+        if (mobileWebKit)
+            await page.Locator("[data-menu-open]").TapAsync();
+        else
+            await page.Locator("[data-menu-open]").ClickAsync();
 
         var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Primary navigation" });
         await Expect(dialog).ToBeVisibleAsync();
