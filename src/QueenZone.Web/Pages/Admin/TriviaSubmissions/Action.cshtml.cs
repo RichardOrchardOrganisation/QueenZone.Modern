@@ -36,7 +36,7 @@ public sealed class ActionModel(
 
         if (!TriviaFactSubmissionStatus.IsPendingReview(submission.Status))
         {
-            return RedirectWithMessage(id, "Only pending suggestions can be approved.", "error");
+            return RedirectWithMessage(id, "Only pending suggestions can be approved.", AdminMessageKind.Error);
         }
 
         var draft = new AdminTriviaDraft(
@@ -49,7 +49,7 @@ public sealed class ActionModel(
         var errors = TriviaValidation.ValidateDraft(draft);
         if (errors.Count > 0)
         {
-            return RedirectWithMessage(id, string.Join(" ", errors), "error");
+            return RedirectWithMessage(id, string.Join(" ", errors), AdminMessageKind.Error);
         }
 
         var factId = await triviaRepository.CreateAsync(draft, cancellationToken);
@@ -69,17 +69,17 @@ public sealed class ActionModel(
         }
         catch (InvalidOperationException ex)
         {
-            return RedirectWithMessage(id, ex.Message, "error");
+            return RedirectWithMessage(id, ex.Message, AdminMessageKind.Error);
         }
 
-        return RedirectWithMessage(id, "Trivia fact approved and published.", "success");
+        return RedirectWithMessage(id, "Trivia fact approved and published.", AdminMessageKind.Success);
     }
 
     public async Task<IActionResult> OnPostRejectAsync(Guid id, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(RejectionReason))
         {
-            return RedirectWithMessage(id, "A rejection reason is required.", "error");
+            return RedirectWithMessage(id, "A rejection reason is required.", AdminMessageKind.Error);
         }
 
         try
@@ -97,10 +97,10 @@ public sealed class ActionModel(
         }
         catch (InvalidOperationException ex)
         {
-            return RedirectWithMessage(id, ex.Message, "error");
+            return RedirectWithMessage(id, ex.Message, AdminMessageKind.Error);
         }
 
-        return RedirectWithMessage(id, "Trivia suggestion rejected.", "success");
+        return RedirectWithMessage(id, "Trivia suggestion rejected.", AdminMessageKind.Success);
     }
 
     private IActionResult RedirectWithMessage(Guid id, string message, string kind)

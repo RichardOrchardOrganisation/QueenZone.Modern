@@ -39,7 +39,7 @@ public sealed class IndexModel(IQuizRepository quizRepository) : AdminQuizPageMo
 
         await quizRepository.CreateAsync(draft, Guid.Empty, cancellationToken);
         TempData[MessageKey] = "Added draft quiz.";
-        TempData[MessageKindKey] = "success";
+        TempData[MessageKindKey] = AdminMessageKind.Success;
         return Redirect("/admin/quizzes");
     }
 
@@ -49,12 +49,12 @@ public sealed class IndexModel(IQuizRepository quizRepository) : AdminQuizPageMo
         {
             await quizRepository.PublishAsync(id, cancellationToken);
             TempData[MessageKey] = "Published quiz. It is now playable publicly.";
-            TempData[MessageKindKey] = "success";
+            TempData[MessageKindKey] = AdminMessageKind.Success;
         }
         catch (QuizException ex)
         {
             TempData[MessageKey] = ex.Message;
-            TempData[MessageKindKey] = "error";
+            TempData[MessageKindKey] = AdminMessageKind.Error;
         }
 
         return Redirect("/admin/quizzes");
@@ -66,12 +66,12 @@ public sealed class IndexModel(IQuizRepository quizRepository) : AdminQuizPageMo
         {
             await quizRepository.UnpublishAsync(id, cancellationToken);
             TempData[MessageKey] = "Unpublished quiz. It is no longer playable publicly.";
-            TempData[MessageKindKey] = "success";
+            TempData[MessageKindKey] = AdminMessageKind.Success;
         }
         catch (QuizException ex)
         {
             TempData[MessageKey] = ex.Message;
-            TempData[MessageKindKey] = "error";
+            TempData[MessageKindKey] = AdminMessageKind.Error;
         }
 
         return Redirect("/admin/quizzes");
@@ -83,12 +83,12 @@ public sealed class IndexModel(IQuizRepository quizRepository) : AdminQuizPageMo
         {
             await quizRepository.DeleteAsync(id, cancellationToken);
             TempData[MessageKey] = "Deleted quiz.";
-            TempData[MessageKindKey] = "success";
+            TempData[MessageKindKey] = AdminMessageKind.Success;
         }
         catch (QuizException ex)
         {
             TempData[MessageKey] = ex.Message;
-            TempData[MessageKindKey] = "error";
+            TempData[MessageKindKey] = AdminMessageKind.Error;
         }
 
         return Redirect("/admin/quizzes");

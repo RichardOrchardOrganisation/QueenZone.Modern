@@ -117,14 +117,14 @@ public sealed class CreateModel(
         if (file is null || file.Length == 0)
         {
             TempData[MessageKey] = "A photo file is required.";
-            TempData[MessageKindKey] = "error";
+            TempData[MessageKindKey] = AdminMessageKind.Error;
             return Redirect("/admin/photos/new");
         }
 
         if (string.IsNullOrWhiteSpace(title))
         {
             TempData[MessageKey] = "Title is required.";
-            TempData[MessageKindKey] = "error";
+            TempData[MessageKindKey] = AdminMessageKind.Error;
             return Redirect("/admin/photos/new");
         }
 
@@ -142,13 +142,13 @@ public sealed class CreateModel(
             }
 
             TempData[MessageKey] = $"Created photo #{picId}.";
-            TempData[MessageKindKey] = "success";
+            TempData[MessageKindKey] = AdminMessageKind.Success;
             return Redirect($"/admin/photos/{picId}");
         }
         catch (InvalidOperationException ex)
         {
             TempData[MessageKey] = ex.Message;
-            TempData[MessageKindKey] = "error";
+            TempData[MessageKindKey] = AdminMessageKind.Error;
             return Redirect("/admin/photos/new");
         }
     }
@@ -250,7 +250,7 @@ public sealed class EditPostModel(
         if (string.IsNullOrWhiteSpace(title))
         {
             TempData[MessageKey] = "Title is required.";
-            TempData[MessageKindKey] = "error";
+            TempData[MessageKindKey] = AdminMessageKind.Error;
             return Redirect($"/admin/photos/{id}");
         }
 
@@ -287,13 +287,13 @@ public sealed class EditPostModel(
                 outputCacheStore,
                 cancellationToken);
             TempData[MessageKey] = "Photo updated.";
-            TempData[MessageKindKey] = "success";
+            TempData[MessageKindKey] = AdminMessageKind.Success;
             return Redirect($"/admin/photos/{id}");
         }
         catch (InvalidOperationException ex)
         {
             TempData[MessageKey] = ex.Message;
-            TempData[MessageKindKey] = "error";
+            TempData[MessageKindKey] = AdminMessageKind.Error;
             return Redirect($"/admin/photos/{id}");
         }
     }
@@ -313,7 +313,7 @@ public sealed class ActionModel(
         await adminPhotoRepository.SetVisibilityAsync(id, false, EditorEmail, cancellationToken: cancellationToken);
         await InvalidatePublicPhotoCachesAsync(publicQueryCache, coreSitemapService, outputCacheStore, cancellationToken);
         TempData[MessageKey] = "Photo hidden from public gallery.";
-        TempData[MessageKindKey] = "success";
+        TempData[MessageKindKey] = AdminMessageKind.Success;
         return Redirect($"/admin/photos/{id}");
     }
 
@@ -322,7 +322,7 @@ public sealed class ActionModel(
         await adminPhotoRepository.SetVisibilityAsync(id, true, EditorEmail, cancellationToken: cancellationToken);
         await InvalidatePublicPhotoCachesAsync(publicQueryCache, coreSitemapService, outputCacheStore, cancellationToken);
         TempData[MessageKey] = "Photo is now visible.";
-        TempData[MessageKindKey] = "success";
+        TempData[MessageKindKey] = AdminMessageKind.Success;
         return Redirect($"/admin/photos/{id}");
     }
 
@@ -333,12 +333,12 @@ public sealed class ActionModel(
             await adminPhotoService.RegenerateThumbnailAsync(id, EditorEmail, cancellationToken);
             await InvalidatePublicPhotoCachesAsync(publicQueryCache, coreSitemapService, outputCacheStore, cancellationToken);
             TempData[MessageKey] = "Thumbnail regenerated.";
-            TempData[MessageKindKey] = "success";
+            TempData[MessageKindKey] = AdminMessageKind.Success;
         }
         catch (InvalidOperationException ex)
         {
             TempData[MessageKey] = ex.Message;
-            TempData[MessageKindKey] = "error";
+            TempData[MessageKindKey] = AdminMessageKind.Error;
         }
 
         return Redirect($"/admin/photos/{id}");
@@ -353,19 +353,19 @@ public sealed class ActionModel(
             if (result.BlobCleanupSucceeded)
             {
                 TempData[MessageKey] = $"Deleted photo #{id} and associated gallery blobs.";
-                TempData[MessageKindKey] = "success";
+                TempData[MessageKindKey] = AdminMessageKind.Success;
             }
             else
             {
                 TempData[MessageKey] =
                     $"Deleted photo #{id}. Blob cleanup incomplete — check logs.";
-                TempData[MessageKindKey] = "error";
+                TempData[MessageKindKey] = AdminMessageKind.Error;
             }
         }
         catch (InvalidOperationException ex)
         {
             TempData[MessageKey] = ex.Message;
-            TempData[MessageKindKey] = "error";
+            TempData[MessageKindKey] = AdminMessageKind.Error;
             return Redirect($"/admin/photos/{id}");
         }
 

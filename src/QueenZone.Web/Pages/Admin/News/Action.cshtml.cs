@@ -38,7 +38,7 @@ public sealed class ActionModel(
         if (validationErrors.Count > 0)
         {
             TempData[AdminNewsMessages.MessageKey] = string.Join(" ", validationErrors);
-            TempData[AdminNewsMessages.MessageKindKey] = "error";
+            TempData[AdminNewsMessages.MessageKindKey] = AdminMessageKind.Error;
             return Redirect($"/admin/news/{id}/edit");
         }
 
@@ -100,13 +100,13 @@ public sealed class ActionModel(
         {
             TempData[AdminNewsMessages.MessageKey] =
                 "This article could not be deleted because other archive records still reference it. Unpublish it instead to hide it from the public site.";
-            TempData[AdminNewsMessages.MessageKindKey] = "error";
+            TempData[AdminNewsMessages.MessageKindKey] = AdminMessageKind.Error;
             return Redirect("/admin/news");
         }
         catch (InvalidOperationException ex)
         {
             TempData[AdminNewsMessages.MessageKey] = ex.Message;
-            TempData[AdminNewsMessages.MessageKindKey] = "error";
+            TempData[AdminNewsMessages.MessageKindKey] = AdminMessageKind.Error;
             return Redirect("/admin/news");
         }
 
@@ -155,7 +155,7 @@ public sealed class ActionModel(
     {
         logger.LogWarning("Admin news action requested for missing article {NewsId}", id);
         TempData[AdminNewsMessages.MessageKey] = $"News article {id} was not found.";
-        TempData[AdminNewsMessages.MessageKindKey] = "error";
+        TempData[AdminNewsMessages.MessageKindKey] = AdminMessageKind.Error;
         return Redirect("/admin/news");
     }
 }

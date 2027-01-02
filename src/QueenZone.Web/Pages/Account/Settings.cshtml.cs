@@ -15,6 +15,8 @@ public sealed class SettingsModel(
     LegacyAccountLinkService legacyAccountLinkService,
     MemberAvatarService memberAvatarService) : PageModel
 {
+    private const string LoginPath = "/account/login";
+
     public const string SuccessMessageKey = "AccountSettingsSuccess";
 
     [BindProperty]
@@ -96,12 +98,11 @@ public sealed class SettingsModel(
         var account = await LoadCurrentAccountAsync(cancellationToken);
         if (account is null)
         {
-            return Redirect("/account/login");
+            return Redirect(LoginPath);
         }
 
         await PopulatePageAsync(account, cancellationToken);
         StatusMessage = TempData[SuccessMessageKey] as string;
-        ViewData["Title"] = "Account settings";
 
         // The appearance may have been changed from the mobile app; keep the cookie the layout reads in step.
         var signedIn = await HttpContext.AuthenticateMemberAsync();
@@ -119,20 +120,19 @@ public sealed class SettingsModel(
         var memberId = await HttpContext.AuthenticateMemberIdAsync();
         if (memberId is null)
         {
-            return Redirect("/account/login");
+            return Redirect(LoginPath);
         }
 
         var account = await memberAccountRepository.FindByIdAsync(memberId.Value, cancellationToken);
         if (account is null)
         {
-            return Redirect("/account/login");
+            return Redirect(LoginPath);
         }
 
         // Preserve form-bound DisplayName; only repopulate read-only fields.
         var submittedDisplayName = DisplayName?.Trim() ?? string.Empty;
         await PopulatePageAsync(account, cancellationToken);
         DisplayName = submittedDisplayName;
-        ViewData["Title"] = "Account settings";
 
         if (!ModelState.IsValid)
         {
@@ -157,19 +157,18 @@ public sealed class SettingsModel(
         var memberId = await HttpContext.AuthenticateMemberIdAsync();
         if (memberId is null)
         {
-            return Redirect("/account/login");
+            return Redirect(LoginPath);
         }
 
         var account = await memberAccountRepository.FindByIdAsync(memberId.Value, cancellationToken);
         if (account is null)
         {
-            return Redirect("/account/login");
+            return Redirect(LoginPath);
         }
 
         var submittedPrivacy = MessagePrivacy;
         await PopulatePageAsync(account, cancellationToken);
         MessagePrivacy = submittedPrivacy;
-        ViewData["Title"] = "Account settings";
 
         if (!Enum.IsDefined(submittedPrivacy))
         {
@@ -196,19 +195,18 @@ public sealed class SettingsModel(
         var memberId = await HttpContext.AuthenticateMemberIdAsync();
         if (memberId is null)
         {
-            return Redirect("/account/login");
+            return Redirect(LoginPath);
         }
 
         var account = await memberAccountRepository.FindByIdAsync(memberId.Value, cancellationToken);
         if (account is null)
         {
-            return Redirect("/account/login");
+            return Redirect(LoginPath);
         }
 
         var submittedTheme = ThemePreference;
         await PopulatePageAsync(account, cancellationToken);
         ThemePreference = submittedTheme;
-        ViewData["Title"] = "Account settings";
 
         if (!Enum.IsDefined(submittedTheme))
         {
@@ -237,7 +235,7 @@ public sealed class SettingsModel(
         var account = await LoadCurrentAccountAsync(cancellationToken);
         if (account is null)
         {
-            return Redirect("/account/login");
+            return Redirect(LoginPath);
         }
 
         if (!Enum.IsDefined(DeviceTheme))
@@ -245,7 +243,6 @@ public sealed class SettingsModel(
             var submitted = DeviceTheme;
             await PopulatePageAsync(account, cancellationToken);
             DeviceTheme = submitted;
-            ViewData["Title"] = "Account settings";
             ModelState.AddModelError(nameof(DeviceTheme), "Choose a valid appearance option.");
             return Page();
         }
@@ -261,20 +258,19 @@ public sealed class SettingsModel(
         var memberId = await HttpContext.AuthenticateMemberIdAsync();
         if (memberId is null)
         {
-            return Redirect("/account/login");
+            return Redirect(LoginPath);
         }
 
         var account = await memberAccountRepository.FindByIdAsync(memberId.Value, cancellationToken);
         if (account is null)
         {
-            return Redirect("/account/login");
+            return Redirect(LoginPath);
         }
 
         var submitted = CaptureSocialInputs();
         await PopulatePageAsync(account, cancellationToken);
         ApplySocialInputs(submitted);
         SuppressUnrelatedBindErrors();
-        ViewData["Title"] = "Account settings";
 
         var result = await memberProfileService.UpdateSocialLinksAsync(
             memberId.Value,
@@ -304,13 +300,13 @@ public sealed class SettingsModel(
         var memberId = await HttpContext.AuthenticateMemberIdAsync();
         if (memberId is null)
         {
-            return Redirect("/account/login");
+            return Redirect(LoginPath);
         }
 
         var account = await memberAccountRepository.FindByIdAsync(memberId.Value, cancellationToken);
         if (account is null)
         {
-            return Redirect("/account/login");
+            return Redirect(LoginPath);
         }
 
         if (SelectedLegacyUserId is null)
@@ -319,7 +315,6 @@ public sealed class SettingsModel(
             ModelState.AddModelError(
                 nameof(SelectedLegacyUserId),
                 "Choose which legacy forum account to claim.");
-            ViewData["Title"] = "Account settings";
             return Page();
         }
 
@@ -333,7 +328,6 @@ public sealed class SettingsModel(
         {
             await PopulatePageAsync(account, cancellationToken);
             ModelState.AddModelError(string.Empty, result.Error ?? "Could not claim the legacy account.");
-            ViewData["Title"] = "Account settings";
             return Page();
         }
 
@@ -352,13 +346,13 @@ public sealed class SettingsModel(
         var memberId = await HttpContext.AuthenticateMemberIdAsync();
         if (memberId is null)
         {
-            return Redirect("/account/login");
+            return Redirect(LoginPath);
         }
 
         var account = await memberAccountRepository.FindByIdAsync(memberId.Value, cancellationToken);
         if (account is null)
         {
-            return Redirect("/account/login");
+            return Redirect(LoginPath);
         }
 
         var result = await legacyAccountLinkService.UnlinkLegacyAccountAsync(memberId.Value, cancellationToken);
@@ -366,7 +360,6 @@ public sealed class SettingsModel(
         {
             await PopulatePageAsync(account, cancellationToken);
             ModelState.AddModelError(string.Empty, result.Error ?? "Could not unlink the legacy account.");
-            ViewData["Title"] = "Account settings";
             return Page();
         }
 
@@ -379,17 +372,16 @@ public sealed class SettingsModel(
         var memberId = await HttpContext.AuthenticateMemberIdAsync();
         if (memberId is null)
         {
-            return Redirect("/account/login");
+            return Redirect(LoginPath);
         }
 
         var account = await memberAccountRepository.FindByIdAsync(memberId.Value, cancellationToken);
         if (account is null)
         {
-            return Redirect("/account/login");
+            return Redirect(LoginPath);
         }
 
         await PopulatePageAsync(account, cancellationToken);
-        ViewData["Title"] = "Account settings";
 
         if (AvatarFile is null || AvatarFile.Length <= 0)
         {
@@ -419,7 +411,7 @@ public sealed class SettingsModel(
         var memberId = await HttpContext.AuthenticateMemberIdAsync();
         if (memberId is null)
         {
-            return Redirect("/account/login");
+            return Redirect(LoginPath);
         }
 
         var result = await memberAvatarService.RemoveAvatarAsync(memberId.Value, cancellationToken);
@@ -428,12 +420,11 @@ public sealed class SettingsModel(
             var account = await memberAccountRepository.FindByIdAsync(memberId.Value, cancellationToken);
             if (account is null)
             {
-                return Redirect("/account/login");
+                return Redirect(LoginPath);
             }
 
             await PopulatePageAsync(account, cancellationToken);
             ModelState.AddModelError(string.Empty, result.Error ?? "Could not remove avatar.");
-            ViewData["Title"] = "Account settings";
             return Page();
         }
 
@@ -447,6 +438,7 @@ public sealed class SettingsModel(
         DisplayName = account.DisplayName;
         MessagePrivacy = account.MessagePrivacy;
         ThemePreference = account.ThemePreference;
+        ViewData["Title"] = "Account settings";
         ViewData["AccountThemePreference"] = account.ThemePreference;
         DeviceTheme = DeviceThemeCookie.ToChoice(DeviceThemeCookie.Read(Request));
         Email = account.Email;

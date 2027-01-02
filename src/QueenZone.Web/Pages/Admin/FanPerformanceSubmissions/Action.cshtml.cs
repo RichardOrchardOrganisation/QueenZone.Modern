@@ -47,17 +47,17 @@ public sealed class ActionModel(
         }
         catch (InvalidOperationException ex)
         {
-            return RedirectWithMessage(id, ex.Message, "error");
+            return RedirectWithMessage(id, ex.Message, AdminMessageKind.Error);
         }
 
-        return RedirectWithMessage(id, "Fan performance approved and published.", "success");
+        return RedirectWithMessage(id, "Fan performance approved and published.", AdminMessageKind.Success);
     }
 
     public async Task<IActionResult> OnPostRejectAsync(Guid id, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(RejectionReason))
         {
-            return RedirectWithMessage(id, "A rejection reason is required.", "error");
+            return RedirectWithMessage(id, "A rejection reason is required.", AdminMessageKind.Error);
         }
 
         return await ApplyAsync(
@@ -72,7 +72,7 @@ public sealed class ActionModel(
     {
         if (string.IsNullOrWhiteSpace(ReviewNotes))
         {
-            return RedirectWithMessage(id, "A note is required when requesting changes.", "error");
+            return RedirectWithMessage(id, "A note is required when requesting changes.", AdminMessageKind.Error);
         }
 
         return await ApplyAsync(
@@ -115,11 +115,11 @@ public sealed class ActionModel(
                 return NotFound();
             }
 
-            return RedirectWithMessage(id, successMessage, "success");
+            return RedirectWithMessage(id, successMessage, AdminMessageKind.Success);
         }
         catch (InvalidOperationException ex)
         {
-            return RedirectWithMessage(id, ex.Message, "error");
+            return RedirectWithMessage(id, ex.Message, AdminMessageKind.Error);
         }
     }
 

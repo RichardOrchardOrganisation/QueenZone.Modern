@@ -43,7 +43,7 @@ public sealed partial class AccountSettingsPageTests : IClassFixture<Inspectable
 
         var body = await client.GetStringAsync("/account/settings");
 
-        Assert.Contains("Account settings", body);
+        Assert.Contains("<title>Account settings</title>", body);
         Assert.Contains("settings-get@example.com", body);
         Assert.Contains("value=\"Settings Fan\"", body);
         Assert.Contains("Google", body);
@@ -809,6 +809,7 @@ public sealed partial class AccountSettingsPageTests : IClassFixture<Inspectable
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync();
+        Assert.Contains("<title>Account settings</title>", body);
         Assert.Contains("required", body, StringComparison.OrdinalIgnoreCase);
         // Form value retained (empty after trim may show empty input; original name should not be silently reapplied as success).
         Assert.DoesNotContain("Display name updated.", body);

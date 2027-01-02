@@ -170,7 +170,7 @@ export class SessionManager {
     }
   }
   smokeAuthAllowed = () => isSmokeAuthEnabled({ dev: this.ports.config.isDev, ...this.ports.config });
-  private releaseSmokeEmbedEnabled = () => this.ports.config.appEnv === 'development' && this.ports.config.smokeEmbed === true;
+  private readonly releaseSmokeEmbedEnabled = () => this.ports.config.appEnv === 'development' && this.ports.config.smokeEmbed === true;
   private withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
     return new Promise((resolve, reject) => {
       const timer = this.ports.clock.setTimeout(() => reject(new Error(label)), ms);
@@ -202,13 +202,13 @@ export class SessionManager {
   refresh = (): Promise<string | null> => this.refreshWithStoredGrant();
   // Native writes cannot be cancelled. Deletion follows an in-flight write and
   // precedes any newer grant, even when the earlier operation fails.
-  private serializeCredentials = <T,>(work: () => Promise<T>): Promise<T> => {
+  private readonly serializeCredentials = <T,>(work: () => Promise<T>): Promise<T> => {
     const next = this.credentialWork.then(work, work);
     this.credentialWork = next.catch(() => { });
     return next;
   };
 
-  private cleanupIsSafe = (job: CleanupJob): boolean => {
+  private readonly cleanupIsSafe = (job: CleanupJob): boolean => {
     if (job.operationScoped || job.generation === this.generation) {
       return true;
     }
@@ -219,7 +219,7 @@ export class SessionManager {
       (!this.currentSession.accessToken || this.snapshot.memberId !== null);
   };
 
-  private runCleanup = (job: CleanupJob) => {
+  private readonly runCleanup = (job: CleanupJob) => {
     if (job.running || !this.cleanupIsSafe(job)) {
       return;
     }
@@ -242,7 +242,7 @@ export class SessionManager {
     );
   };
 
-  private queueCleanup = (
+  private readonly queueCleanup = (
     generation: number,
     memberId: string | null,
     credentials: boolean,
@@ -257,12 +257,12 @@ export class SessionManager {
     this.runCleanup(job);
   };
 
-  private cleanupPrivateData = (memberId: string | null, generation: number) => {
+  private readonly cleanupPrivateData = (memberId: string | null, generation: number) => {
     this.queueCleanup(generation, memberId, false, () => this.ports.cacheAndDownloads.purgePrivateContentCache(memberId));
     this.queueCleanup(generation, memberId, false, (isCurrent) => this.ports.cacheAndDownloads.purgeAllDownloads(memberId, isCurrent, this.generation === generation));
   };
 
-  private beginSessionGeneration = () => {
+  private readonly beginSessionGeneration = () => {
     this.generation += 1;
     this.ports.offlineQueue.invalidateOfflineQueueFlush();
     this.pendingSessionWrite = null;
@@ -270,7 +270,7 @@ export class SessionManager {
     return this.generation;
   };
 
-  private applyTokenState = (
+  private readonly applyTokenState = (
     tokens: { accessToken: string; refreshToken: string; expiresAt: number },
     extras: Partial<Pick<Session, 'displayName' | 'profile'>> = {},
   ) => {
@@ -283,7 +283,7 @@ export class SessionManager {
     this.setSession(next);
   };
 
-  private applyProfile = (accessToken: string, profile: MemberProfile | null, generation: number) => {
+  private readonly applyProfile = (accessToken: string, profile: MemberProfile | null, generation: number) => {
     if (generation !== this.generation || this.currentSession.accessToken !== accessToken) {
       return;
     }
@@ -322,7 +322,7 @@ export class SessionManager {
     this.setSession(next);
   };
 
-  private applyTokens = async (tokens: AuthTokens, generation: number, resetIdentity = false): Promise<MemberProfile | null> => {
+  private readonly applyTokens = async (tokens: AuthTokens, generation: number, resetIdentity = false): Promise<MemberProfile | null> => {
     if (generation !== this.generation) {
       return null;
     }
@@ -367,7 +367,7 @@ export class SessionManager {
     return generation === this.generation ? profile : null;
   };
 
-  private clearLocal = () => {
+  private readonly clearLocal = () => {
     const token = this.currentSession.accessToken;
     const memberId = this.snapshot.memberId ??
       (token ? resolvePushMemberId(token, this.currentSession.profile?.memberId) : null);
@@ -383,7 +383,7 @@ export class SessionManager {
     return Promise.resolve();
   };
 
-  private refreshWithStoredGrant = (): Promise<string | null> => {
+  private readonly refreshWithStoredGrant = (): Promise<string | null> => {
     if (this.refreshInFlight) {
       return this.refreshInFlight;
     }
@@ -601,7 +601,7 @@ export class SessionManager {
     this.setSession(next);
   };
 
-  private readCredentials = async (isCurrent: () => boolean) => {
+  private readonly readCredentials = async (isCurrent: () => boolean) => {
     try {
       const stored =
         this.ports.config.appEnv === 'development'
@@ -632,14 +632,14 @@ export class SessionManager {
     }
   };
 
-  private finishRestoreRefresh = async (pending: Promise<string | null>, isCurrent: () => boolean) => {
+  private readonly finishRestoreRefresh = async (pending: Promise<string | null>, isCurrent: () => boolean) => {
     const next = await pending;
     if (!next && isCurrent() && !this.currentSession.accessToken && !this.snapshot.memberId) {
       await this.clearLocal();
     }
   };
 
-  private restoreProfile = async (stored: StoredSession, generation: number, isCurrent: () => boolean) => {
+  private readonly restoreProfile = async (stored: StoredSession, generation: number, isCurrent: () => boolean) => {
     try {
       const profile = await this.ports.oauth.loadProfile(stored.accessToken);
       if (isCurrent()) {
@@ -721,7 +721,7 @@ export class SessionManager {
     }
   };
 
-  private flushIfSignedIn = () => {
+  private readonly flushIfSignedIn = () => {
     if (!this.currentSession.accessToken) {
       return;
     }
@@ -732,7 +732,7 @@ export class SessionManager {
     });
   };
 
-  private retryPendingWrite = () => {
+  private readonly retryPendingWrite = () => {
     const pending = this.pendingSessionWrite;
     if (!pending) {
       return;
@@ -768,7 +768,7 @@ export class SessionManager {
     })();
   };
 
-  private startRemoteSignOut = (input: {
+  private readonly startRemoteSignOut = (input: {
     accessToken: string | null;
     refreshToken: string | null;
     apiBaseUrl: string;
