@@ -123,6 +123,15 @@ it("clears the old identity during fresh sign-in while the new profile is delaye
   me.resolve(profile({ memberId: 'member-2', displayName: 'Brian' })); await signingIn; assert.equal(h.session().displayName, 'Brian');
 });
 
+it('keeps the restoring state until restoration ends even when an access token is set', () => {
+  const h = harness();
+  h.manager.setAccessToken('pending');
+  const snapshot = h.manager.getSnapshot();
+  assert.equal(snapshot.status, 'restoring');
+  assert.equal(snapshot.accessToken, 'pending');
+  assert.equal(h.ports.offlineQueue.flushOfflineQueue.calls.length, 0);
+});
+
 it('publishes immutable snapshots with stable subscription and command identities', async () => {
   const h = harness(); const initial = h.manager.getSnapshot(); const signIn = h.manager.signIn;
   assert.equal(h.manager.getSnapshot(), initial); assert.equal(Object.isFrozen(initial), true);
@@ -130,6 +139,7 @@ it('publishes immutable snapshots with stable subscription and command identitie
   await h.manager.restore(); assert.equal(notifications, 1); const signedOut = h.manager.getSnapshot();
   assert.notEqual(signedOut, initial); assert.equal(initial.status, 'restoring');
   await h.manager.signIn('Google'); assert.equal(h.manager.signIn, signIn); assert.equal(signedOut.status, 'signedOut');
+  assert.equal(h.manager.getSnapshot().status, 'signedIn');
   assert.equal(Object.isFrozen(h.manager.getSnapshot()), true);
   unsubscribe(); const before = notifications; h.manager.setAccessToken('manual'); assert.equal(notifications, before);
 });

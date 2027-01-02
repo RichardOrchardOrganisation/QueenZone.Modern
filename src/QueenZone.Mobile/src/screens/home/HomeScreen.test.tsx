@@ -324,9 +324,9 @@ describe('HomeScreen', () => {
     });
 
     await waitFor(() => expect(screen.getByText('Brand new headline')).toBeOnTheScreen());
-    expect(fetchNews.mock.calls.length).toBe(newsCalls + 1);
-    expect(fetchForum.mock.calls.length).toBe(forumCalls);
-    expect(fetchPhotos.mock.calls.length).toBe(photoCalls);
+    expect(fetchNews).toHaveBeenCalledTimes(newsCalls + 1);
+    expect(fetchForum).toHaveBeenCalledTimes(forumCalls);
+    expect(fetchPhotos).toHaveBeenCalledTimes(photoCalls);
     await flushVirtualizedList();
   });
 
@@ -340,7 +340,7 @@ describe('HomeScreen', () => {
       invalidate(NEWS_LIST_CACHE_KEY);
     });
 
-    expect(fetchNews.mock.calls.length).toBe(newsCalls);
+    expect(fetchNews).toHaveBeenCalledTimes(newsCalls);
   });
 
   it('pull-to-refresh reloads live home sections', async () => {
@@ -351,8 +351,8 @@ describe('HomeScreen', () => {
     await act(async () => {
       await fireEvent(getHostByType('RCTRefreshControl'), 'refresh');
     });
-    await waitFor(() => expect(fetchNews.mock.calls.length).toBeGreaterThan(newsCalls));
-    expect(fetchForum.mock.calls.length).toBeGreaterThan(forumCalls);
+    await waitFor(() => expect(fetchNews).toHaveBeenCalledTimes(newsCalls + 1));
+    expect(fetchForum).toHaveBeenCalledTimes(forumCalls + 1);
     await flushVirtualizedList();
   });
 
@@ -367,7 +367,6 @@ describe('HomeScreen', () => {
     const quoteCalls = fetchQuote.mock.calls.length;
     const pollCalls = fetchPoll.mock.calls.length;
     const liveCalls = fetchLive.mock.calls.length;
-    const inboxCalls = fetchInboxMock.mock.calls.length;
 
     const pendingNews = deferred<ReturnType<typeof pagedResponse<ReturnType<typeof newsItemFixture>>>>();
     fetchNews.mockReturnValueOnce(pendingNews.promise);
@@ -377,14 +376,14 @@ describe('HomeScreen', () => {
     });
 
     expect(componentProps(RefreshControl).props.refreshing).toBe(true);
-    await waitFor(() => expect(fetchNews.mock.calls.length).toBe(newsCalls + 1));
-    expect(fetchForum.mock.calls.length).toBe(forumCalls + 1);
-    expect(fetchPhotos.mock.calls.length).toBe(photoCalls + 1);
-    expect(fetchDay.mock.calls.length).toBe(dayCalls + 1);
-    expect(fetchQuote.mock.calls.length).toBe(quoteCalls + 1);
-    expect(fetchPoll.mock.calls.length).toBe(pollCalls + 1);
-    expect(fetchLive.mock.calls.length).toBe(liveCalls + 1);
-    expect(fetchInboxMock.mock.calls.length).toBe(inboxCalls);
+    await waitFor(() => expect(fetchNews).toHaveBeenCalledTimes(newsCalls + 1));
+    expect(fetchForum).toHaveBeenCalledTimes(forumCalls + 1);
+    expect(fetchPhotos).toHaveBeenCalledTimes(photoCalls + 1);
+    expect(fetchDay).toHaveBeenCalledTimes(dayCalls + 1);
+    expect(fetchQuote).toHaveBeenCalledTimes(quoteCalls + 1);
+    expect(fetchPoll).toHaveBeenCalledTimes(pollCalls + 1);
+    expect(fetchLive).toHaveBeenCalledTimes(liveCalls + 1);
+    expect(fetchInboxMock).not.toHaveBeenCalled();
 
     pendingNews.resolve(
       pagedResponse(
@@ -444,8 +443,8 @@ describe('HomeScreen', () => {
     await act(async () => {
       await fireEvent(getHostByType('RCTRefreshControl'), 'refresh');
     });
-    expect(fetchForum.mock.calls.length).toBe(forumCalls + 1);
-    expect(fetchDay.mock.calls.length).toBe(dayCalls + 1);
+    expect(fetchForum).toHaveBeenCalledTimes(forumCalls + 1);
+    expect(fetchDay).toHaveBeenCalledTimes(dayCalls + 1);
     await flushVirtualizedList();
   });
 

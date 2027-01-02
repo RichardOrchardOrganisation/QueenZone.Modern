@@ -134,7 +134,7 @@ export class SessionManager {
   private snapshot: SessionSnapshot = Object.freeze({ status: 'restoring', accessToken: null, refreshToken: null, expiresAt: 0, memberId: null, displayName: null, profile: null });
   private generation = 0;
   private credentialWork: Promise<unknown> = Promise.resolve();
-  private cleanupJobs = new Set<CleanupJob>();
+  private readonly cleanupJobs = new Set<CleanupJob>();
   private refreshInFlight: Promise<string | null> | null = null;
   private pendingSessionWrite: { tokens: AuthTokens; resetIdentity: boolean } | null = null;
   private restoreInFlight = false;
@@ -152,17 +152,20 @@ export class SessionManager {
   private setSession(session: Session) {
     const previous = this.snapshot;
     const identity = { ...previous, displayName: session.displayName, profile: session.profile };
-    this.snapshot = Object.freeze(session.isRestoring
-      ? { ...identity, status: 'restoring', accessToken: session.accessToken }
-      : session.accessToken !== null
-        ? { ...identity, status: 'signedIn', accessToken: session.accessToken }
-        : { ...identity, status: 'signedOut', accessToken: null });
+    const { accessToken } = session;
+    if (session.isRestoring) {
+      this.snapshot = Object.freeze({ ...identity, status: 'restoring', accessToken });
+    } else if (accessToken === null) {
+      this.snapshot = Object.freeze({ ...identity, status: 'signedOut', accessToken });
+    } else {
+      this.snapshot = Object.freeze({ ...identity, status: 'signedIn', accessToken });
+    }
     this.store.invalidate('session');
-    if (!session.isRestoring && session.accessToken &&
-      (previous.status === 'restoring' || previous.accessToken !== session.accessToken)) {
+    if (!session.isRestoring && accessToken &&
+      (previous.status === 'restoring' || previous.accessToken !== accessToken)) {
       void this.ports.offlineQueue.flushOfflineQueue();
     }
-    if (session.accessToken && (previous.accessToken !== session.accessToken || previous.profile?.memberId !== session.profile?.memberId)) {
+    if (accessToken && (previous.accessToken !== accessToken || previous.profile?.memberId !== session.profile?.memberId)) {
       this.onPushTokenChanged();
     }
   }
@@ -773,8 +776,10 @@ export class SessionManager {
   }): void => {
     const tasks: Promise<unknown>[] = [];
     if (input.accessToken) {
-      tasks.push(this.ports.push.clearPushRegistration(input.accessToken, input.memberId));
-      tasks.push(this.ports.oauth.logoutRemote(input.apiBaseUrl, input.accessToken));
+      tasks.push(
+        this.ports.push.clearPushRegistration(input.accessToken, input.memberId),
+        this.ports.oauth.logoutRemote(input.apiBaseUrl, input.accessToken),
+      );
     }
     if (input.refreshToken) {
       tasks.push(this.ports.oauth.revokeRefreshToken(input.apiBaseUrl, input.refreshToken));
