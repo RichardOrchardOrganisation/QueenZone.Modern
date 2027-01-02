@@ -129,10 +129,8 @@ public sealed class SettingsModel(
             return Redirect(LoginPath);
         }
 
-        // Preserve form-bound DisplayName; only repopulate read-only fields.
-        var submittedDisplayName = DisplayName?.Trim() ?? string.Empty;
-        await PopulatePageAsync(account, cancellationToken);
-        DisplayName = submittedDisplayName;
+        await PopulatePageAsync(account, cancellationToken, editingDisplayName: true);
+        DisplayName = DisplayName?.Trim() ?? string.Empty;
 
         if (!ModelState.IsValid)
         {
@@ -432,10 +430,19 @@ public sealed class SettingsModel(
         return RedirectToPage();
     }
 
-    private async Task PopulatePageAsync(Data.Entities.MemberAccount account, CancellationToken cancellationToken)
+    private async Task PopulatePageAsync(
+        Data.Entities.MemberAccount account,
+        CancellationToken cancellationToken,
+        bool editingDisplayName = false)
     {
+        // Razor binds the required name on every POST, but only the name form owns its value and errors.
+        if (!editingDisplayName)
+        {
+            ModelState.Remove(nameof(DisplayName));
+            DisplayName = account.DisplayName;
+        }
+
         MemberId = account.Id;
-        DisplayName = account.DisplayName;
         MessagePrivacy = account.MessagePrivacy;
         ThemePreference = account.ThemePreference;
         ViewData["Title"] = "Account settings";
@@ -452,9 +459,6 @@ public sealed class SettingsModel(
 
     private void SuppressUnrelatedBindErrors()
     {
-        // Dedicated handlers post only their own fields. [Required] on DisplayName
-        // would otherwise show "Display name is required" on a social-link field error.
-        ModelState.Remove(nameof(DisplayName));
         ModelState.Remove(nameof(AvatarFile));
         ModelState.Remove(nameof(MessagePrivacy));
         ModelState.Remove(nameof(ThemePreference));
