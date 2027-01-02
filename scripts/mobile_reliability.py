@@ -61,67 +61,117 @@ def complete_history(records):
     return True
 
 
-def summarize_job(run, job, platform, suite, report):
-    key = f"mobile-{platform}-{suite}"
-    conclusion = job.get("conclusion") or "missing"
-    row = dict(run=run["id"], job=job.get("id"), sha=run["head_sha"], platform=platform,
-               suite=suite, runner=job.get("runner_name") or "unassigned",
-               url=job.get("html_url") or run["html_url"], date=run["created_at"][:10],
-               seconds=duration(job), versions={}, attempts=[], conclusion=conclusion,
-               first=False, recovered=False, recoverySeconds=None, evidence="missing",
-               category="cancelled" if conclusion == "cancelled" else "unknown")
-    if not isinstance(report, dict) or not report:
-        return row
-    if (type(report.get("schemaVersion")) is not int or report["schemaVersion"] != 1
-            or str(report.get("runId")) != str(run["id"])
-            or str(report.get("runAttempt")) != "1" or report.get("job") != key
-            or report.get("sha") != run["head_sha"] or report.get("event") != "schedule"
-            or report.get("platform") != platform or report.get("suite") != suite):
-        return {**row, "evidence": "mismatch"}
-    if report.get("forcedFailure") or report.get("trial"):
-        return None
-    if not isinstance(report.get("attempts"), list) or not isinstance(report.get("versions", {}), dict):
-        return {**row, "evidence": "invalid"}
+def matching_report(report, run, platform, suite):
+    return (type(report.get("schemaVersion")) is int and report["schemaVersion"] == 1
+            and str(report.get("runId")) == str(run["id"])
+            and str(report.get("runAttempt")) == "1" and report.get("job") == f"mobile-{platform}-{suite}"
+            and report.get("sha") == run["head_sha"] and report.get("event") == "schedule"
+            and report.get("platform") == platform and report.get("suite") == suite)
+
+
+def valid_attempt_position(identity):
+    device, invocation = identity
+    return device >= 1 and (invocation is None or invocation >= 1)
+
+
+def ordered_attempts(attempts):
     records = {}
-    for attempt in report["attempts"]:
-        if not isinstance(attempt, dict) or type(attempt.get("deviceAttempt")) is not int or (
-                attempt.get("invocation") is not None and type(attempt.get("invocation")) is not int):
-            return {**row, "evidence": "invalid"}
-        identity = attempt.get("deviceAttempt"), attempt.get("invocation")
+    for attempt in attempts:
+        if not isinstance(attempt, dict):
+            return {}, "invalid"
+        device, invocation = attempt.get("deviceAttempt"), attempt.get("invocation")
+        if type(device) is not int or (invocation is not None and type(invocation) is not int):
+            return {}, "invalid"
+        identity = device, invocation
         if identity in records and records[identity] != attempt:
-            return {**row, "evidence": "conflict"}
+            return {}, "conflict"
         records[identity] = attempt
-    if not records:
-        return row
-    if any(type(device) is not int or device < 1 or (inv is not None and (type(inv) is not int or inv < 1))
-           for device, inv in records):
-        return {**row, "evidence": "invalid"}
-    records = dict(sorted(records.items(), key=lambda pair: (pair[0][0], pair[0][1] or 0)))
+    if not all(map(valid_attempt_position, records)):
+        return {}, "invalid"
+    return dict(sorted(records.items(), key=lambda pair: (pair[0][0], pair[0][1] or 0))), None
+
+
+def verified_pass(report, last):
+    return (report.get("jobStatus") == "success" and report.get("category") == "passed"
+            and last.get("category") == "passed" and last.get("invocation") is not None
+            and last.get("junit") == "passed" and type(last.get("exitCode")) is int and last["exitCode"] == 0
+            and type(last.get("passingCases")) is int and last["passingCases"] > 0)
+
+
+def recovery_seconds(first, last):
+    start, retry = first.get("startedAtUnix"), last.get("startedAtUnix")
+    if type(start) is int and type(retry) is int and retry >= start:
+        return retry - start
+    return None
+
+
+def outcome_category(row, report, first_attempt):
+    if row["conclusion"] == "cancelled":
+        return "cancelled"
+    source = first_attempt if row["recovered"] else report
+    result = category(source.get("category"))
+    if result == "passed" and not row["first"]:
+        return "unknown"
+    return result
+
+
+def record_outcome(row, report, records):
+    conclusion = row["conclusion"]
     attempts = list(records.values())
     complete = complete_history(records)
     row["evidence"] = "recorded" if complete else "incomplete"
     row["versions"] = {k: v for k, v in (report.get("versions") or {}).items()
-                       if k in VERSION_FIELDS and isinstance(v, str) and re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", v)}
-    row["attempts"] = [public_attempt(platform, attempt) for attempt in attempts]
+                       if k in VERSION_FIELDS and isinstance(v, str) and re.fullmatch(r"\d+(?:\.\d+)*", v, re.ASCII)}
+    row["attempts"] = [public_attempt(row["platform"], attempt) for attempt in attempts]
     last = attempts[-1]
-    passed = (complete and conclusion == "success" and report.get("jobStatus") == "success"
-              and report.get("category") == "passed" and last.get("category") == "passed"
-              and last.get("invocation") is not None
-              and last.get("junit") == "passed" and type(last.get("exitCode")) is int and last["exitCode"] == 0
-              and type(last.get("passingCases")) is int and last["passingCases"] > 0)
+    passed = complete and conclusion == "success" and verified_pass(report, last)
     row["first"] = passed and list(records) == [(1, 1)] and report.get("firstPass") is True
     row["recovered"] = passed and len(records) > 1
     if conclusion == "success" and not (row["first"] or row["recovered"]):
         row["evidence"] = "incomplete"
     if row["recovered"]:
-        start, retry = attempts[0].get("startedAtUnix"), last.get("startedAtUnix")
-        if type(start) is int and type(retry) is int and retry >= start:
-            row["recoverySeconds"] = retry - start
-    if conclusion != "cancelled":
-        row["category"] = category(attempts[0].get("category") if row["recovered"] else report.get("category"))
-        if row["category"] == "passed" and not row["first"]:
-            row["category"] = "unknown"
+        row["recoverySeconds"] = recovery_seconds(attempts[0], last)
+    row["category"] = outcome_category(row, report, attempts[0])
+
+
+def summarize_job(run, job, platform, suite, report):
+    conclusion = job.get("conclusion") or "missing"
+    row = {
+        "run": run["id"], "job": job.get("id"), "sha": run["head_sha"], "platform": platform,
+        "suite": suite, "runner": job.get("runner_name") or "unassigned",
+        "url": job.get("html_url") or run["html_url"], "date": run["created_at"][:10],
+        "seconds": duration(job), "versions": {}, "attempts": [], "conclusion": conclusion,
+        "first": False, "recovered": False, "recoverySeconds": None, "evidence": "missing",
+        "category": "cancelled" if conclusion == "cancelled" else "unknown",
+    }
+    if not isinstance(report, dict) or not report:
+        return row
+    if not matching_report(report, run, platform, suite):
+        return {**row, "evidence": "mismatch"}
+    if report.get("forcedFailure") or report.get("trial"):
+        return None
+    if not isinstance(report.get("attempts"), list) or not isinstance(report.get("versions", {}), dict):
+        return {**row, "evidence": "invalid"}
+    records, error = ordered_attempts(report["attempts"])
+    if error:
+        return {**row, "evidence": error}
+    if records:
+        record_outcome(row, report, records)
     return row
+
+
+def scheduled_jobs(run, jobs_for, report_for):
+    jobs = {j["name"]: j for j in jobs_for(run) if j.get("conclusion") != "skipped"}
+    suites = [name for name in SUITES if any(f"Mobile {p} {name}" in jobs for p in PLATFORMS)]
+    # A schedule cancelled before allocation still counts both expected devices.
+    for name in suites or ["unknown"]:
+        suite = SUITES.get(name, "unknown")
+        for label, platform in PLATFORMS.items():
+            job = jobs.get(f"Mobile {label} {name}", {})
+            if not job and run.get("conclusion") == "cancelled":
+                job = {"conclusion": "cancelled"}
+            report = report_for(run, platform, suite) if job.get("id") else None
+            yield summarize_job(run, job, platform, suite, report)
 
 
 def collect(runs, jobs_for, report_for, limit=100):
@@ -136,32 +186,23 @@ def collect(runs, jobs_for, report_for, limit=100):
             excluded["nonstandardRuns"] += 1
             continue
         excluded["reruns"] += run.get("run_attempt", 1) - 1
-        jobs = {j["name"]: j for j in jobs_for(run) if j.get("conclusion") != "skipped"}
-        suites = [name for name in SUITES if any(f"Mobile {p} {name}" in jobs for p in PLATFORMS)]
-        # Entire scheduled run cancelled before job allocation. Keep both
-        # expected devices in the denominator without guessing the suite.
-        for name in suites or ["unknown"]:
-            for label, platform in PLATFORMS.items():
-                job = jobs.get(f"Mobile {label} {name}", {})
-                if not job and run.get("conclusion") == "cancelled":
-                    job = {"conclusion": "cancelled"}
-                suite = SUITES.get(name, "unknown")
-                report = report_for(run, platform, suite) if job.get("id") else None
-                row = summarize_job(run, job, platform, suite, report)
-                if row is None:
-                    excluded["controls"] += 1
-                elif len(rows) < limit:
-                    rows.append(row)
+        for row in scheduled_jobs(run, jobs_for, report_for):
+            if row is None:
+                excluded["controls"] += 1
+            elif len(rows) < limit:
+                rows.append(row)
     return {"rows": rows, "excluded": dict(excluded)}
 
 
 def totals(rows):
-    return dict(jobs=len(rows), first=sum(r["first"] for r in rows),
-                final=sum(r["conclusion"] == "success" for r in rows),
-                recovered=sum(r["recovered"] for r in rows),
-                cancelled=sum(r["conclusion"] == "cancelled" for r in rows),
-                missing=sum(r["evidence"] != "recorded" for r in rows),
-                setup=sum(r["category"] in ("install", "setup", "fixture", "build", "boot") for r in rows))
+    return {
+        "jobs": len(rows), "first": sum(r["first"] for r in rows),
+        "final": sum(r["conclusion"] == "success" for r in rows),
+        "recovered": sum(r["recovered"] for r in rows),
+        "cancelled": sum(r["conclusion"] == "cancelled" for r in rows),
+        "missing": sum(r["evidence"] != "recorded" for r in rows),
+        "setup": sum(r["category"] in ("install", "setup", "fixture", "build", "boot") for r in rows),
+    }
 
 
 def incident_key(row):
@@ -219,11 +260,25 @@ def warning_summary(rows):
     return lines
 
 
+def append_suite_totals(lines, groups):
+    for key, group in sorted(groups.items()):
+        values = totals(group)
+        columns = ("jobs", "first", "final", "recovered", "setup", "cancelled", "missing")
+        cells = [str(values[column]) if column not in ("first", "recovered", "setup")
+                 or values["missing"] < len(group) else "?" for column in columns]
+        lines.append("| " + " / ".join(key) + " | " + " | ".join(cells) + " |")
+
+
+def target_verdict(counts):
+    if counts["jobs"] != 100 or counts["missing"]:
+        return "inconclusive"
+    return "met" if counts["first"] >= 98 else "below target"
+
+
 def render(data):
     rows = data["rows"]
     counts = totals(rows)
-    qualified = len(rows) == 100 and counts["missing"] == 0
-    verdict = ("met" if counts["first"] >= 98 else "below target") if qualified else "inconclusive"
+    verdict = target_verdict(counts)
     measured = len(rows) - counts["missing"]
     coverage = f'{measured}/{len(rows)} jobs with complete evidence' if rows else "No scheduled jobs"
     first = f'{counts["first"]}/{measured} first passes among measured jobs' if measured else "first passes unknown"
@@ -238,12 +293,7 @@ def render(data):
         groups[row["platform"], row["suite"]].append(row)
         if not row["first"]:
             incidents[incident_key(row)].append(row)
-    for key, group in sorted(groups.items()):
-        values = totals(group)
-        columns = ("jobs", "first", "final", "recovered", "setup", "cancelled", "missing")
-        cells = [str(values[column]) if column not in ("first", "recovered", "setup")
-                 or values["missing"] < len(group) else "?" for column in columns]
-        lines.append("| " + " / ".join(key) + " | " + " | ".join(cells) + " |")
+    append_suite_totals(lines, groups)
     known = [r["recoverySeconds"] for r in rows if r["recoverySeconds"] is not None]
     recovery = (f'Known recovery time {sum(known)} seconds across {len(known)} of {counts["recovered"]} recoveries.'
                 if known else "No measured recovery intervals.")

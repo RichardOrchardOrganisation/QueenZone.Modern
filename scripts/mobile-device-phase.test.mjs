@@ -154,7 +154,7 @@ test('an APK rejection never reaches Maestro or enters the system image retry pa
   assert.match(r.stderr, /INSTALL_FAILED_VERSION_DOWNGRADE/);
   assert.equal(readFileSync(join(dir, 'android-apk-install-failure'), 'utf8'), 'class=apk_install_failure\n');
   const workflow = readFileSync('.github/workflows/mobile-device-smoke.yml', 'utf8');
-  assert.equal([...workflow.matchAll(/android-apk-install-failure" \]; then\n +echo "retry=false"/g)].length, 2);
+  assert.equal([...workflow.matchAll(/android-apk-install-failure" \]; then\n +echo "Android APK installation failed/g)].length, 2);
   assert.equal([...workflow.matchAll(/::error::Android .*APK installation failed/g)].length, 2);
 });
 

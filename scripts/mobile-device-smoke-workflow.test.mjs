@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { readFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -401,6 +401,37 @@ test('iOS smoke retries driver-startup infra failures once and does not retry se
   assert.ok(host < marker && marker < selector);
 });
 
+test('Android classifiers emit exactly one retry decision and terminal failures override transport', t => {
+  const root = mkdtempSync(join(tmpdir(), 'qz-retry-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const [block, name] of [[androidSmoke, 'Classify Android smoke infra retry'],
+    [androidJourneys, 'Classify Android journeys transport death']]) {
+    const command = step(block, name).split('run: |')[1];
+    const classify = (markers, expected) => {
+      const cwd = mkdtempSync(join(root, 'case-'));
+      const current = join(cwd, 'src/QueenZone.Mobile/maestro-results');
+      mkdirSync(current, { recursive: true });
+      for (const marker of markers) writeFileSync(join(current, marker), 'fixture');
+      const output = join(cwd, 'outputs');
+      const result = spawnSync('bash', ['-euc', command], {
+        cwd, encoding: 'utf8', env: { PATH: process.env.PATH, GITHUB_OUTPUT: output },
+      });
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(readFileSync(output, 'utf8'), `retry=${expected}\n`, name + ' ' + markers.join(','));
+    };
+    const booted = 'android-emulator-booted';
+    const transport = 'android-transport-death';
+    classify([booted], false);
+    classify([booted, transport], true);
+    classify([transport], block === androidSmoke);
+    for (const marker of ['android-app-crash', 'android-apk-install-failure', 'android-route-unavailable',
+      'contract-host-start-failure']) classify([booted, transport, marker], false);
+    for (const marker of ['android-boot-failure', 'android-install-failure']) {
+      classify([marker], block === androidSmoke);
+    }
+  }
+});
+
 test('Android smoke retries image/AVD/boot infra failures once and does not retry selector misses', () => {
   const classify = androidSmoke.slice(
     androidSmoke.indexOf('- name: Classify Android smoke infra retry'),
@@ -412,7 +443,7 @@ test('Android smoke retries image/AVD/boot infra failures once and does not retr
   assert.match(classify, /android-boot-failure/);
   assert.match(classify, /android-install-failure/);
   assert.match(classify, /android-transport-death/);
-  assert.match(classify, /android-route-unavailable \]; then\s+echo "retry=false"/);
+  assert.match(classify, /android-route-unavailable/);
   assert.match(fail, /android-route-unavailable.*\n.*No HTTP request was sent/);
   assert.match(classify, /contract-host-start-failure/);
   assert.match(classify, /infra: First Android smoke attempt failed on emulator image install, AVD creation, or boot/);
@@ -440,7 +471,7 @@ test('Android journeys classify contract-host start failure before selector miss
   const fail = androidJourneys.slice(
     androidJourneys.indexOf('- name: Fail Android journeys after unrecovered failure'),
   );
-  assert.match(classify, /android-route-unavailable \]; then\s+echo "retry=false"/);
+  assert.match(classify, /android-route-unavailable/);
   assert.match(fail, /android-route-unavailable.*\n.*No HTTP request was sent/);
   assert.match(classify, /contract-host-start-failure/);
   assert.match(classify, /infra: First Android journeys attempt failed to start the Testing contract host. Not retrying./);

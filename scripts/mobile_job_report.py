@@ -297,6 +297,31 @@ def tool_versions(platform, env):
     return versions
 
 
+def failure_stage(step):
+    if step.startswith("build-"):
+        return "build"
+    if step in ("boot-simulator", "reboot-simulator"):
+        return "boot"
+    if step.startswith(("ios-", "android-")) and step not in ("android-sysimg-cache", "android-emulator-install"):
+        return "device"
+    return "setup"
+
+
+def final_category(root, job, status, stage, last):
+    final = last["category"]
+    if status == "cancelled":
+        final = "cancelled"
+    elif (status == "failure" and job == "mobile-android-journeys" and stage == "device"
+          and final == "unknown" and last["invocation"] is None
+          and not (root / "android-emulator-booted").is_file()):
+        final = "boot"
+    elif status != "success" and final in ("passed", "unknown") and stage != "device":
+        final = stage
+    elif status != "success" and final == "passed":
+        final = "unknown"
+    return final
+
+
 def summarize(root, env):
     job = env["GITHUB_JOB"]
     platform = "ios" if job.startswith("mobile-ios") else "android"
@@ -313,25 +338,7 @@ def summarize(root, env):
     rows = earlier + attempts_in(root, 2 if earlier else 1, identity)
     status = env["QZ_STATUS"]
     step = env.get("QZ_FAILED_STEP", "setup-or-cleanup")
-    if step.startswith("build-"):
-        stage = "build"
-    elif step in ("boot-simulator", "reboot-simulator"):
-        stage = "boot"
-    elif step.startswith(("ios-", "android-")) and step not in ("android-sysimg-cache", "android-emulator-install"):
-        stage = "device"
-    else:
-        stage = "setup"
-    final = rows[-1]["category"]
-    if status == "cancelled":
-        final = "cancelled"
-    elif (status == "failure" and job == "mobile-android-journeys" and stage == "device"
-          and final == "unknown" and rows[-1]["invocation"] is None
-          and not (root / "android-emulator-booted").is_file()):
-        final = "boot"
-    elif status != "success" and final in ("passed", "unknown") and stage != "device":
-        final = stage
-    elif status != "success" and final == "passed":
-        final = "unknown"
+    final = final_category(root, job, status, failure_stage(step), rows[-1])
     return {
         "schemaVersion": 1, **identity, "event": env.get("GITHUB_EVENT_NAME"),
         "runner": env.get("RUNNER_ENVIRONMENT"), "image": env.get("ImageVersion"),

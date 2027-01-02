@@ -141,7 +141,7 @@ class ReliabilityTests(unittest.TestCase):
         ]:
             report = dict(REPORT, versions=dict(versions, privateValue="12.34"))
             self.assertEqual(self.row(report)["versions"], versions)
-        invalid = dict(adb=1.5, emulator="..", maestro="2.14.0 fixture-sensitive", imageRevision=None)
+        invalid = dict(androidApi="٣٦", adb=1.5, emulator="..", maestro="2.14.0 fixture-sensitive", imageRevision=None)
         self.assertEqual(self.row(dict(REPORT, versions=invalid))["versions"], {})
 
     def test_duplicate_run_job_invocation_and_workflow_rerun(self):
