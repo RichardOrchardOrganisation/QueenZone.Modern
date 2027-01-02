@@ -83,7 +83,6 @@ try {
     # streams into the transcript without turning stderr into a terminating error.
     $ErrorActionPreference = 'Continue'
     try {
-        $LASTEXITCODE = 1
         & dotnet @workerArgs 2>&1 | ForEach-Object { Write-Host $_ }
         $exitCode = $LASTEXITCODE
     }
