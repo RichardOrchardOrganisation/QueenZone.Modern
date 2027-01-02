@@ -30,6 +30,7 @@
         "src/QueenZone.Web/Pages/_HomeTicker.cshtml"
       ],
       "specs": [
+        "tests/QueenZone.Web.E2E/AdminPollWorkflowTests.cs",
         "tests/QueenZone.Web.E2E/SmokeTests.cs",
         "tests/QueenZone.Web.E2E/CuratedPageLayoutSmokeTests.cs"
       ],
