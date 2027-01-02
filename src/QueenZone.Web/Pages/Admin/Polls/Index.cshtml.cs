@@ -43,7 +43,7 @@ public sealed class IndexModel(
 
         await homePollRepository.CreateAsync(draft, Guid.Empty, cancellationToken);
         TempData[MessageKey] = "Added draft poll.";
-        TempData[MessageKindKey] = "success";
+        TempData[MessageKindKey] = AdminMessageKind.Success;
         return Redirect("/admin/polls");
     }
 
@@ -54,18 +54,18 @@ public sealed class IndexModel(
             await homePollRepository.PublishAsync(id, cancellationToken);
             await InvalidatePublicHomeCacheAsync(outputCacheStore, cancellationToken);
             TempData[MessageKey] = "Published poll. It is now the Home poll.";
-            TempData[MessageKindKey] = "success";
+            TempData[MessageKindKey] = AdminMessageKind.Success;
         }
         catch (HomePollException ex)
         {
             TempData[MessageKey] = ex.Message;
-            TempData[MessageKindKey] = "error";
+            TempData[MessageKindKey] = AdminMessageKind.Error;
         }
         catch (Exception ex) when (ex is not OperationCanceledException && AdminHomePollPublishError.IsPersistenceFailure(ex))
         {
             logger.LogWarning(ex, "Admin home poll publish failed for {PollId}.", id);
             TempData[MessageKey] = AdminHomePollPublishError.Message;
-            TempData[MessageKindKey] = "error";
+            TempData[MessageKindKey] = AdminMessageKind.Error;
         }
 
         return Redirect("/admin/polls");
@@ -78,12 +78,12 @@ public sealed class IndexModel(
             await homePollRepository.CloseAsync(id, cancellationToken);
             await InvalidatePublicHomeCacheAsync(outputCacheStore, cancellationToken);
             TempData[MessageKey] = "Closed poll. Results stay on Home until you hide or replace it.";
-            TempData[MessageKindKey] = "success";
+            TempData[MessageKindKey] = AdminMessageKind.Success;
         }
         catch (HomePollException ex)
         {
             TempData[MessageKey] = ex.Message;
-            TempData[MessageKindKey] = "error";
+            TempData[MessageKindKey] = AdminMessageKind.Error;
         }
 
         return Redirect("/admin/polls");
@@ -96,12 +96,12 @@ public sealed class IndexModel(
             await homePollRepository.HideAsync(id, cancellationToken);
             await InvalidatePublicHomeCacheAsync(outputCacheStore, cancellationToken);
             TempData[MessageKey] = "Hidden poll. It is no longer on Home.";
-            TempData[MessageKindKey] = "success";
+            TempData[MessageKindKey] = AdminMessageKind.Success;
         }
         catch (HomePollException ex)
         {
             TempData[MessageKey] = ex.Message;
-            TempData[MessageKindKey] = "error";
+            TempData[MessageKindKey] = AdminMessageKind.Error;
         }
 
         return Redirect("/admin/polls");
@@ -114,12 +114,12 @@ public sealed class IndexModel(
             await homePollRepository.DeleteAsync(id, cancellationToken);
             await InvalidatePublicHomeCacheAsync(outputCacheStore, cancellationToken);
             TempData[MessageKey] = "Deleted draft poll.";
-            TempData[MessageKindKey] = "success";
+            TempData[MessageKindKey] = AdminMessageKind.Success;
         }
         catch (HomePollException ex)
         {
             TempData[MessageKey] = ex.Message;
-            TempData[MessageKindKey] = "error";
+            TempData[MessageKindKey] = AdminMessageKind.Error;
         }
 
         return Redirect("/admin/polls");

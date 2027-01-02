@@ -17,7 +17,7 @@ public sealed class ActionModel(
     {
         if (string.IsNullOrWhiteSpace(Reason))
         {
-            return RedirectWithMessage(id, "A reason is required to suspend a member.", "error");
+            return RedirectWithMessage(id, "A reason is required to suspend a member.", AdminMessageKind.Error);
         }
 
         var result = await adminMemberSuspendService.SuspendAsync(
@@ -27,10 +27,10 @@ public sealed class ActionModel(
         {
             AdminMemberSuspendStatus.NotFound => NotFound(),
             AdminMemberSuspendStatus.HideTimedOut => RedirectWithMessage(
-                id, AdminMemberSuspendService.HideTimeoutMessage, "error"),
+                id, AdminMemberSuspendService.HideTimeoutMessage, AdminMessageKind.Error),
             AdminMemberSuspendStatus.RevokeFailed => RedirectWithMessage(
-                id, AdminMemberSuspendService.RevokeFailedMessage, "error"),
-            _ => RedirectWithMessage(id, AdminMemberSuspendService.SuccessMessage, "success"),
+                id, AdminMemberSuspendService.RevokeFailedMessage, AdminMessageKind.Error),
+            _ => RedirectWithMessage(id, AdminMemberSuspendService.SuccessMessage, AdminMessageKind.Success),
         };
     }
 
@@ -45,7 +45,7 @@ public sealed class ActionModel(
         await forumWriteRepository.UnhideAuthorForumContentAsync(id, updated.DisplayName, cancellationToken);
         await coreSitemapService.InvalidateAsync(cancellationToken);
 
-        return RedirectWithMessage(id, "Member reinstated and their forum posts restored.", "success");
+        return RedirectWithMessage(id, "Member reinstated and their forum posts restored.", AdminMessageKind.Success);
     }
 
     public async Task<IActionResult> OnPostHideForumContentAsync(Guid id, CancellationToken cancellationToken)
@@ -54,7 +54,7 @@ public sealed class ActionModel(
         if (member is null) return NotFound();
         await forumWriteRepository.HideAuthorForumContentAsync(id, member.DisplayName, cancellationToken);
         await coreSitemapService.InvalidateAsync(cancellationToken);
-        return RedirectWithMessage(id, $"All forum content by {member.DisplayName} is hidden.", "success");
+        return RedirectWithMessage(id, $"All forum content by {member.DisplayName} is hidden.", AdminMessageKind.Success);
     }
 
     public async Task<IActionResult> OnPostUnhideForumContentAsync(Guid id, CancellationToken cancellationToken)
@@ -63,7 +63,7 @@ public sealed class ActionModel(
         if (member is null) return NotFound();
         await forumWriteRepository.UnhideAuthorForumContentAsync(id, member.DisplayName, cancellationToken);
         await coreSitemapService.InvalidateAsync(cancellationToken);
-        return RedirectWithMessage(id, $"All forum content by {member.DisplayName} is visible.", "success");
+        return RedirectWithMessage(id, $"All forum content by {member.DisplayName} is visible.", AdminMessageKind.Success);
     }
 
     private IActionResult RedirectWithMessage(Guid id, string message, string kind)

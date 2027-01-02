@@ -2,6 +2,9 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using QueenZone.Data;
@@ -33,6 +36,39 @@ public sealed partial class AccountSettingsPageTests : IClassFixture<Inspectable
         Assert.Contains("/account/login", response.Headers.Location!.OriginalString);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SettingsHandlers_RedirectToLogin_WhenIdentityOrAccountIsMissing(bool staleIdentity)
+    {
+        // Exercise the handlers directly so the authorization challenge cannot mask a missing guard.
+        await using var scope = factory.Services.CreateAsyncScope();
+        var http = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
+        Guid? memberId = staleIdentity ? Guid.NewGuid() : null;
+        if (memberId is Guid id)
+        {
+            http.Request.Headers[TestMemberAuthHandler.MemberIdHeader] = id.ToString();
+        }
+
+        Assert.Equal(memberId, await http.AuthenticateMemberIdAsync());
+        var page = ActivatorUtilities.CreateInstance<Pages.Account.SettingsModel>(scope.ServiceProvider);
+        page.PageContext = new PageContext { HttpContext = http };
+
+        AssertLoginRedirect(await page.OnGetAsync(CancellationToken.None));
+        AssertLoginRedirect(await page.OnPostAsync(CancellationToken.None));
+        AssertLoginRedirect(await page.OnPostUpdateMessagePrivacyAsync(CancellationToken.None));
+        AssertLoginRedirect(await page.OnPostUpdateThemePreferenceAsync(CancellationToken.None));
+        AssertLoginRedirect(await page.OnPostUpdateDeviceThemeAsync(CancellationToken.None));
+        AssertLoginRedirect(await page.OnPostUpdateSocialLinksAsync(CancellationToken.None));
+        AssertLoginRedirect(await page.OnPostClaimLegacyAsync(CancellationToken.None));
+        AssertLoginRedirect(await page.OnPostUnlinkLegacyAsync(CancellationToken.None));
+        AssertLoginRedirect(await page.OnPostUploadAvatarAsync(CancellationToken.None));
+        AssertLoginRedirect(await page.OnPostRemoveAvatarAsync(CancellationToken.None));
+
+        static void AssertLoginRedirect(IActionResult result) =>
+            Assert.Equal("/account/login", Assert.IsType<RedirectResult>(result).Url);
+    }
+
     [Fact]
     public async Task Get_ShowsPrefilledForm_ForAuthenticatedMember()
     {
@@ -43,7 +79,7 @@ public sealed partial class AccountSettingsPageTests : IClassFixture<Inspectable
 
         var body = await client.GetStringAsync("/account/settings");
 
-        Assert.Contains("Account settings", body);
+        Assert.Contains("<title>Account settings</title>", body);
         Assert.Contains("settings-get@example.com", body);
         Assert.Contains("value=\"Settings Fan\"", body);
         Assert.Contains("Google", body);
@@ -809,6 +845,7 @@ public sealed partial class AccountSettingsPageTests : IClassFixture<Inspectable
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync();
+        Assert.Contains("<title>Account settings</title>", body);
         Assert.Contains("required", body, StringComparison.OrdinalIgnoreCase);
         // Form value retained (empty after trim may show empty input; original name should not be silently reapplied as success).
         Assert.DoesNotContain("Display name updated.", body);

@@ -54,7 +54,7 @@ public sealed class QuestionBankModel(
 
         if (quiz.AttemptCount > 0)
         {
-            return RedirectWithMessage(id, "This quiz has results and cannot accept new questions.", "error");
+            return RedirectWithMessage(id, "This quiz has results and cannot accept new questions.", AdminMessageKind.Error);
         }
 
         var submission = await quizQuestionSubmissionRepository.GetByIdAsync(submissionId, cancellationToken);
@@ -62,7 +62,7 @@ public sealed class QuestionBankModel(
             || !string.Equals(submission.Status, QuizQuestionSubmissionStatus.Approved, StringComparison.Ordinal)
             || submission.AddedToQuizId is not null)
         {
-            return RedirectWithMessage(id, "That suggestion is no longer available to add.", "error");
+            return RedirectWithMessage(id, "That suggestion is no longer available to add.", AdminMessageKind.Error);
         }
 
         var questions = quiz.Questions
@@ -80,7 +80,7 @@ public sealed class QuestionBankModel(
         var errors = QuizValidation.ValidateDraft(draft);
         if (errors.Count > 0)
         {
-            return RedirectWithMessage(id, string.Join(" ", errors), "error");
+            return RedirectWithMessage(id, string.Join(" ", errors), AdminMessageKind.Error);
         }
 
         try
@@ -89,11 +89,11 @@ public sealed class QuestionBankModel(
         }
         catch (QuizException ex)
         {
-            return RedirectWithMessage(id, ex.Message, "error");
+            return RedirectWithMessage(id, ex.Message, AdminMessageKind.Error);
         }
 
         await quizQuestionSubmissionRepository.MarkAddedToQuizAsync(submissionId, id, EditorEmail, cancellationToken);
-        return RedirectWithMessage(id, "Question added to the quiz.", "success");
+        return RedirectWithMessage(id, "Question added to the quiz.", AdminMessageKind.Success);
     }
 
     private string EditorEmail =>

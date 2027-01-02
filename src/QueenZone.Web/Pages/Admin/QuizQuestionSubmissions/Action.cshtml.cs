@@ -43,21 +43,21 @@ public sealed class ActionModel(IQuizQuestionSubmissionRepository quizQuestionSu
         }
         catch (ArgumentException ex)
         {
-            return RedirectWithMessage(id, ex.Message, "error");
+            return RedirectWithMessage(id, ex.Message, AdminMessageKind.Error);
         }
         catch (InvalidOperationException ex)
         {
-            return RedirectWithMessage(id, ex.Message, "error");
+            return RedirectWithMessage(id, ex.Message, AdminMessageKind.Error);
         }
 
-        return RedirectWithMessage(id, "Question approved and added to the question bank.", "success");
+        return RedirectWithMessage(id, "Question approved and added to the question bank.", AdminMessageKind.Success);
     }
 
     public async Task<IActionResult> OnPostRejectAsync(Guid id, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(RejectionReason))
         {
-            return RedirectWithMessage(id, "A rejection reason is required.", "error");
+            return RedirectWithMessage(id, "A rejection reason is required.", AdminMessageKind.Error);
         }
 
         try
@@ -75,10 +75,10 @@ public sealed class ActionModel(IQuizQuestionSubmissionRepository quizQuestionSu
         }
         catch (InvalidOperationException ex)
         {
-            return RedirectWithMessage(id, ex.Message, "error");
+            return RedirectWithMessage(id, ex.Message, AdminMessageKind.Error);
         }
 
-        return RedirectWithMessage(id, "Quiz question suggestion rejected.", "success");
+        return RedirectWithMessage(id, "Quiz question suggestion rejected.", AdminMessageKind.Success);
     }
 
     private IActionResult RedirectWithMessage(Guid id, string message, string kind)

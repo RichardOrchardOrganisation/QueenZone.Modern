@@ -331,13 +331,22 @@ if ($SelfTest) {
         $failures.Add("Expected an attachment 404 to fail the evidence check.")
     }
     catch {
+        if ($_.Exception.Message -cne "Attachment probe failed: test returned 404 (); expected 200.") {
+            throw
+        }
     }
     try {
         Assert-Probe -Probe ([pscustomobject]@{ Uri = "test"; StatusCode = 200; Error = $null; Disposition = $null }) -ExpectedStatus 200 -Download
         $failures.Add("Expected a missing download disposition to fail the evidence check.")
     }
     catch {
+        if ($_.Exception.Message -cne "Attachment probe failed: test did not return Content-Disposition: attachment.") {
+            throw
+        }
     }
+
+    $download = [pscustomobject]@{ Uri = "test"; StatusCode = 200; Error = $null; Disposition = 'attachment; filename="sample.pdf"' }
+    Assert-Probe -Probe $download -ExpectedStatus 200 -Download
 
     if ($failures.Count -gt 0) {
         $failures | ForEach-Object { Write-Error $_ }

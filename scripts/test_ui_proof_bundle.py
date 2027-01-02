@@ -87,6 +87,35 @@ class ProofTests(unittest.TestCase):
             (maps / 'home.json').write_text(json.dumps({'entries': [feature]}))
             self.assertEqual(package_web(root, root / 'out'), [])
 
+    def test_packaging_prefers_the_captured_page_over_shared_navigation_history(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            reports = root / 'test-results/local-trx/e2e'
+            snapshots = root / 'test-results/e2e/passed-proof'
+            maps = root / 'docs/feature-map/web'
+            for folder in [reports, snapshots, maps]:
+                folder.mkdir(parents=True)
+            (reports / 'run.trx').write_bytes(TRX)
+
+            # A single test can capture both the member receipt and the admin review page.
+            pages = {'receipt': '/submit/confirmation/123', 'review': '/admin/review/123'}
+            urls = {name: 'http://localhost:5099' + route for name, route in pages.items()}
+            entries = []
+            for name, url in urls.items():
+                entries.append({'id': 'web.' + name, 'url': pages[name], 'specs': ['tests/SmokeTests.cs']})
+                (snapshots / (name + '.png')).write_bytes(IMAGE)
+                (snapshots / (name + '.json')).write_text(json.dumps({
+                    'fixture': 'SmokeTests', 'url': url, 'navigatedUrls': list(urls.values()),
+                    'screenshot': name + '.png',
+                }))
+            (maps / 'review.json').write_text(json.dumps({'entries': entries}))
+
+            proof = package_web(root, root / 'out')
+            self.assertEqual({entry['feature']: entry['screenshots'] for entry in proof}, {
+                'web.receipt': ['web.receipt/receipt.png'],
+                'web.review': ['web.review/review.png'],
+            })
+
     def test_packaging_accepts_redirect_navigated_urls(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

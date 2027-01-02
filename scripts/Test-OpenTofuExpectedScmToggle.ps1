@@ -48,129 +48,84 @@ function Test-IsMaterialPlanChange {
     return $material.Count -gt 0
 }
 
-function ConvertTo-NormalizedJson {
-    param($Value)
-
-    if ($null -eq $Value) {
-        return "null"
-    }
-
-    return ($Value | ConvertTo-Json -Compress -Depth 100)
-}
-
 function Get-ObjectPropertyNames {
     param($Value)
 
-    if ($null -eq $Value) {
-        return @()
-    }
-
     if ($Value -is [System.Collections.IDictionary]) {
-        return @($Value.Keys | ForEach-Object { [string]$_ })
+        return $Value.Keys
     }
 
-    $properties = $Value.PSObject.Properties
-    if ($null -eq $properties) {
-        return @()
+    foreach ($property in $Value.PSObject.Properties) {
+        $property.Name
     }
-
-    return @($properties.Name)
 }
 
 function Get-ObjectPropertyValue {
     param($Value, [string]$Name)
 
-    if ($null -eq $Value) {
-        return $null
-    }
-
+    # Return the value as one pipeline item, even for an empty or singleton array.
     if ($Value -is [System.Collections.IDictionary]) {
-        if ($Value.Contains($Name)) {
-            return $Value[$Name]
-        }
-
-        return $null
+        return ,$Value[$Name]
     }
 
-    $property = $Value.PSObject.Properties[$Name]
-    if ($null -eq $property) {
-        return $null
-    }
-
-    return $property.Value
+    return ,$Value.PSObject.Properties[$Name].Value
 }
 
-function Test-IsListLike {
-    param($Value)
+function Test-PlanObjectsEqual {
+    param($Before, $After)
 
-    if ($null -eq $Value -or $Value -is [string] -or $Value -is [System.Collections.IDictionary]) {
+    # Collect each side separately. Adding two single-property results concatenates their names.
+    $beforeNames = @(Get-ObjectPropertyNames -Value $Before)
+    $afterNames = @(Get-ObjectPropertyNames -Value $After)
+    if ($beforeNames.Count -ne $afterNames.Count) {
         return $false
     }
 
-    return $Value -is [System.Collections.IEnumerable]
+    foreach ($name in $beforeNames) {
+        if ($afterNames -cnotcontains $name) {
+            return $false
+        }
+
+        $beforeValue = Get-ObjectPropertyValue -Value $Before -Name $name
+        $afterValue = Get-ObjectPropertyValue -Value $After -Name $name
+        if (-not (Test-PlanValuesEqual -Before $beforeValue -After $afterValue)) {
+            return $false
+        }
+    }
+
+    return $true
 }
 
-function Test-IsObjectLike {
-    param($Value)
+function Test-PlanArraysEqual {
+    param($Before, $After)
 
-    if ($null -eq $Value -or $Value -is [string] -or $Value -is [ValueType]) {
+    if ($Before.Count -ne $After.Count) {
         return $false
     }
 
-    if ($Value -is [System.Collections.IDictionary]) {
-        return $true
+    for ($index = 0; $index -lt $Before.Count; $index++) {
+        if (-not (Test-PlanValuesEqual -Before $Before[$index] -After $After[$index])) {
+            return $false
+        }
     }
 
-    if (Test-IsListLike -Value $Value) {
-        return $false
-    }
-
-    return $Value -is [PSCustomObject]
+    return $true
 }
 
-function Get-PlanValueDifferences {
-    param($Before, $After, [string]$Path)
+function Test-PlanValuesEqual {
+    param($Before, $After)
 
-    $differences = [System.Collections.Generic.List[string]]::new()
-    if ((ConvertTo-NormalizedJson -Value $Before) -ceq (ConvertTo-NormalizedJson -Value $After)) {
-        return @($differences)
+    if ($Before -is [array] -and $After -is [array]) {
+        return Test-PlanArraysEqual -Before $Before -After $After
     }
 
-    $beforeIsList = Test-IsListLike -Value $Before
-    $afterIsList = Test-IsListLike -Value $After
-    if ($beforeIsList -or $afterIsList) {
-        $beforeItems = @($Before)
-        $afterItems = @($After)
-        $count = [Math]::Max($beforeItems.Count, $afterItems.Count)
-        for ($index = 0; $index -lt $count; $index++) {
-            $childPath = "${Path}[$index]"
-            if ($index -ge $beforeItems.Count -or $index -ge $afterItems.Count) {
-                $differences.Add($childPath)
-                continue
-            }
-
-            foreach ($difference in @(Get-PlanValueDifferences -Before $beforeItems[$index] -After $afterItems[$index] -Path $childPath)) {
-                $differences.Add([string]$difference)
-            }
-        }
-
-        return @($differences)
+    $beforeIsObject = $Before -is [System.Collections.IDictionary] -or $Before -is [System.Management.Automation.PSCustomObject]
+    $afterIsObject = $After -is [System.Collections.IDictionary] -or $After -is [System.Management.Automation.PSCustomObject]
+    if ($beforeIsObject -and $afterIsObject) {
+        return Test-PlanObjectsEqual -Before $Before -After $After
     }
 
-    if ((Test-IsObjectLike -Value $Before) -or (Test-IsObjectLike -Value $After)) {
-        $names = @((Get-ObjectPropertyNames -Value $Before) + (Get-ObjectPropertyNames -Value $After) | Select-Object -Unique)
-        foreach ($name in $names) {
-            $childPath = if ([string]::IsNullOrWhiteSpace($Path)) { $name } else { "$Path.$name" }
-            foreach ($difference in @(Get-PlanValueDifferences -Before (Get-ObjectPropertyValue -Value $Before -Name $name) -After (Get-ObjectPropertyValue -Value $After -Name $name) -Path $childPath)) {
-                $differences.Add([string]$difference)
-            }
-        }
-
-        return @($differences)
-    }
-
-    $differences.Add($Path)
-    return @($differences)
+    return [object]::Equals($Before, $After)
 }
 
 function Get-NamedScmRestriction {
@@ -180,7 +135,7 @@ function Get-NamedScmRestriction {
         return $null
     }
 
-    $matches = [System.Collections.Generic.List[object]]::new()
+    $matchingRules = [System.Collections.Generic.List[object]]::new()
     foreach ($siteConfig in @($WebApp.site_config)) {
         if ($null -eq $siteConfig) {
             continue
@@ -188,16 +143,16 @@ function Get-NamedScmRestriction {
 
         foreach ($rule in @($siteConfig.scm_ip_restriction)) {
             if ($null -ne $rule -and [string]$rule.name -ceq $Name) {
-                $matches.Add($rule)
+                $matchingRules.Add($rule)
             }
         }
     }
 
-    if ($matches.Count -ne 1) {
+    if ($matchingRules.Count -ne 1) {
         return $null
     }
 
-    return $matches[0]
+    return $matchingRules[0]
 }
 
 function Test-IsExpectedTempVeronicaActionToggle {
@@ -234,8 +189,7 @@ function Test-IsExpectedTempVeronicaActionToggle {
     try {
         $beforeRule.action = "Deny"
         $afterRule.action = "Deny"
-        $differences = @(Get-PlanValueDifferences -Before $resourceChange.change.before -After $resourceChange.change.after -Path "")
-        return $differences.Count -eq 0
+        return Test-PlanValuesEqual -Before $resourceChange.change.before -After $resourceChange.change.after
     }
     finally {
         $beforeRule.action = $savedBefore
@@ -348,6 +302,32 @@ if ($PSCmdlet.ParameterSetName -eq "SelfTest") {
 
     if (Test-IsExpectedTempVeronicaActionToggle -ResourceChanges @((New-WebAppChange -BeforeExtra @{ some_setting = "ABC" } -AfterExtra @{ some_setting = "abc" }))) {
         $failures.Add("Expected a case-only extra attribute change not to be treated as a toggle.")
+    }
+
+    # A single managed tag is a common shape on the production web app.
+    $nestedChanges = @(
+        @{ Case = "single tag"; Before = @{ tag = "old" }; After = @{ tag = "new" } }
+        @{ Case = "key added"; Before = @{ tag = "old" }; After = @{ tag = "old"; extra = "new" } }
+        @{ Case = "key removed"; Before = @{ tag = "old" }; After = @{} }
+        @{ Case = "key renamed"; Before = @{ tag = "old" }; After = @{ renamed = "old" } }
+        @{ Case = "key case"; Before = @{ tag = "old" }; After = @{ Tag = "old" } }
+        @{ Case = "missing versus null"; Before = @{}; After = @{ tag = $null } }
+        @{ Case = "empty list"; Before = @(); After = $null }
+        @{ Case = "singleton list"; Before = @("one"); After = "one" }
+        @{ Case = "list order"; Before = @("one", "two"); After = @("two", "one") }
+    )
+    foreach ($case in $nestedChanges) {
+        $change = New-WebAppChange -BeforeExtra @{ nested = $case.Before } -AfterExtra @{ nested = $case.After }
+        # Match the ConvertFrom-Json object and array types used for real plans.
+        $fromJson = $change | ConvertTo-Json -Depth 20 | ConvertFrom-Json
+        if (Test-IsExpectedTempVeronicaActionToggle -ResourceChanges @($fromJson)) {
+            $failures.Add("Expected nested drift to be reported for $($case.Case).")
+        }
+    }
+
+    $reordered = New-WebAppChange -BeforeExtra @{ tags = [ordered]@{ a = 1; b = 2 } } -AfterExtra @{ tags = [ordered]@{ b = 2; a = 1 } }
+    if (-not (Test-IsExpectedTempVeronicaActionToggle -ResourceChanges @($reordered))) {
+        $failures.Add("Property order alone should not count as drift.")
     }
 
     $second = New-WebAppChange -Address "azurerm_resource_group.production" -BeforeExtra @{ location = "canadaeast" } -AfterExtra @{ location = "australiaeast" }
