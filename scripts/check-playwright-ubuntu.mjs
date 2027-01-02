@@ -14,6 +14,7 @@ export const PIN_HINT = 'pin runs-on to ubuntu-24.04 (see #2518)';
 
 const JOB_HEADER = /^ {2}([\w-]+):[ \t]*$/gm;
 const RUNS_ON = '    runs-on:';
+const UBUNTU_LATEST_LABELS = new Set(['ubuntu-latest', '"ubuntu-latest"', "'ubuntu-latest'"]);
 
 export function listWorkflowJobs(source) {
   const jobsHeader = source.match(/^jobs:\s*$/m);
@@ -62,8 +63,7 @@ export function jobRunsOn(body) {
 export function usesUbuntuLatest(runsOn) {
   const value = runnerValue(String(runsOn ?? ''));
   const labels = value.startsWith('[') && value.endsWith(']') ? value.slice(1, -1) : value;
-  const names = ['ubuntu-latest', '"ubuntu-latest"', "'ubuntu-latest'"];
-  return labels.split(',').some(label => names.includes(label.trim()));
+  return labels.split(',').some(label => UBUNTU_LATEST_LABELS.has(label.trim()));
 }
 
 export function formatDiagnostic({ file, job, runsOn }) {
