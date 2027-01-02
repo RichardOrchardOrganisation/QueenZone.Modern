@@ -18,6 +18,7 @@
       ],
       "signIn": "none",
       "recipe": ".cursor/skills/verify-queenzone/features/search.md",
+      "realDataCases": ["MirrorSearchTests.FilterAndPageThroughIndexedNews"],
       "id": "web.archive.search",
       "name": "Search the archive",
       "page": "Pages/Search.cshtml",
