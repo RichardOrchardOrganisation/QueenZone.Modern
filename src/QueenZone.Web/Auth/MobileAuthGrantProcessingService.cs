@@ -34,12 +34,12 @@ public sealed class MobileAuthGrantProcessingService(
             || string.IsNullOrWhiteSpace(code)
             || !MobileAuthPkce.IsValidCodeVerifier(codeVerifier))
         {
-            return MobileAuthTokenResult.Failed("invalid_grant", "The authorization code grant is invalid.");
+            return InvalidAuthorizationCode();
         }
 
         if (!tokens.CanIssueTokens)
         {
-            return MobileAuthTokenResult.Failed("temporarily_unavailable", "Mobile auth is not configured.");
+            return AuthNotConfigured();
         }
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
@@ -53,13 +53,13 @@ public sealed class MobileAuthGrantProcessingService(
             || !string.Equals(stored.RedirectUri, redirectUri, StringComparison.Ordinal)
             || !MobileAuthPkce.VerifyS256(codeVerifier!, stored.CodeChallenge))
         {
-            return MobileAuthTokenResult.Failed("invalid_grant", "The authorization code grant is invalid.");
+            return InvalidAuthorizationCode();
         }
 
         var account = await accountAccess.FindForAuthorizationCodeAsync(stored.MemberAccountId, cancellationToken);
         if (account is null || account.IsSuspended)
         {
-            return MobileAuthTokenResult.Failed("invalid_grant", "The authorization code grant is invalid.");
+            return InvalidAuthorizationCode();
         }
 
         return await IssueTokenPairAsync(account, now, cancellationToken);
@@ -74,12 +74,12 @@ public sealed class MobileAuthGrantProcessingService(
         if (!string.Equals(clientId, mobile.ClientId, StringComparison.Ordinal)
             || string.IsNullOrWhiteSpace(refreshToken))
         {
-            return MobileAuthTokenResult.Failed("invalid_grant", "The refresh token grant is invalid.");
+            return InvalidRefreshGrant();
         }
 
         if (!tokens.CanIssueTokens)
         {
-            return MobileAuthTokenResult.Failed("temporarily_unavailable", "Mobile auth is not configured.");
+            return AuthNotConfigured();
         }
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
@@ -92,7 +92,7 @@ public sealed class MobileAuthGrantProcessingService(
             logger.LogInformation(
                 "Mobile auth refresh rejected: no grant matches the presented token for client {ClientId}.",
                 mobile.ClientId);
-            return MobileAuthTokenResult.Failed("invalid_grant", "The refresh token grant is invalid.");
+            return InvalidRefreshGrant();
         }
 
         if (stored.RevokedAt is not null)
@@ -107,7 +107,7 @@ public sealed class MobileAuthGrantProcessingService(
                 "Mobile auth refresh rejected for member {MemberId}: grant expired {ExpiresAt:o} or client mismatch.",
                 stored.MemberAccountId,
                 stored.ExpiresAt);
-            return MobileAuthTokenResult.Failed("invalid_grant", "The refresh token grant is invalid.");
+            return InvalidRefreshGrant();
         }
 
         var access = await accountAccess.CheckRefreshAsync(stored.MemberAccountId, cancellationToken);
@@ -123,7 +123,7 @@ public sealed class MobileAuthGrantProcessingService(
                 "Mobile auth refresh rejected for member {MemberId}: account missing, suspended, or pending deletion; revoking all grants.",
                 stored.MemberAccountId);
             await grants.RevokeAllRefreshTokensForMemberAsync(stored.MemberAccountId, now, cancellationToken);
-            return MobileAuthTokenResult.Failed("invalid_grant", "The refresh token grant is invalid.");
+            return InvalidRefreshGrant();
         }
 
         var rotated = await TryRotateTokenPairAsync(liveAccount, tokenHash, now, cancellationToken);
@@ -171,7 +171,7 @@ public sealed class MobileAuthGrantProcessingService(
             stored.CreatedAt,
             stored.RevokedAt);
         await grants.RevokeAllRefreshTokensForMemberAsync(stored.MemberAccountId, now, cancellationToken);
-        return MobileAuthTokenResult.Failed("invalid_grant", "The refresh token grant is invalid.");
+        return InvalidRefreshGrant();
     }
 
     /// <summary>
@@ -240,7 +240,7 @@ public sealed class MobileAuthGrantProcessingService(
         if (account is not MemberAccount recovered || RefreshAccountRejected(recovered))
         {
             await grants.RevokeAllRefreshTokensForMemberAsync(active.MemberAccountId, now, cancellationToken);
-            return MobileAuthTokenResult.Failed("invalid_grant", "The refresh token grant is invalid.");
+            return InvalidRefreshGrant();
         }
 
         // Losing this rotation too means another refresh is mid-flight on the same
@@ -249,9 +249,18 @@ public sealed class MobileAuthGrantProcessingService(
             ?? RotationConflict();
     }
 
+    private static MobileAuthTokenResult InvalidAuthorizationCode() =>
+        MobileAuthTokenResult.Failed(MobileAuthErrors.InvalidGrant, "The authorization code grant is invalid.");
+
+    private static MobileAuthTokenResult InvalidRefreshGrant() =>
+        MobileAuthTokenResult.Failed(MobileAuthErrors.InvalidGrant, "The refresh token grant is invalid.");
+
+    private static MobileAuthTokenResult AuthNotConfigured() =>
+        MobileAuthTokenResult.Failed(MobileAuthErrors.TemporarilyUnavailable, "Mobile auth is not configured.");
+
     private static MobileAuthTokenResult RotationConflict() =>
         MobileAuthTokenResult.Failed(
-            "temporarily_unavailable",
+            MobileAuthErrors.TemporarilyUnavailable,
             "Another refresh of this grant is in progress. Try again.");
 
     public async Task<MobileAuthTokenResult> ExchangePasswordGrantAsync(
@@ -265,18 +274,18 @@ public sealed class MobileAuthGrantProcessingService(
             || string.IsNullOrWhiteSpace(username)
             || string.IsNullOrWhiteSpace(password))
         {
-            return MobileAuthTokenResult.Failed("invalid_grant", MobileAuthService.PasswordGrantInvalidDescription);
+            return MobileAuthTokenResult.Failed(MobileAuthErrors.InvalidGrant, MobileAuthService.PasswordGrantInvalidDescription);
         }
 
         if (!tokens.CanIssueTokens)
         {
-            return MobileAuthTokenResult.Failed("temporarily_unavailable", "Mobile auth is not configured.");
+            return AuthNotConfigured();
         }
 
         var signIn = await accountAccess.CheckPasswordAsync(username, password, cancellationToken);
         if (signIn.Account is null)
         {
-            return MobileAuthTokenResult.Failed("invalid_grant", MobileAuthService.PasswordGrantInvalidDescription);
+            return MobileAuthTokenResult.Failed(MobileAuthErrors.InvalidGrant, MobileAuthService.PasswordGrantInvalidDescription);
         }
 
         if (signIn.RateLimited)
@@ -320,7 +329,7 @@ public sealed class MobileAuthGrantProcessingService(
         if (!accountAccess.IsAuthorizationCodeAllowed(account.Id))
         {
             return MobileAuthCallbackResult.Failed(
-                "temporarily_unavailable",
+                MobileAuthErrors.TemporarilyUnavailable,
                 MobileAuthAccountRateLimiter.ClientMessage,
                 session.RedirectUri,
                 session.State);

@@ -59,8 +59,7 @@ public sealed class ActionModel(
     {
         if (string.IsNullOrWhiteSpace(RejectionReason))
         {
-            TempData["PhotoSubmissionMessage"] = "A rejection reason is required.";
-            TempData["PhotoSubmissionMessageKind"] = "error";
+            AdminStatusMessage.PhotoSubmission.Set(TempData, "A rejection reason is required.", "error");
             return Redirect($"/admin/photo-submissions/{id}");
         }
 
@@ -77,8 +76,7 @@ public sealed class ActionModel(
     {
         if (string.IsNullOrWhiteSpace(ReviewNotes))
         {
-            TempData["PhotoSubmissionMessage"] = "A note is required when requesting changes.";
-            TempData["PhotoSubmissionMessageKind"] = "error";
+            AdminStatusMessage.PhotoSubmission.Set(TempData, "A note is required when requesting changes.", "error");
             return Redirect($"/admin/photo-submissions/{id}");
         }
 
@@ -126,13 +124,11 @@ public sealed class ActionModel(
                 return NotFound();
             }
 
-            TempData["PhotoSubmissionMessage"] = successMessage;
-            TempData["PhotoSubmissionMessageKind"] = "success";
+            AdminStatusMessage.PhotoSubmission.Set(TempData, successMessage, "success");
         }
         catch (InvalidOperationException ex)
         {
-            TempData["PhotoSubmissionMessage"] = ex.Message;
-            TempData["PhotoSubmissionMessageKind"] = "error";
+            AdminStatusMessage.PhotoSubmission.Set(TempData, ex.Message, "error");
         }
 
         return Redirect($"/admin/photo-submissions/{id}");
@@ -140,8 +136,7 @@ public sealed class ActionModel(
 
     private IActionResult RedirectWithMessage(Guid id, string message, string kind)
     {
-        TempData["PhotoSubmissionMessage"] = message;
-        TempData["PhotoSubmissionMessageKind"] = kind;
+        AdminStatusMessage.PhotoSubmission.Set(TempData, message, kind);
         return Redirect($"/admin/photo-submissions/{id}");
     }
 }

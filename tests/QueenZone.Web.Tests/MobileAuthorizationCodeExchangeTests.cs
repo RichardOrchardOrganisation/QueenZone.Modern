@@ -57,6 +57,7 @@ public sealed class MobileAuthorizationCodeExchangeTests
 
         Assert.False(reused.Success);
         Assert.Equal("invalid_grant", reused.Error);
+        Assert.Equal("The authorization code grant is invalid.", reused.ErrorDescription);
         Assert.Null(reused.RefreshToken);
     }
 

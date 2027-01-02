@@ -24,6 +24,8 @@ public sealed class MobileAuthRefreshTokenRejectionTests
 
         Assert.False(result.Success);
         Assert.Equal("invalid_grant", result.Error);
+        Assert.Equal("The refresh token grant is invalid.", result.ErrorDescription);
+        Assert.Equal(StatusCodes.Status400BadRequest, result.StatusCode);
         var entry = Assert.Single(
             log.Entries,
             e => e.Message.Contains("no grant matches", StringComparison.OrdinalIgnoreCase));
@@ -168,6 +170,8 @@ public sealed class MobileAuthRefreshTokenRejectionTests
 
         Assert.False(result.Success);
         Assert.Equal("temporarily_unavailable", result.Error);
+        Assert.Equal("Mobile auth is not configured.", result.ErrorDescription);
+        Assert.Equal(StatusCodes.Status400BadRequest, result.StatusCode);
         Assert.Null(result.RefreshToken);
     }
 

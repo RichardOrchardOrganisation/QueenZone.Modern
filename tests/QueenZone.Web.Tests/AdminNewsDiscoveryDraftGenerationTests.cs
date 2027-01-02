@@ -81,6 +81,10 @@ public sealed class AdminNewsDiscoveryDraftGenerationTests : IClassFixture<WebHo
         Assert.Contains("Draft generated successfully", reviewBody);
         Assert.Contains("Queen announce 2026 tour", reviewBody);
 
+        var reloaded = await client.GetStringAsync($"/admin/news-discovery/{candidateId}");
+        Assert.DoesNotContain("Draft generated successfully", reloaded);
+        Assert.Contains("Queen announce 2026 tour", reloaded);
+
         var draft = await discoveryRepository.GetDraftByCandidateIdAsync(candidateId);
         var candidate = await discoveryRepository.GetCandidateByIdAsync(candidateId);
         Assert.NotNull(draft);

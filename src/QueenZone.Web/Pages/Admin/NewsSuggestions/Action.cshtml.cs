@@ -68,8 +68,7 @@ public sealed class ActionModel(
             return NotFound();
         }
 
-        TempData["NewsSuggestionMessage"] = "Suggestion marked as duplicate.";
-        TempData["NewsSuggestionMessageKind"] = "success";
+        AdminStatusMessage.NewsSuggestion.Set(TempData, "Suggestion marked as duplicate.", "success");
         return Redirect($"/admin/news-suggestions/{id}");
     }
 
@@ -137,13 +136,11 @@ public sealed class ActionModel(
                 return NotFound();
             }
 
-            TempData["NewsSuggestionMessage"] = successMessage;
-            TempData["NewsSuggestionMessageKind"] = "success";
+            AdminStatusMessage.NewsSuggestion.Set(TempData, successMessage, "success");
         }
         catch (ArgumentException ex)
         {
-            TempData["NewsSuggestionMessage"] = ex.Message;
-            TempData["NewsSuggestionMessageKind"] = "error";
+            AdminStatusMessage.NewsSuggestion.Set(TempData, ex.Message, "error");
         }
 
         return Redirect($"/admin/news-suggestions/{id}");
@@ -151,8 +148,7 @@ public sealed class ActionModel(
 
     private IActionResult RedirectWithMessage(Guid id, string message, string kind)
     {
-        TempData["NewsSuggestionMessage"] = message;
-        TempData["NewsSuggestionMessageKind"] = kind;
+        AdminStatusMessage.NewsSuggestion.Set(TempData, message, kind);
         return Redirect($"/admin/news-suggestions/{id}");
     }
 }

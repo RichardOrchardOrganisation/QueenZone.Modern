@@ -79,7 +79,7 @@ public static class MobileAuthEndpoints
                 httpContext,
                 session.RedirectUri,
                 session.State,
-                error: "temporarily_unavailable",
+                error: MobileAuthErrors.TemporarilyUnavailable,
                 description: "That sign-in provider is not configured.");
         }
 
@@ -129,13 +129,13 @@ public static class MobileAuthEndpoints
     {
         if (await schemes.GetSchemeAsync(MemberAuthenticationSchemes.ExternalCookie) is null)
         {
-            return ErrorJson("access_denied", "External sign-in was cancelled.", StatusCodes.Status400BadRequest);
+            return ErrorJson(MobileAuthErrors.AccessDenied, "External sign-in was cancelled.", StatusCodes.Status400BadRequest);
         }
 
         var external = await httpContext.AuthenticateAsync(MemberAuthenticationSchemes.ExternalCookie);
         if (!external.Succeeded || external.Principal is null)
         {
-            return ErrorJson("access_denied", "External sign-in was cancelled.", StatusCodes.Status400BadRequest);
+            return ErrorJson(MobileAuthErrors.AccessDenied, "External sign-in was cancelled.", StatusCodes.Status400BadRequest);
         }
 
         var provider = external.Principal.Identities.FirstOrDefault()?.AuthenticationType;
@@ -259,11 +259,11 @@ public static class MobileAuthEndpoints
         }
         catch (InvalidOperationException)
         {
-            return ErrorJson("invalid_request", "Token requests must be application/x-www-form-urlencoded.");
+            return ErrorJson(MobileAuthErrors.InvalidRequest, "Token requests must be application/x-www-form-urlencoded.");
         }
         catch (InvalidDataException)
         {
-            return ErrorJson("invalid_request", "Token requests must be application/x-www-form-urlencoded.");
+            return ErrorJson(MobileAuthErrors.InvalidRequest, "Token requests must be application/x-www-form-urlencoded.");
         }
 
         var grantType = form["grant_type"].ToString();

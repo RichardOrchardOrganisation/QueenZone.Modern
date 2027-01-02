@@ -26,8 +26,8 @@ public sealed class DetailModel(
         }
 
         Categories = await photoRepository.GetCategoriesAsync(cancellationToken);
-        StatusMessage = TempData["PhotoSubmissionMessage"] as string;
-        StatusMessageKind = TempData["PhotoSubmissionMessageKind"] as string;
+        StatusMessage = AdminStatusMessage.PhotoSubmission.ReadMessage(TempData);
+        StatusMessageKind = AdminStatusMessage.PhotoSubmission.ReadKind(TempData);
         ViewData["Title"] = $"Review photo — {Submission.Title}";
         Breadcrumbs = AdminBreadcrumbs.Page("Photo submissions", "/admin/photo-submissions", "Review submission");
         return Page();

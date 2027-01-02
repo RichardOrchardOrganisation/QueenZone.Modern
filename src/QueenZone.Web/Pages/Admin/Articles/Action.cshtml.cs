@@ -52,8 +52,10 @@ public sealed class ActionModel(
         catch (AntiforgeryValidationException ex)
         {
             logger.LogWarning(ex, "Articles action POST rejected: {Reason}", ex.Message);
-            TempData["ArticleMessage"] = "This action could not be verified. Reload the page and try again.";
-            TempData["ArticleMessageKind"] = "error";
+            AdminStatusMessage.Article.Set(
+                TempData,
+                "This action could not be verified. Reload the page and try again.",
+                "error");
             return Redirect($"/admin/articles/{id}");
         }
 
@@ -99,8 +101,7 @@ public sealed class ActionModel(
                 cancellationToken);
             if (applied.Error is not null)
             {
-                TempData["ArticleMessage"] = applied.Error;
-                TempData["ArticleMessageKind"] = "error";
+                AdminStatusMessage.Article.Set(TempData, applied.Error, "error");
                 return Redirect($"/admin/articles/{id}");
             }
 
@@ -158,13 +159,11 @@ public sealed class ActionModel(
             await SyncSearchIndexAsync(updated, cancellationToken);
 
             statusApplied = true;
-            TempData["ArticleMessage"] = successMessage;
-            TempData["ArticleMessageKind"] = "success";
+            AdminStatusMessage.Article.Set(TempData, successMessage, "success");
         }
         catch (InvalidOperationException ex)
         {
-            TempData["ArticleMessage"] = ex.Message;
-            TempData["ArticleMessageKind"] = "error";
+            AdminStatusMessage.Article.Set(TempData, ex.Message, "error");
         }
 
         return Redirect($"/admin/articles/{id}");
@@ -207,8 +206,7 @@ public sealed class ActionModel(
     {
         if (string.IsNullOrWhiteSpace(RejectionReason))
         {
-            TempData["ArticleMessage"] = "A rejection reason is required.";
-            TempData["ArticleMessageKind"] = "error";
+            AdminStatusMessage.Article.Set(TempData, "A rejection reason is required.", "error");
             return Redirect($"/admin/articles/{id}");
         }
 

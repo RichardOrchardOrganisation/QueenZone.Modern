@@ -68,9 +68,9 @@ public sealed class IndexModel(
     [BindProperty]
     public string UrlIngestionAction { get; set; } = "triage";
 
-    public string? StatusMessage => TempData["DiscoveryMessage"] as string;
+    public string? StatusMessage => AdminStatusMessage.Discovery.ReadMessage(TempData);
 
-    public string? StatusMessageKind => TempData["DiscoveryMessageKind"] as string;
+    public string? StatusMessageKind => AdminStatusMessage.Discovery.ReadKind(TempData);
 
     public IReadOnlyList<BreadcrumbItem> Breadcrumbs { get; private set; } = [];
 
@@ -96,10 +96,12 @@ public sealed class IndexModel(
         var result = await runRequestRepository.QueueAsync(
             new NewsAgentRunRequestCreate(EditorEmail, NewsAgentRunRequestKind.ScheduledGathering),
             cancellationToken);
-        TempData["DiscoveryMessage"] = result.WasCreated
-            ? "News gathering queued. The local Windows runner will fetch and triage it when next online."
-            : $"A news gathering run is already {result.Request.Status.ToString().ToLowerInvariant()}.";
-        TempData["DiscoveryMessageKind"] = result.WasCreated ? "success" : "info";
+        AdminStatusMessage.Discovery.Set(
+            TempData,
+            result.WasCreated
+                ? "News gathering queued. The local Windows runner will fetch and triage it when next online."
+                : $"A news gathering run is already {result.Request.Status.ToString().ToLowerInvariant()}.",
+            result.WasCreated ? "success" : "info");
         return Redirect(BuildReturnUrl());
     }
 
@@ -108,8 +110,7 @@ public sealed class IndexModel(
         if (!OutboundUrlSafety.TryValidatePublicHttpUrl(ArticleUrl, out var error, out var normalizedUrl)
             || string.IsNullOrWhiteSpace(normalizedUrl))
         {
-            TempData["DiscoveryMessage"] = error;
-            TempData["DiscoveryMessageKind"] = "error";
+            AdminStatusMessage.Discovery.Set(TempData, error, "error");
             return Redirect(BuildReturnUrl());
         }
 
@@ -125,10 +126,12 @@ public sealed class IndexModel(
         var queuedMessage = generateDraft
             ? "URL queued for forced triage and AI draft generation on the local Windows runner."
             : "URL queued for forced triage on the local Windows runner (no draft generation).";
-        TempData["DiscoveryMessage"] = result.WasCreated
-            ? queuedMessage
-            : $"URL request #{result.Request.Id} was already queued.";
-        TempData["DiscoveryMessageKind"] = "success";
+        AdminStatusMessage.Discovery.Set(
+            TempData,
+            result.WasCreated
+                ? queuedMessage
+                : $"URL request #{result.Request.Id} was already queued.",
+            "success");
         return Redirect(BuildReturnUrl());
     }
 
@@ -142,8 +145,7 @@ public sealed class IndexModel(
 
         if (!NewsCandidateWorkflow.CanReject(candidate.Status))
         {
-            TempData["DiscoveryMessage"] = NewsCandidateWorkflow.GetRejectError(candidate.Status);
-            TempData["DiscoveryMessageKind"] = "error";
+            AdminStatusMessage.Discovery.Set(TempData, NewsCandidateWorkflow.GetRejectError(candidate.Status), "error");
             return Redirect(BuildReturnUrl());
         }
 
@@ -154,10 +156,12 @@ public sealed class IndexModel(
                 ReviewNotes: $"Ignored from discovery listing by {EditorEmail}."),
             cancellationToken);
 
-        TempData["DiscoveryMessage"] = ignored
-            ? $"Ignored candidate #{id}."
-            : $"Candidate #{id} could not be ignored.";
-        TempData["DiscoveryMessageKind"] = ignored ? "success" : "error";
+        AdminStatusMessage.Discovery.Set(
+            TempData,
+            ignored
+                ? $"Ignored candidate #{id}."
+                : $"Candidate #{id} could not be ignored.",
+            ignored ? "success" : "error");
         return Redirect(BuildReturnUrl());
     }
 
@@ -184,10 +188,12 @@ public sealed class IndexModel(
             }
         }
 
-        TempData["DiscoveryMessage"] = ignored == 1
-            ? "Ignored 1 listed candidate."
-            : $"Ignored {ignored} listed candidates.";
-        TempData["DiscoveryMessageKind"] = ignored > 0 ? "success" : "info";
+        AdminStatusMessage.Discovery.Set(
+            TempData,
+            ignored == 1
+                ? "Ignored 1 listed candidate."
+                : $"Ignored {ignored} listed candidates.",
+            ignored > 0 ? "success" : "info");
         return Redirect(BuildReturnUrl());
     }
 

@@ -57,8 +57,8 @@ public sealed class DetailModel(
         Submission = submission;
         FormattedBody = ugcHtml.FormatForDisplay(submission.Body);
 
-        StatusMessage = TempData["ArticleMessage"] as string;
-        StatusMessageKind = TempData["ArticleMessageKind"] as string ?? "success";
+        StatusMessage = AdminStatusMessage.Article.ReadMessage(TempData);
+        StatusMessageKind = AdminStatusMessage.Article.ReadKind(TempData) ?? "success";
 
         ViewData["Title"] = $"Review: {submission.Title}";
         Breadcrumbs = AdminBreadcrumbs.Page("Articles", "/admin/articles", "Review article submission");
@@ -74,8 +74,10 @@ public sealed class DetailModel(
         catch (AntiforgeryValidationException ex)
         {
             logger.LogWarning(ex, "Articles Prepare POST rejected: {Reason}", ex.Message);
-            TempData["ArticleMessage"] = "This action could not be verified. Reload the page and try again.";
-            TempData["ArticleMessageKind"] = "error";
+            AdminStatusMessage.Article.Set(
+                TempData,
+                "This action could not be verified. Reload the page and try again.",
+                "error");
             return Redirect($"/admin/articles/{id}");
         }
 
@@ -94,8 +96,7 @@ public sealed class DetailModel(
         catch (InvalidOperationException ex)
         {
             logger.LogWarning(ex, "Articles Prepare POST failed for submission {SubmissionId}: {Reason}", id, ex.Message);
-            TempData["ArticleMessage"] = ex.Message;
-            TempData["ArticleMessageKind"] = "error";
+            AdminStatusMessage.Article.Set(TempData, ex.Message, "error");
             return Redirect($"/admin/articles/{id}");
         }
     }

@@ -1,3 +1,5 @@
+using System.Net.Mime;
+
 namespace QueenZone.Storage;
 
 public sealed class BlobUploadOptions
@@ -5,6 +7,14 @@ public sealed class BlobUploadOptions
     public const string SectionName = "BlobUpload";
 
     public const string ConnectionStringName = "BlobStorage";
+
+    private static readonly string[] WebImages =
+    [
+        MediaTypeNames.Image.Jpeg,
+        MediaTypeNames.Image.Png,
+        MediaTypeNames.Image.Gif,
+        MediaTypeNames.Image.Webp,
+    ];
 
     /// <summary>
     /// Default max payload size when a container has no override (10 MB).
@@ -20,13 +30,7 @@ public sealed class BlobUploadOptions
     /// <summary>
     /// Default allowed MIME types (images). Containers may override.
     /// </summary>
-    public List<string> DefaultAllowedContentTypes { get; set; } =
-    [
-        "image/jpeg",
-        "image/png",
-        "image/gif",
-        "image/webp",
-    ];
+    public List<string> DefaultAllowedContentTypes { get; set; } = [.. WebImages];
 
     /// <summary>
     /// Per-container policy overrides keyed by container name (e.g. ugc-avatars).
@@ -37,17 +41,14 @@ public sealed class BlobUploadOptions
             [BlobUploadContainers.Avatars] = new()
             {
                 MaxBytes = 2 * 1024 * 1024,
-                AllowedContentTypes = ["image/jpeg", "image/png", "image/webp"],
+                AllowedContentTypes = [MediaTypeNames.Image.Jpeg, MediaTypeNames.Image.Png, MediaTypeNames.Image.Webp],
             },
             [BlobUploadContainers.Forum] = new()
             {
                 MaxBytes = 20 * 1024 * 1024,
                 AllowedContentTypes =
                 [
-                    "image/jpeg",
-                    "image/png",
-                    "image/gif",
-                    "image/webp",
+                    .. WebImages,
                     "application/pdf",
                     "text/plain",
                     "application/zip",
@@ -69,16 +70,16 @@ public sealed class BlobUploadOptions
                 MaxBytes = 20 * 1024 * 1024,
                 AllowedContentTypes =
                 [
-                    "image/jpeg",
-                    "image/png",
-                    "image/webp",
-                    "image/tiff",
+                    MediaTypeNames.Image.Jpeg,
+                    MediaTypeNames.Image.Png,
+                    MediaTypeNames.Image.Webp,
+                    MediaTypeNames.Image.Tiff,
                 ],
             },
             [BlobUploadContainers.Articles] = new()
             {
                 MaxBytes = 10 * 1024 * 1024,
-                AllowedContentTypes = ["image/jpeg", "image/png", "image/gif", "image/webp"],
+                AllowedContentTypes = [.. WebImages],
             },
             [BlobUploadContainers.FanPerformances] = new()
             {
