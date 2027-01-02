@@ -20,16 +20,47 @@ public class SitemapPublicRouteSweepTests : RealDataPageTest
     private static readonly TimeSpan SitemapDiscoveryBudget = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan NavigationTimeout = TimeSpan.FromSeconds(60);
 
-    private static readonly string[] StaticExtraRoutes =
-    [
-        "/about",
-        "/contact",
-        "/privacy",
-        "/terms",
-        "/data-deletion",
-        "/search",
-        "/links",
-    ];
+    [Test]
+    public async Task RequiredArchivePages_RenderWithoutSitemap()
+    {
+        var mobile = await CreateExtraContextAsync(new()
+        {
+            BaseURL = BaseUrl,
+            ViewportSize = new() { Width = 390, Height = 844 },
+        });
+        var phone = await mobile.NewPageAsync();
+        var failures = new List<string>();
+        var visited = new List<string>();
+        var errors = new List<string>();
+        Page.Console += (_, message) =>
+        {
+            if (message.Type == "error") errors.Add(message.Text);
+        };
+        foreach (var (url, selector) in PublicSweepPlan.Required)
+        {
+            TestContext.Out.WriteLine($"required planned {url}");
+            try
+            {
+                var before = failures.Count;
+                await AssertUrlShapeAsync(url, phone, errors, failures);
+                if (failures.Count != before) continue;
+                foreach (var page in new[] { Page, phone })
+                {
+                    Assert.That(new Uri(page.Url).AbsolutePath.TrimEnd('/'), Is.EqualTo(url));
+                    await Expect(page.Locator(selector).First).ToBeVisibleAsync();
+                }
+                await AxeAssertions.AssertNoCriticalViolationsAsync(Page);
+                visited.Add(url);
+                TestContext.Out.WriteLine($"required visited {url}");
+            }
+            catch (Exception ex)
+            {
+                failures.Add($"{url} {ex.Message}");
+            }
+        }
+        failures.AddRange(PublicSweepPlan.Missing(PublicSweepPlan.Required.Keys, visited).Select(url => $"Missing result for {url}"));
+        Assert.That(failures, Is.Empty, string.Join(Environment.NewLine, failures));
+    }
 
     protected override bool AllowsWrites => false;
 
@@ -51,18 +82,14 @@ public class SitemapPublicRouteSweepTests : RealDataPageTest
             return;
         }
 
-        var urls = sectionedUrls.Values
-            .SelectMany(v => v)
-            .Concat(StaticExtraRoutes)
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(u => u, StringComparer.Ordinal)
-            .ToList();
-
-        TestContext.Out.WriteLine($"Sitemap sweep (seed {SeededSampler.Seed}): {urls.Count} URLs");
-        foreach (var url in urls)
-        {
-            TestContext.Out.WriteLine($"  {url}");
-        }
+        // The independent required archive test runs even when discovery fails.
+        var plan = PublicSweepPlan.Build(sectionedUrls);
+        foreach (var required in PublicSweepPlan.Required.Keys)
+            plan.Remove(required);
+        var visited = new List<string>();
+        TestContext.Out.WriteLine($"Sitemap sweep seed {SeededSampler.Seed}");
+        foreach (var (url, section) in plan)
+            TestContext.Out.WriteLine($"{section} planned {url}");
 
         var consoleErrors = new List<string>();
         void OnConsoleMessage(object? _, IConsoleMessage message)
@@ -84,10 +111,17 @@ public class SitemapPublicRouteSweepTests : RealDataPageTest
         Page.Console += OnConsoleMessage;
         try
         {
-            foreach (var url in urls)
+            foreach (var (url, section) in plan)
             {
+                var before = failures.Count;
                 await AssertUrlShapeAsync(url, mobilePage, consoleErrors, failures);
+                if (before == failures.Count)
+                {
+                    visited.Add(url);
+                    TestContext.Out.WriteLine($"{section} visited {url}");
+                }
             }
+            failures.AddRange(PublicSweepPlan.Missing(plan.Keys, visited).Select(url => $"Missing result for {url}"));
         }
         finally
         {
@@ -246,7 +280,9 @@ public class SitemapPublicRouteSweepTests : RealDataPageTest
             }
         }
 
-        await GotoWithLiveSiteRetryAsync(mobilePage, url);
+        var phoneResponse = await GotoWithLiveSiteRetryAsync(mobilePage, url);
+        if (phoneResponse?.Status != 200)
+            failures.Add($"{prefix}{url} mobile expected HTTP 200, got {phoneResponse?.Status}");
         var overflows = await PageShapeAssertions.HasHorizontalOverflowAsync(mobilePage);
         if (overflows)
         {

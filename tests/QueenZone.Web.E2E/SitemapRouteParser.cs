@@ -47,10 +47,7 @@ internal static class SitemapRouteParser
             .Where(e => string.Equals(e.Name.LocalName, "loc", StringComparison.OrdinalIgnoreCase))
             .Select(e => e.Value.Trim())
             .Where(v => v.Length > 0)
-            .Select(ToPath)
+            .Select(PublicSweepPlan.SafePath)
             .ToList();
     }
-
-    private static string ToPath(string locValue) =>
-        Uri.TryCreate(locValue, UriKind.Absolute, out var uri) ? uri.PathAndQuery : locValue;
 }
