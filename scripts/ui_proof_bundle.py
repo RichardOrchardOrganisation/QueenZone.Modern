@@ -24,6 +24,19 @@ def copy_file(source, output, relative):
     return relative
 
 
+def find_web_screenshot(snapshots, specs, route):
+    # All pages in a test share navigation history. Prefer a capture of the route itself.
+    fallback = None
+    for path, shot in snapshots:
+        if shot["fixture"] not in specs:
+            continue
+        if shot.get("url") and route_matches(route, shot["url"]):
+            return path.parent / shot["screenshot"]
+        if fallback is None and any(route_matches(route, url) for url in shot.get("navigatedUrls") or [] if url):
+            fallback = path.parent / shot["screenshot"]
+    return fallback
+
+
 def package_web(root, output):
     reports = sorted((root / "test-results/local-trx/e2e").glob("*.trx"), key=lambda p: p.stat().st_mtime, reverse=True)
     if not reports:
@@ -37,17 +50,13 @@ def package_web(root, output):
         for feature in json.loads(mapping.read_text(encoding="utf-8-sig"))["entries"]:
             specs = [Path(spec).stem for spec in feature.get("specs", [])]
             counts = [passed_cases(data, spec) for spec in specs]
-            shots = [(p.parent / shot["screenshot"]) for p, shot in snapshots
-                     if shot["fixture"] in specs and any(
-                         route_matches(feature["url"], url)
-                         for url in [shot.get("url"), *(shot.get("navigatedUrls") or [])]
-                         if url)]
-            if not specs or not all(counts) or not shots:
+            shot = find_web_screenshot(snapshots, specs, feature["url"])
+            if not specs or not all(counts) or shot is None:
                 continue
             folder = feature["id"]
             entries.append({"feature": folder, "platform": "web", "tests": sum(counts), "fixtures": specs,
                             "report": "results.trx",
-                            "screenshots": [copy_file(shot, output, folder + "/" + shot.name) for shot in shots[:1]]})
+                            "screenshots": [copy_file(shot, output, folder + "/" + shot.name)]})
     return entries
 
 
