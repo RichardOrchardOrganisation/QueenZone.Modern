@@ -17,8 +17,10 @@ function dueSlots(now) {
     const day = new Date(now - offset * 24 * HOUR);
     const weekday = day.getUTCDay();
     if (!weekday) continue;
-    const schedule = weekday === 6 ? [[8, 'stress']] : [[4, 'smoke'], [16, 'journeys']];
-    for (const [hour, suite] of schedule) {
+    const schedule = weekday === 6
+      ? [{ hour: 8, suite: 'stress' }]
+      : [{ hour: 4, suite: 'smoke' }, { hour: 16, suite: 'journeys' }];
+    for (const { hour, suite } of schedule) {
       const start = day.setUTCHours(hour, 0, 0, 0);
       const age = now - start - GRACE;
       if (age >= 0 && age < 24 * HOUR) slots.push({ suite, start });
@@ -76,8 +78,10 @@ async function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main().catch(() => {
+  try {
+    await main();
+  } catch {
     console.error('Device schedule inspection incomplete. Check Actions metadata and issue permissions.');
     process.exitCode = 1;
-  });
+  }
 }

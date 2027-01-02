@@ -103,6 +103,15 @@ test('versionSatisfiesRange understands tilde, caret, and exact versions', () =>
   assert.equal(versionSatisfiesRange('58.0.30', 'not-a-range'), false);
 });
 
+test('the Expo pin check rejects partial matches and non-release resolutions', () => {
+  for (const resolved of ['prefix58.0.30', '58.0.30-rc.1', '58.0.30.1', '~58.0.30', '58.0.030', '58.0.30+a..b', ['58.0.30']]) {
+    const report = inspectPin({ packageJson: {}, lockfile: pinLockfile({ resolved }) });
+    assert.equal(report.ok, false, resolved);
+  }
+  assert.equal(parseSemver('9'.repeat(10000)), null);
+  assert.equal(versionSatisfiesRange('58.0.31+build.12', '~58.0.30'), true);
+});
+
 test('inspectPin accepts no override when the resolved version satisfies expo\'s declared range (#2407 unpin)', () => {
   const report = inspectPin({
     packageJson: { overrides: {} },
@@ -395,6 +404,8 @@ test('parseArgs and unknown commands stay strict', () => {
   assert.equal(parsed.doctorLog, '/tmp/doctor.log');
   assert.equal(parsed.checkJson, '/tmp/check.json');
   assert.throws(() => parseArgs(['node', 'script', 'check-pin', '--nope']), /Unknown argument/);
+  assert.throws(() => parseArgs(['node', 'script', 'check-pin', '--root', '--json']), /Missing value for --root/);
+  assert.throws(() => parseArgs(['node', 'script', 'write-pr-body', '--out']), /Missing value for --out/);
   const errors = [];
   assert.equal(main(['node', 'script', 'nope'], { error: (line) => errors.push(String(line)) }), 2);
   assert.match(errors[0], /Usage:/);
